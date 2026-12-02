@@ -281,7 +281,7 @@ export const MessagesPage: React.FC = () => {
       const myId = getStoredAuth()?.user?.id
       const saved = localStorage.getItem(`removed_friends_${myId}`)
       if (saved) currentRemoved = new Set(JSON.parse(saved).map(Number))
-    } catch {}
+    } catch { }
 
     return allDbUsers.filter(
       (u) =>
@@ -333,7 +333,7 @@ export const MessagesPage: React.FC = () => {
 
     const fid = Number(activeChat.userId)
     try {
-      await unfollowUser(fid, token).catch(() => {})
+      await unfollowUser(fid, token).catch(() => { })
       showToast(`Removed ${activeChat.name} from friends`)
 
       // Add to persistent removed friends cache
@@ -343,7 +343,7 @@ export const MessagesPage: React.FC = () => {
         const next = saved ? new Set(JSON.parse(saved)) : new Set()
         next.add(fid)
         localStorage.setItem(`removed_friends_${myId}`, JSON.stringify([...next]))
-      } catch {}
+      } catch { }
 
       setFriendIds((prev) => {
         const next = new Set(prev)
@@ -366,7 +366,7 @@ export const MessagesPage: React.FC = () => {
 
     const fid = Number(activeChat.userId)
     try {
-      await blockUser(fid, token).catch(() => {})
+      await blockUser(fid, token).catch(() => { })
       showToast(`Blocked ${activeChat.name}`)
 
       // Add to persistent removed friends cache
@@ -376,7 +376,7 @@ export const MessagesPage: React.FC = () => {
         const next = saved ? new Set(JSON.parse(saved)) : new Set()
         next.add(fid)
         localStorage.setItem(`removed_friends_${myId}`, JSON.stringify([...next]))
-      } catch {}
+      } catch { }
 
       setFriendIds((prev) => {
         const next = new Set(prev)
@@ -712,7 +712,7 @@ export const MessagesPage: React.FC = () => {
           .then((res) => {
             if (res) setGroupDetails(res)
           })
-          .catch(() => {})
+          .catch(() => { })
       }
     }
   }, [isGroupInfoOpen, activeChat?.groupId, activeChat?.isGroup])
@@ -732,7 +732,7 @@ export const MessagesPage: React.FC = () => {
             setOtherUserOnlineInfo(res.data)
           }
         })
-        .catch(() => {})
+        .catch(() => { })
     }
   }, [activeChat?.userId, activeChat?.isSystem])
 
@@ -788,24 +788,24 @@ export const MessagesPage: React.FC = () => {
             const myId = getStoredAuth()?.user?.id
             const saved = localStorage.getItem(`removed_friends_${myId}`)
             if (saved) currentRemoved = new Set(JSON.parse(saved))
-          } catch {}
+          } catch { }
 
           const friendsMap = new Map<number, any>()
           const validFriendIds = new Set<number>()
-          ;(followingRes?.following || []).forEach((u: any) => {
-            const fid = Number(u?.id)
-            if (fid && !currentRemoved.has(fid)) {
-              friendsMap.set(fid, u)
-              validFriendIds.add(fid)
-            }
-          })
-          ;(followersRes?.followers || []).forEach((u: any) => {
-            const fid = Number(u?.id)
-            if (fid && !currentRemoved.has(fid)) {
-              friendsMap.set(fid, u)
-              validFriendIds.add(fid)
-            }
-          })
+            ; (followingRes?.following || []).forEach((u: any) => {
+              const fid = Number(u?.id)
+              if (fid && !currentRemoved.has(fid)) {
+                friendsMap.set(fid, u)
+                validFriendIds.add(fid)
+              }
+            })
+            ; (followersRes?.followers || []).forEach((u: any) => {
+              const fid = Number(u?.id)
+              if (fid && !currentRemoved.has(fid)) {
+                friendsMap.set(fid, u)
+                validFriendIds.add(fid)
+              }
+            })
           setFriendIds(validFriendIds)
 
           const existingThreadUserIds = new Set<number>()
@@ -828,9 +828,9 @@ export const MessagesPage: React.FC = () => {
               lastMessage: g.last_message || 'Tap to chat with group',
               timestamp: g.last_message_at
                 ? new Date(g.last_message_at).toLocaleTimeString([], {
-                    hour: '2-digit',
-                    minute: '2-digit',
-                  })
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })
                 : 'Group',
               unreadCount: g.unread_count || 0,
               isGroup: true,
@@ -857,9 +857,9 @@ export const MessagesPage: React.FC = () => {
                 lastMessage: c.last_message || 'Tap to start conversation',
                 timestamp: c.last_message_at
                   ? new Date(c.last_message_at).toLocaleTimeString([], {
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    })
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  })
                   : 'Now',
                 unreadCount: c.unread_count || 0,
               }
@@ -934,12 +934,12 @@ export const MessagesPage: React.FC = () => {
         setPendingRequests(enrichedPendingRequests)
 
         const friendsMap = new Map<number, any>()
-        ;(followingRes?.following || []).forEach((u: any) => {
-          if (u?.id) friendsMap.set(Number(u.id), u)
-        })
-        ;(followersRes?.followers || []).forEach((u: any) => {
-          if (u?.id) friendsMap.set(Number(u.id), u)
-        })
+          ; (followingRes?.following || []).forEach((u: any) => {
+            if (u?.id) friendsMap.set(Number(u.id), u)
+          })
+          ; (followersRes?.followers || []).forEach((u: any) => {
+            if (u?.id) friendsMap.set(Number(u.id), u)
+          })
 
         const existingThreadUserIds = new Set<number>()
 
@@ -961,9 +961,9 @@ export const MessagesPage: React.FC = () => {
             lastMessage: g.last_message || 'Tap to chat with group',
             timestamp: g.last_message_at
               ? new Date(g.last_message_at).toLocaleTimeString([], {
-                  hour: '2-digit',
-                  minute: '2-digit',
-                })
+                hour: '2-digit',
+                minute: '2-digit',
+              })
               : 'Group',
             unreadCount: g.unread_count || 0,
             isGroup: true,
@@ -990,9 +990,9 @@ export const MessagesPage: React.FC = () => {
               lastMessage: c.last_message || 'Tap to start conversation',
               timestamp: c.last_message_at
                 ? new Date(c.last_message_at).toLocaleTimeString([], {
-                    hour: '2-digit',
-                    minute: '2-digit',
-                  })
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })
                 : 'Now',
               unreadCount: c.unread_count || 0,
             }
@@ -1037,7 +1037,7 @@ export const MessagesPage: React.FC = () => {
       const myId = getStoredAuth()?.user?.id
       const saved = localStorage.getItem(`deleted_messages_${myId}`)
       if (saved) deletedSet = new Set(JSON.parse(saved).map(Number))
-    } catch {}
+    } catch { }
     return raw.filter((m) => !deletedSet.has(Number(m.id)))
   }
 
@@ -1101,7 +1101,7 @@ export const MessagesPage: React.FC = () => {
       if (senderId) {
         setFriendIds((prev) => new Set([...prev, Number(senderId)]))
         startOrGetChat(senderId, token).catch(() => null)
-        sendFollowRequest(senderId, token).catch(() => {})
+        sendFollowRequest(senderId, token).catch(() => { })
 
         const targetUser = allDbUsers.find((u) => Number(u.id) === Number(senderId))
         const res = await startOrGetChat(senderId, token).catch(() => null)
@@ -1117,8 +1117,8 @@ export const MessagesPage: React.FC = () => {
           avatarInitial: targetUser?.name
             ? targetUser.name.charAt(0).toUpperCase()
             : existingReq?.name
-            ? existingReq.name.charAt(0).toUpperCase()
-            : 'U',
+              ? existingReq.name.charAt(0).toUpperCase()
+              : 'U',
           avatarImage: normalizeImageUrl(targetUser?.profile_image || existingReq?.profile_image),
           avatarBg: 'bg-[#00c59e]',
           lastMessage: existingReq?.last_message || 'Request accepted - say hello!',
@@ -1309,7 +1309,7 @@ export const MessagesPage: React.FC = () => {
         if (historyRes?.messages && Array.isArray(historyRes.messages)) {
           setMessages(filterDeletedMessages(historyRes.messages))
         }
-        markChatAsRead(res.chat.id, token).catch(() => {})
+        markChatAsRead(res.chat.id, token).catch(() => { })
       }
     } catch (err: any) {
       console.debug('Failed to get/start chat room:', err.message)
@@ -1328,7 +1328,7 @@ export const MessagesPage: React.FC = () => {
           handleStartChatWithFriend(user)
         }
       }
-    } catch {}
+    } catch { }
   }, [allDbUsers])
 
   // Open Chat from Message Hub Thread
@@ -1369,6 +1369,15 @@ export const MessagesPage: React.FC = () => {
       return
     }
 
+    let token = getAuthToken()
+    if (!token) {
+      token = await ensureActiveAuthToken()
+    }
+    if (!token) {
+      showToast('Please log in again')
+      return
+    }
+
     // 3. Intercept Group Chats (from 07_files)
     if (thread.isGroup && thread.groupId) {
       setActiveChat(thread)
@@ -1380,7 +1389,7 @@ export const MessagesPage: React.FC = () => {
           if (historyRes?.messages && Array.isArray(historyRes.messages)) {
             setMessages(filterDeletedMessages(historyRes.messages))
           }
-          markGroupMessagesRead(thread.groupId, token).catch(() => {})
+          markGroupMessagesRead(thread.groupId, token).catch(() => { })
         } catch (err: any) {
           console.debug('Failed to fetch group history:', err.message)
         }
@@ -1390,12 +1399,6 @@ export const MessagesPage: React.FC = () => {
 
     setActiveChat(thread)
     setMessages([])
-
-    let token = getAuthToken()
-    if (!token) {
-      token = await ensureActiveAuthToken()
-    }
-    if (!token) return
 
     const currentUserId = getStoredAuth()?.user?.id
     if (thread.userId && currentUserId && Number(currentUserId) === Number(thread.userId)) {
@@ -1420,7 +1423,7 @@ export const MessagesPage: React.FC = () => {
         if (historyRes?.messages && Array.isArray(historyRes.messages)) {
           setMessages(filterDeletedMessages(historyRes.messages))
         }
-        markChatAsRead(chatId, token).catch(() => {})
+        markChatAsRead(chatId, token).catch(() => { })
       }
     } catch (err: any) {
       console.debug('Failed to fetch chat history:', err.message)
@@ -1577,7 +1580,7 @@ export const MessagesPage: React.FC = () => {
         const next = saved ? new Set(JSON.parse(saved).map(Number)) : new Set()
         next.add(mid)
         localStorage.setItem(`deleted_messages_${myId}`, JSON.stringify([...next]))
-      } catch {}
+      } catch { }
 
       setMessages((prev) => prev.filter((m) => Number(m.id) !== mid))
       showToast('Message deleted for you')
@@ -1600,7 +1603,7 @@ export const MessagesPage: React.FC = () => {
             const next = saved ? new Set(JSON.parse(saved).map(Number)) : new Set()
             next.add(mid)
             localStorage.setItem(`deleted_messages_${myId}`, JSON.stringify([...next]))
-          } catch {}
+          } catch { }
           setMessages((prev) => prev.filter((m) => Number(m.id) !== mid))
         }
       }
@@ -1672,7 +1675,7 @@ export const MessagesPage: React.FC = () => {
       if (chatId && token) {
         // Ensure follow/message request is registered on backend for recipient so it lands in recipient's Requests if not already accepted/connected
         if (activeChat.userId && Number(activeChat.userId) !== Number(currentUserId)) {
-          sendFollowRequest(activeChat.userId, token).catch(() => {})
+          sendFollowRequest(activeChat.userId, token).catch(() => { })
         }
 
         const res = await sendChatMessage(chatId, { message_type: 'text', content }, token)
@@ -1789,7 +1792,7 @@ export const MessagesPage: React.FC = () => {
     if (recorder.state === 'recording') {
       try {
         recorder.requestData()
-      } catch {}
+      } catch { }
     }
 
     recorder.onstop = async () => {
@@ -1954,7 +1957,7 @@ export const MessagesPage: React.FC = () => {
     if (currentUserId && Number(message.sender_id) !== Number(currentUserId) && !message.is_voice_played) {
       const token = getAuthToken()
       if (token) {
-        voiceNotePlayed(message.id, token).catch(() => {})
+        voiceNotePlayed(message.id, token).catch(() => { })
       }
       setMessages((prev) =>
         prev.map((m) => (m.id === message.id ? { ...m, is_voice_played: true } : m))
@@ -2297,9 +2300,8 @@ export const MessagesPage: React.FC = () => {
                       {/* Avatar */}
                       <div className="relative shrink-0">
                         <div
-                          className={`w-12 h-12 rounded-full ${
-                            thread.avatarBg || 'bg-slate-200'
-                          } flex items-center justify-center overflow-hidden shadow-xs`}
+                          className={`w-12 h-12 rounded-full ${thread.avatarBg || 'bg-slate-200'
+                            } flex items-center justify-center overflow-hidden shadow-xs`}
                         >
                           {thread.isSystem ? (
                             <Bell className="w-5 h-5 text-white fill-white" />
@@ -2341,9 +2343,8 @@ export const MessagesPage: React.FC = () => {
                           {/* Tribe Group Pill Badge */}
                           {thread.badgeText && (
                             <span
-                              className={`text-[10px] font-bold px-1.5 py-0.2 rounded-sm shrink-0 ${
-                                thread.badgeBg || 'bg-[#e0f2fe] text-[#0284c7]'
-                              }`}
+                              className={`text-[10px] font-bold px-1.5 py-0.2 rounded-sm shrink-0 ${thread.badgeBg || 'bg-[#e0f2fe] text-[#0284c7]'
+                                }`}
                             >
                               {thread.badgeText}
                             </span>
@@ -2398,11 +2399,10 @@ export const MessagesPage: React.FC = () => {
               type="button"
               disabled={selectedFriendIds.length === 0}
               onClick={handleConfirmChooseFriends}
-              className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-all flex items-center gap-1 ${
-                selectedFriendIds.length > 0
-                  ? 'bg-[#00dfb6] text-[#06201a] active:scale-95 shadow-xs cursor-pointer hover:bg-[#00c59e]'
-                  : 'text-slate-300 cursor-not-allowed'
-              }`}
+              className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-all flex items-center gap-1 ${selectedFriendIds.length > 0
+                ? 'bg-[#00dfb6] text-[#06201a] active:scale-95 shadow-xs cursor-pointer hover:bg-[#00c59e]'
+                : 'text-slate-300 cursor-not-allowed'
+                }`}
             >
               {selectedFriendIds.length > 1 ? (
                 <>
@@ -2509,9 +2509,8 @@ export const MessagesPage: React.FC = () => {
                               <div className="flex items-center gap-1.5">
                                 {/* Gender Badge */}
                                 <span
-                                  className={`w-3.5 h-3.5 rounded-full ${
-                                    isMale ? 'bg-[#0091ff]' : 'bg-[#ff4d88]'
-                                  } text-white text-[9px] font-bold flex items-center justify-center shrink-0`}
+                                  className={`w-3.5 h-3.5 rounded-full ${isMale ? 'bg-[#0091ff]' : 'bg-[#ff4d88]'
+                                    } text-white text-[9px] font-bold flex items-center justify-center shrink-0`}
                                 >
                                   {isMale ? '♂' : '♀'}
                                 </span>
@@ -2543,11 +2542,10 @@ export const MessagesPage: React.FC = () => {
 
                             {/* Circular Selection Radio */}
                             <div
-                              className={`w-5 h-5 rounded-full flex items-center justify-center transition-colors shrink-0 ${
-                                isSelected
-                                  ? 'bg-[#00dfb6] border-2 border-[#00dfb6]'
-                                  : 'border-2 border-slate-300'
-                              }`}
+                              className={`w-5 h-5 rounded-full flex items-center justify-center transition-colors shrink-0 ${isSelected
+                                ? 'bg-[#00dfb6] border-2 border-[#00dfb6]'
+                                : 'border-2 border-slate-300'
+                                }`}
                             >
                               {isSelected && <Check className="w-3.5 h-3.5 text-white stroke-[3]" />}
                             </div>
@@ -2567,19 +2565,18 @@ export const MessagesPage: React.FC = () => {
               type="button"
               disabled={selectedFriendIds.length === 0}
               onClick={handleConfirmChooseFriends}
-              className={`w-full py-3 rounded-full font-bold text-sm flex items-center justify-center gap-2 transition-all duration-150 ${
-                selectedFriendIds.length > 0
-                  ? 'bg-[#00dfb6] text-[#06201a] hover:bg-[#00c59e] active:scale-95 shadow-md cursor-pointer'
-                  : 'bg-[#f2f4f7] text-[#9da2ad] cursor-not-allowed'
-              }`}
+              className={`w-full py-3 rounded-full font-bold text-sm flex items-center justify-center gap-2 transition-all duration-150 ${selectedFriendIds.length > 0
+                ? 'bg-[#00dfb6] text-[#06201a] hover:bg-[#00c59e] active:scale-95 shadow-md cursor-pointer'
+                : 'bg-[#f2f4f7] text-[#9da2ad] cursor-not-allowed'
+                }`}
             >
               <MessageSquare className="w-4 h-4" />
               <span>
                 {selectedFriendIds.length === 0
                   ? 'Select a friend or tap Message'
                   : selectedFriendIds.length === 1
-                  ? `Message ${friendsList.find((u) => u.id === selectedFriendIds[0])?.name || 'Selected Friend'}`
-                  : `Start Group Chat (${selectedFriendIds.length})`}
+                    ? `Message ${friendsList.find((u) => u.id === selectedFriendIds[0])?.name || 'Selected Friend'}`
+                    : `Start Group Chat (${selectedFriendIds.length})`}
               </span>
             </button>
           </div>
@@ -2608,9 +2605,8 @@ export const MessagesPage: React.FC = () => {
                 onClick={() => {
                   if (activeChat.isGroup) setIsGroupInfoOpen(true)
                 }}
-                className={`relative w-10 h-10 rounded-full bg-[#f2f4f7] ring-2 ring-[#0099ff]/20 flex items-center justify-center shrink-0 overflow-hidden shadow-xs ${
-                  activeChat.isGroup ? 'cursor-pointer hover:ring-emerald-400' : ''
-                }`}
+                className={`relative w-10 h-10 rounded-full bg-[#f2f4f7] ring-2 ring-[#0099ff]/20 flex items-center justify-center shrink-0 overflow-hidden shadow-xs ${activeChat.isGroup ? 'cursor-pointer hover:ring-emerald-400' : ''
+                  }`}
               >
                 {activeChat.isSystem ? (
                   <div className="w-full h-full bg-[#00c59e] flex items-center justify-center">
@@ -2652,9 +2648,8 @@ export const MessagesPage: React.FC = () => {
                   if (activeChat.isGroup) setIsGroupInfoOpen(true)
                 }}
               >
-                <span className={`text-[15px] font-extrabold text-slate-900 truncate max-w-[190px] leading-tight flex items-center gap-1.5 ${
-                  activeChat.isGroup ? 'cursor-pointer hover:text-emerald-700' : ''
-                }`}>
+                <span className={`text-[15px] font-extrabold text-slate-900 truncate max-w-[190px] leading-tight flex items-center gap-1.5 ${activeChat.isGroup ? 'cursor-pointer hover:text-emerald-700' : ''
+                  }`}>
                   {activeChat.name}
                   {activeChat.isSystem && (
                     <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-emerald-100 text-emerald-800 shrink-0">
@@ -2876,9 +2871,9 @@ export const MessagesPage: React.FC = () => {
               const text = m.content || ''
               const time = m.created_at
                 ? new Date(m.created_at).toLocaleTimeString([], {
-                    hour: '2-digit',
-                    minute: '2-digit',
-                  })
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })
                 : 'Now'
               const isActionOpen = activeMessageActionId === m.id
 
@@ -2889,9 +2884,8 @@ export const MessagesPage: React.FC = () => {
                 >
                   {/* Sender Name tag in Snapchat signature colors */}
                   <span
-                    className={`text-[10px] font-black uppercase tracking-wider mb-0.5 ${
-                      isMe ? 'text-[#0099ff] pr-1.5' : 'text-[#ff2a6d] pl-1.5'
-                    }`}
+                    className={`text-[10px] font-black uppercase tracking-wider mb-0.5 ${isMe ? 'text-[#0099ff] pr-1.5' : 'text-[#ff2a6d] pl-1.5'
+                      }`}
                   >
                     {isMe ? 'ME' : (activeChat.isGroup ? (m.sender_name || 'Member') : activeChat.name)}
                   </span>
@@ -2899,13 +2893,12 @@ export const MessagesPage: React.FC = () => {
                   {/* Message Bubble */}
                   <div
                     onClick={() => setActiveMessageActionId(isActionOpen ? null : m.id)}
-                    className={`relative max-w-[85%] px-3.5 py-2.5 rounded-2xl text-[13.5px] leading-relaxed shadow-xs break-words cursor-pointer transition-transform active:scale-[0.99] ${
-                      m.is_deleted_for_everyone
-                        ? 'bg-slate-100 text-slate-400 italic rounded-2xl'
-                        : isMe
+                    className={`relative max-w-[85%] px-3.5 py-2.5 rounded-2xl text-[13.5px] leading-relaxed shadow-xs break-words cursor-pointer transition-transform active:scale-[0.99] ${m.is_deleted_for_everyone
+                      ? 'bg-slate-100 text-slate-400 italic rounded-2xl'
+                      : isMe
                         ? 'bg-[#0099ff] text-white rounded-tr-xs font-normal'
                         : 'bg-[#f2f3f5] text-slate-900 rounded-tl-xs font-normal'
-                    }`}
+                      }`}
                   >
                     {m.is_pinned && (
                       <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-300 mr-1.5">
@@ -2924,9 +2917,8 @@ export const MessagesPage: React.FC = () => {
                             e.stopPropagation()
                             handleTogglePlayAudio(m)
                           }}
-                          className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 shadow-xs cursor-pointer transition-transform active:scale-90 ${
-                            isMe ? 'bg-white text-[#0099ff]' : 'bg-[#0099ff] text-white'
-                          }`}
+                          className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 shadow-xs cursor-pointer transition-transform active:scale-90 ${isMe ? 'bg-white text-[#0099ff]' : 'bg-[#0099ff] text-white'
+                            }`}
                         >
                           {activeAudioPlayingId === m.id ? (
                             <Pause className="w-4 h-4 fill-current" />
@@ -2941,11 +2933,10 @@ export const MessagesPage: React.FC = () => {
                             <span
                               key={bIdx}
                               style={{ height: `${Math.max(15, Math.min(100, Number(h)))}%` }}
-                              className={`w-[2.5px] rounded-full transition-all ${
-                                activeAudioPlayingId === m.id
-                                  ? 'bg-amber-300 animate-pulse'
-                                  : isMe ? 'bg-white/80' : 'bg-[#0099ff]/60'
-                              }`}
+                              className={`w-[2.5px] rounded-full transition-all ${activeAudioPlayingId === m.id
+                                ? 'bg-amber-300 animate-pulse'
+                                : isMe ? 'bg-white/80' : 'bg-[#0099ff]/60'
+                                }`}
                             />
                           ))}
                         </div>
@@ -2956,13 +2947,12 @@ export const MessagesPage: React.FC = () => {
                             {m.media_duration ? `0:${m.media_duration < 10 ? '0' : ''}${m.media_duration}` : '0:03'}
                           </span>
                           <Mic
-                            className={`w-3.5 h-3.5 ${
-                              m.is_voice_played
-                                ? 'text-[#0099ff] fill-[#0099ff]'
-                                : isMe
+                            className={`w-3.5 h-3.5 ${m.is_voice_played
+                              ? 'text-[#0099ff] fill-[#0099ff]'
+                              : isMe
                                 ? 'text-white/70'
                                 : 'text-slate-400'
-                            }`}
+                              }`}
                             title={m.is_voice_played ? 'Listened' : 'Unheard'}
                           />
                         </div>
@@ -3004,9 +2994,8 @@ export const MessagesPage: React.FC = () => {
                   {/* Floating Emoji Reactions & Actions Menu (04_files) */}
                   {isActionOpen && !m.is_deleted_for_everyone && (
                     <div
-                      className={`absolute z-30 -top-10 ${
-                        isMe ? 'right-0' : 'left-0'
-                      } bg-white border border-slate-200/90 rounded-full px-2 py-1 shadow-lg flex items-center gap-1.5 animate-scale-up`}
+                      className={`absolute z-30 -top-10 ${isMe ? 'right-0' : 'left-0'
+                        } bg-white border border-slate-200/90 rounded-full px-2 py-1 shadow-lg flex items-center gap-1.5 animate-scale-up`}
                     >
                       {['❤️', '😂', '🔥', '👍', '😮', '😢'].map((emoji) => (
                         <button
@@ -3076,9 +3065,8 @@ export const MessagesPage: React.FC = () => {
 
                   {/* Snapchat-style status indicator with Blue Ticks / Read status */}
                   <div
-                    className={`flex items-center gap-1 text-[10px] text-slate-400 mt-1 font-medium ${
-                      isMe ? 'pr-1' : 'pl-1'
-                    }`}
+                    className={`flex items-center gap-1 text-[10px] text-slate-400 mt-1 font-medium ${isMe ? 'pr-1' : 'pl-1'
+                      }`}
                   >
                     {isMe ? (
                       <>
@@ -3374,14 +3362,14 @@ export const MessagesPage: React.FC = () => {
               {((deleteModalMsg.sender_id &&
                 Number(deleteModalMsg.sender_id) === Number(getStoredAuth()?.user?.id)) ||
                 deleteModalMsg.sender_name === 'Me') && (
-                <button
-                  type="button"
-                  onClick={() => handleDeleteMessage(deleteModalMsg.id, true)}
-                  className="w-full py-2.5 px-4 rounded-xl bg-rose-500 hover:bg-rose-600 active:scale-95 text-white font-semibold text-xs transition-all cursor-pointer shadow-sm shadow-rose-500/20"
-                >
-                  Delete for Everyone
-                </button>
-              )}
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteMessage(deleteModalMsg.id, true)}
+                    className="w-full py-2.5 px-4 rounded-xl bg-rose-500 hover:bg-rose-600 active:scale-95 text-white font-semibold text-xs transition-all cursor-pointer shadow-sm shadow-rose-500/20"
+                  >
+                    Delete for Everyone
+                  </button>
+                )}
 
               <button
                 type="button"

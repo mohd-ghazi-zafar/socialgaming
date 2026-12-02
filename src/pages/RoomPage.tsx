@@ -1,6 +1,27 @@
-import React, { useState, useEffect } from 'react'
-import { Flame, PartyPopper, Search, Volume2 } from 'lucide-react'
-import { viewAllUsers, getAuthToken, normalizeImageUrl } from '../services/api'
+import React, { useState, useEffect, useRef } from 'react'
+import {
+  Flame,
+  PartyPopper,
+  Search,
+  Volume2,
+  VolumeX,
+  Mic,
+  MicOff,
+  Plus,
+  Crown,
+  Gift,
+  Send,
+  X,
+  ChevronLeft,
+  Users,
+  Lock,
+  Sparkles,
+  Gamepad2,
+  Swords,
+  Shield,
+  MessageSquare,
+} from 'lucide-react'
+import { viewAllUsers, getAuthToken, getStoredAuth, normalizeImageUrl } from '../services/api'
 import { FlagSA, FlagEG } from '../components/common/SvgIcons'
 
 interface RoomPageProps {
@@ -8,10 +29,14 @@ interface RoomPageProps {
   onOpenSearch?: () => void
 }
 
+type RoomCategory = 'Recommend' | 'Game' | 'PK' | 'Super Winner'
+type MainTab = 'Mine' | 'Explore' | 'Country'
+
 interface DynamicVoiceRoom {
   id: string
   title: string
   subtitle?: string
+  hostName: string
   avatarInitial: string
   avatarImage?: string | null
   avatarBg: string
@@ -22,12 +47,78 @@ interface DynamicVoiceRoom {
   levelTag: string
   listenersCount: number
   isHourlyTop?: boolean
+  category: RoomCategory
+  isMine?: boolean
+  isLocked?: boolean
+  pin?: string
 }
 
+interface SeatMember {
+  seatNumber: number
+  userId?: number
+  name?: string
+  avatarImage?: string | null
+  avatarInitial?: string
+  isHost?: boolean
+  isMuted?: boolean
+  isSpeaking?: boolean
+}
+
+interface RoomChatMessage {
+  id: string
+  sender: string
+  text: string
+  type: 'chat' | 'system' | 'gift'
+  timestamp: string
+}
+
+const ROOM_GIFTS = [
+  { id: 'rose', name: 'Rose', icon: '🌹', coins: 10 },
+  { id: 'dice', name: 'Lucky Dice', icon: '🎲', coins: 50 },
+  { id: 'crown', name: 'Royal Crown', icon: '👑', coins: 199 },
+  { id: 'rocket', name: 'Rocket', icon: '🚀', coins: 500 },
+  { id: 'dragon', name: 'Fire Dragon', icon: '🐉', coins: 999 },
+  { id: 'trophy', name: 'Champion', icon: '🏆', coins: 1500 },
+]
+
 export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) => {
-  const [activeFilter, setActiveFilter] = useState<'Recommend' | 'Game' | 'PK' | 'Super Winner'>('Recommend')
+  const [mainTab, setMainTab] = useState<MainTab>('Explore')
+  const [activeFilter, setActiveFilter] = useState<RoomCategory>('Recommend')
   const [rooms, setRooms] = useState<DynamicVoiceRoom[]>([])
   const [isLoading, setIsLoading] = useState(true)
+  const [toastMsg, setToastMsg] = useState('')
+
+  // Modals
+  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false)
+  const [newRoomTitle, setNewRoomTitle] = useState('')
+  const [newRoomCategory, setNewRoomCategory] = useState<RoomCategory>('Game')
+  const [newRoomPin, setNewRoomPin] = useState('')
+  const [isGiftsShowcaseOpen, setIsGiftsShowcaseOpen] = useState(false)
+  const [isTierModalOpen, setIsTierModalOpen] = useState(false)
+
+  // Active Inside-Room State
+  const [activeRoom, setActiveRoom] = useState<DynamicVoiceRoom | null>(null)
+  const [seats, setSeats] = useState<SeatMember[]>([])
+  const [isMicOn, setIsMicOn] = useState(false)
+  const [isSpeakerOn, setIsSpeakerOn] = useState(true)
+  const [roomMessages, setRoomMessages] = useState<RoomChatMessage[]>([])
+  const [roomInput, setRoomInput] = useState('')
+  const [isGiftDrawerOpen, setIsGiftDrawerOpen] = useState(false)
+  const [floatingGift, setFloatingGift] = useState<{ icon: string; name: string } | null>(null)
+  const chatEndRef = useRef<HTMLDivElement>(null)
+
+  const currentUser = getStoredAuth()?.user
+  const myName = currentUser?.name || 'Player'
+  const myId = currentUser?.id || 0
+
+  const showToast = (msg: string) => {
+    setToastMsg(msg)
+    setTimeout(() => setToastMsg(''), 2500)
+  }
+
+  useEffect(() => {
+    chatEndRef.current?.scrollIntoView({ behavior: 'smooth' })
+  }, [roomMessages])
 
   // Fetch real users from backend database to dynamically populate active rooms
   useEffect(() => {
@@ -40,15 +131,18 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
     viewAllUsers(token)
       .then((res) => {
         if (res?.users && Array.isArray(res.users)) {
+          const categories: RoomCategory[] = ['Recommend', 'Game', 'PK', 'Super Winner']
           const generated: DynamicVoiceRoom[] = res.users.map((u: any, idx: number) => {
             const initial = u.name ? u.name.trim().charAt(0).toUpperCase() : 'U'
             const avatarImg = normalizeImageUrl(u.profile_image)
             const isMale = u.gender === 'male'
+            const cat = categories[idx % categories.length]
 
             return {
-              id: `room-${u.user_uid}`,
+              id: `room-${u.user_uid || u.id}`,
               title: `${u.name}'s Arena`,
-              subtitle: `Table #${u.user_uid} • ${u.auth_provider || 'player'}`,
+              subtitle: `Table #${u.user_uid || u.id} • ${u.auth_provider || 'player'}`,
+              hostName: u.name || 'Host',
               avatarInitial: initial,
               avatarImage: avatarImg,
               avatarBg:
@@ -59,14 +153,18 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                   : 'bg-gradient-to-tr from-emerald-950 to-teal-900',
               countryFlag: isMale ? FlagEG : FlagSA,
               pkBadge: idx % 2 === 0,
-              tierBadge: idx === 0 ? 'Legend' : 'Silver',
+              tierBadge: idx === 0 ? 'Legend' : idx % 3 === 0 ? 'Gold' : 'Silver',
               tierColor:
                 idx === 0
                   ? 'bg-gradient-to-r from-amber-400 to-yellow-500 text-amber-950'
+                  : idx % 3 === 0
+                  ? 'bg-amber-300 text-amber-950'
                   : 'bg-slate-400 text-slate-900',
               levelTag: `Lv.${u.age || 25}`,
-              listenersCount: 15 + (u.id * 7) % 85,
+              listenersCount: 15 + ((Number(u.id) || idx + 1) * 7) % 85,
               isHourlyTop: idx === 0,
+              category: cat,
+              isMine: Number(u.id) === Number(myId),
             }
           })
           setRooms(generated)
@@ -78,43 +176,243 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
       .finally(() => {
         setIsLoading(false)
       })
-  }, [])
+  }, [myId])
+
+  // Enter a Room & initialize 8-seat stage + welcome chat
+  const handleEnterRoom = (room: DynamicVoiceRoom) => {
+    setActiveRoom(room)
+    setIsMicOn(room.isMine || false)
+    setIsSpeakerOn(true)
+
+    const initialSeats: SeatMember[] = Array.from({ length: 8 }, (_, idx) => {
+      if (idx === 0) {
+        return {
+          seatNumber: 1,
+          name: room.hostName,
+          avatarImage: room.avatarImage,
+          avatarInitial: room.avatarInitial,
+          isHost: true,
+          isMuted: false,
+          isSpeaking: true,
+        }
+      }
+      if (idx === 1 && room.listenersCount > 25) {
+        return {
+          seatNumber: 2,
+          name: 'VIP Guest',
+          avatarInitial: 'V',
+          isMuted: true,
+          isSpeaking: false,
+        }
+      }
+      return { seatNumber: idx + 1 }
+    })
+
+    setSeats(initialSeats)
+    setRoomMessages([
+      {
+        id: `sys-1`,
+        sender: 'System',
+        text: `Welcome to ${room.title}! Be respectful and have fun.`,
+        type: 'system',
+        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      },
+      {
+        id: `sys-2`,
+        sender: 'System',
+        text: `${myName} joined the room.`,
+        type: 'system',
+        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      },
+    ])
+
+    if (onJoinRoom) {
+      onJoinRoom(room.id)
+    }
+  }
+
+  // Create a new Room
+  const handleCreateRoom = (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!newRoomTitle.trim()) {
+      showToast('Please enter a room title')
+      return
+    }
+
+    const created: DynamicVoiceRoom = {
+      id: `room-custom-${Date.now()}`,
+      title: newRoomTitle.trim(),
+      subtitle: `Host: ${myName} • Live Voice`,
+      hostName: myName,
+      avatarInitial: myName.charAt(0).toUpperCase(),
+      avatarImage: normalizeImageUrl(currentUser?.profile_image),
+      avatarBg: 'bg-gradient-to-tr from-emerald-700 to-teal-900',
+      countryFlag: FlagSA,
+      pkBadge: newRoomCategory === 'PK',
+      tierBadge: 'Legend',
+      tierColor: 'bg-gradient-to-r from-amber-400 to-yellow-500 text-amber-950',
+      levelTag: `Lv.${currentUser?.age || 25}`,
+      listenersCount: 1,
+      category: newRoomCategory,
+      isMine: true,
+      isLocked: Boolean(newRoomPin.trim()),
+      pin: newRoomPin.trim() || undefined,
+    }
+
+    setRooms((prev) => [created, ...prev])
+    setIsCreateModalOpen(false)
+    setNewRoomTitle('')
+    setNewRoomPin('')
+    handleEnterRoom(created)
+    showToast('Room created & live! 🎙️')
+  }
+
+  // Take or leave a mic seat
+  const handleSeatClick = (seat: SeatMember) => {
+    if (seat.isHost && !activeRoom?.isMine) {
+      showToast('This seat is reserved for the Room Host')
+      return
+    }
+
+    const alreadySeated = seats.find((s) => s.userId === myId && myId !== 0)
+    if (seat.userId === myId && myId !== 0) {
+      // Leave seat
+      setSeats((prev) =>
+        prev.map((s) => (s.seatNumber === seat.seatNumber ? { seatNumber: s.seatNumber } : s))
+      )
+      setIsMicOn(false)
+      showToast(`Left Seat #${seat.seatNumber}`)
+      return
+    }
+
+    if (seat.name && seat.userId !== myId) {
+      showToast(`Seat #${seat.seatNumber} is occupied by ${seat.name}`)
+      return
+    }
+
+    // Move or sit down
+    setSeats((prev) =>
+      prev.map((s) => {
+        if (alreadySeated && s.seatNumber === alreadySeated.seatNumber) {
+          return { seatNumber: s.seatNumber }
+        }
+        if (s.seatNumber === seat.seatNumber) {
+          return {
+            seatNumber: s.seatNumber,
+            userId: myId || 999,
+            name: myName,
+            avatarImage: normalizeImageUrl(currentUser?.profile_image),
+            avatarInitial: myName.charAt(0).toUpperCase(),
+            isHost: seat.isHost,
+            isMuted: !isMicOn,
+            isSpeaking: isMicOn,
+          }
+        }
+        return s
+      })
+    )
+    setIsMicOn(true)
+    showToast(`Joined Seat #${seat.seatNumber} 🎙️`)
+  }
+
+  // Send chat message inside room
+  const handleSendRoomMessage = (e?: React.FormEvent) => {
+    if (e) e.preventDefault()
+    if (!roomInput.trim()) return
+
+    const msg: RoomChatMessage = {
+      id: `msg-${Date.now()}`,
+      sender: myName,
+      text: roomInput.trim(),
+      type: 'chat',
+      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    }
+    setRoomMessages((prev) => [...prev, msg])
+    setRoomInput('')
+  }
+
+  // Send gift inside room
+  const handleSendGift = (gift: (typeof ROOM_GIFTS)[0]) => {
+    setIsGiftDrawerOpen(false)
+    setFloatingGift({ icon: gift.icon, name: gift.name })
+    setTimeout(() => setFloatingGift(null), 2200)
+
+    const msg: RoomChatMessage = {
+      id: `gift-${Date.now()}`,
+      sender: myName,
+      text: `sent ${gift.icon} ${gift.name} (${gift.coins} coins) to ${activeRoom?.hostName || 'the room'}!`,
+      type: 'gift',
+      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    }
+    setRoomMessages((prev) => [...prev, msg])
+  }
+
+  // Filtered rooms based on MainTab and Category
+  const filteredRooms = rooms.filter((r) => {
+    if (mainTab === 'Mine' && !r.isMine) return false
+    if (activeFilter !== 'Recommend' && r.category !== activeFilter) return false
+    return true
+  })
 
   return (
     <div className="relative w-full max-w-[471px] mx-auto select-none bg-[#031914] min-h-screen text-white pb-6">
+      {/* Toast Alert */}
+      {toastMsg && (
+        <div className="fixed top-5 left-1/2 -translate-x-1/2 z-[100] bg-[#00dfb6] text-[#06201a] px-4 py-2 rounded-full font-bold text-xs shadow-xl animate-fade-in">
+          {toastMsg}
+        </div>
+      )}
+
       {/* Top Bar with Tabs and Quick Actions */}
       <div className="px-4 pt-3 pb-2 flex items-center justify-between border-b border-emerald-950/60 bg-[#06201a]">
         {/* Main Tabs */}
         <div className="flex items-center gap-5 text-sm font-bold">
-          <button type="button" className="text-slate-400 hover:text-white transition-colors cursor-pointer">
-            Mine
-          </button>
-          <button type="button" className="relative text-white font-black text-base cursor-pointer">
-            Explore
-            <span className="absolute -bottom-2 inset-x-0 h-0.5 bg-teal-400 rounded-full" />
-          </button>
-          <button type="button" className="text-slate-400 hover:text-white transition-colors cursor-pointer">
-            Country
-          </button>
+          {(['Mine', 'Explore', 'Country'] as const).map((tab) => {
+            const isActive = mainTab === tab
+            return (
+              <button
+                key={tab}
+                type="button"
+                onClick={() => setMainTab(tab)}
+                className={`relative transition-colors cursor-pointer ${
+                  isActive ? 'text-white font-black text-base' : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                {tab}
+                {isActive && (
+                  <span className="absolute -bottom-2 inset-x-0 h-0.5 bg-teal-400 rounded-full" />
+                )}
+              </button>
+            )
+          })}
         </div>
 
-        {/* Right Action Icons: News, Party Popper, Search */}
-        <div className="flex items-center gap-3">
+        {/* Right Action Icons: Create Room, News, Party, Search */}
+        <div className="flex items-center gap-2.5">
           <button
             type="button"
-            onClick={() => alert('Platform Events & Updates')}
+            onClick={() => setIsCreateModalOpen(true)}
+            className="flex items-center gap-1 bg-[#00dfb6] hover:bg-[#00c59e] active:scale-95 text-[#06201a] px-2.5 py-1 rounded-full text-[11px] font-black shadow-sm cursor-pointer transition-all"
+            title="Create Voice/Game Room"
+          >
+            <Plus className="w-3.5 h-3.5 stroke-[3]" />
+            <span>Create</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => showToast('🔥 Weekly PK Tournament is Live!')}
             className="flex items-center gap-1 text-xs text-amber-400 font-extrabold cursor-pointer hover:scale-105 transition-transform"
             title="News"
           >
             <Flame className="w-4 h-4 text-orange-500 animate-bounce" />
-            <span className="text-[10px] uppercase tracking-wider">News</span>
           </button>
 
           <button
             type="button"
-            onClick={() => alert('Celebration Arena')}
+            onClick={() => setIsGiftsShowcaseOpen(true)}
             className="text-fuchsia-400 hover:text-fuchsia-300 transition-colors cursor-pointer"
-            title="Party"
+            title="Party & Gifts"
           >
             <PartyPopper className="w-4 h-4" />
           </button>
@@ -130,7 +428,7 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
         </div>
       </div>
 
-      {/* Event Banner (Celebration fallback while /api/banner is commented out) */}
+      {/* Event Banner */}
       <div className="p-3">
         <div className="relative w-full rounded-2xl overflow-hidden bg-gradient-to-r from-red-900 via-rose-950 to-amber-950 p-4 border border-amber-500/40 shadow-xl flex flex-col justify-between min-h-[110px]">
           <div className="relative z-10 flex items-center justify-between">
@@ -143,10 +441,9 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
               </span>
             </div>
             <div className="bg-amber-500/20 border border-amber-400/50 rounded-full px-2.5 py-0.5 text-[10px] font-black text-amber-300">
-              2026.11.17 - 2026.11.19
+              LIVE ARENA
             </div>
           </div>
-          {/* Subtle Fireworks Dots */}
           <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_30%,rgba(251,191,36,0.25)_0,transparent_50%)]" />
         </div>
       </div>
@@ -155,7 +452,7 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
       <div className="grid grid-cols-2 gap-3 px-3">
         <button
           type="button"
-          onClick={() => alert('Opening Room Gifts Showcase')}
+          onClick={() => setIsGiftsShowcaseOpen(true)}
           className="bg-[#0b2721] hover:bg-[#0f342c] active:scale-98 border border-emerald-800/40 rounded-xl p-2.5 flex items-center justify-between shadow-md cursor-pointer transition-all"
         >
           <div className="flex items-center gap-2">
@@ -167,7 +464,7 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
 
         <button
           type="button"
-          onClick={() => alert('Opening Room Tier Benefits')}
+          onClick={() => setIsTierModalOpen(true)}
           className="bg-[#0b2721] hover:bg-[#0f342c] active:scale-98 border border-emerald-800/40 rounded-xl p-2.5 flex items-center justify-between shadow-md cursor-pointer transition-all"
         >
           <div className="flex items-center gap-2">
@@ -187,7 +484,7 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
               key={filter}
               type="button"
               onClick={() => setActiveFilter(filter)}
-              className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer ${
+              className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer shrink-0 ${
                 isActive
                   ? 'bg-teal-400 text-[#04241d] font-extrabold shadow-sm'
                   : 'bg-[#0a231e] text-slate-300 hover:text-white border border-emerald-900/30'
@@ -228,86 +525,569 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
       )}
 
       {/* Empty State */}
-      {!isLoading && rooms.length === 0 && (
-        <div className="w-full mx-auto px-4 py-8 text-center text-slate-400 text-xs">
-          No live rooms found. Start your own private room above!
+      {!isLoading && filteredRooms.length === 0 && (
+        <div className="w-full mx-auto px-4 py-10 text-center flex flex-col items-center gap-3">
+          <div className="w-14 h-14 rounded-full bg-[#0a2620] border border-emerald-800/40 flex items-center justify-center text-teal-400">
+            <Mic className="w-6 h-6" />
+          </div>
+          <p className="text-slate-300 text-xs font-semibold">
+            {mainTab === 'Mine'
+              ? "You haven't created a room yet."
+              : 'No live rooms found in this category.'}
+          </p>
+          <button
+            type="button"
+            onClick={() => setIsCreateModalOpen(true)}
+            className="px-4 py-2 rounded-full bg-[#00dfb6] text-[#06201a] font-black text-xs shadow-md cursor-pointer hover:bg-[#00c59e] active:scale-95 transition-all"
+          >
+            + Create Your Own Room
+          </button>
         </div>
       )}
 
       {/* Voice Room Cards List */}
-      {!isLoading && rooms.length > 0 && (
+      {!isLoading && filteredRooms.length > 0 && (
         <div className="space-y-2.5 px-3 pt-2">
-          {rooms.map((room) => {
-            const Flag = room.countryFlag
+          {filteredRooms.map((room) => {
+            const FlagIcon = room.countryFlag
 
             return (
               <div
                 key={room.id}
-                onClick={() => onJoinRoom?.(room.id)}
-                className={`w-full rounded-2xl p-3 flex items-center justify-between cursor-pointer transition-all duration-150 active:scale-[0.99] shadow-md ${
-                  room.isHourlyTop
-                    ? 'bg-gradient-to-r from-amber-950/80 via-[#172017] to-amber-950/80 border border-amber-500/60 shadow-amber-950/40'
-                    : 'bg-[#09221d]/90 hover:bg-[#0d2d27] border border-emerald-800/30'
-                }`}
+                onClick={() => handleEnterRoom(room)}
+                className="relative bg-[#07221c] hover:bg-[#0b2f27] active:scale-[0.99] transition-all border border-emerald-800/30 rounded-2xl p-3 flex items-center justify-between cursor-pointer shadow-lg overflow-hidden"
               >
-                {/* Left Column: Avatar & Room Info */}
-                <div className="flex items-center gap-3 min-w-0 flex-1 mr-2">
-                  <div className={`w-12 h-12 rounded-2xl ${room.avatarBg} flex items-center justify-center text-xl font-black text-white shadow-inner shrink-0 ring-1 ring-white/10 overflow-hidden`}>
+                {/* Hourly Top Ribbon */}
+                {room.isHourlyTop && (
+                  <div className="absolute top-0 right-12 bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 text-[9px] font-black px-2 py-0.5 rounded-b-lg shadow-sm z-10">
+                    Hourly Top
+                  </div>
+                )}
+
+                <div className="flex items-center gap-3 min-w-0 flex-1">
+                  {/* Avatar Box */}
+                  <div
+                    className={`relative w-14 h-14 rounded-2xl ${room.avatarBg} flex items-center justify-center border border-white/10 shrink-0 shadow-inner overflow-hidden`}
+                  >
                     {room.avatarImage ? (
-                      <img src={room.avatarImage} alt={room.title} className="w-full h-full object-cover" />
+                      <img
+                        src={room.avatarImage}
+                        alt={room.title}
+                        className="w-full h-full object-cover"
+                      />
                     ) : (
-                      <span>{room.avatarInitial}</span>
+                      <span className="text-white text-xl font-black drop-shadow-md">
+                        {room.avatarInitial}
+                      </span>
+                    )}
+                    {room.isLocked && (
+                      <span className="absolute bottom-1 right-1 w-4 h-4 rounded-full bg-black/70 flex items-center justify-center">
+                        <Lock className="w-2.5 h-2.5 text-amber-400" />
+                      </span>
                     )}
                   </div>
 
-                  <div className="flex flex-col gap-1 min-w-0 flex-1">
-                    {/* Title Row with Flag and PK */}
+                  {/* Room Details */}
+                  <div className="flex flex-col min-w-0">
                     <div className="flex items-center gap-1.5">
-                      {Flag && <Flag className="w-4 h-3 rounded-xs shrink-0" />}
-                      <span className="text-[13px] font-black text-white truncate leading-tight">
+                      {FlagIcon && <FlagIcon className="w-4 h-3 rounded-[2px] shrink-0" />}
+                      <span className="text-sm font-extrabold text-white truncate max-w-[180px]">
                         {room.title}
                       </span>
-                      {room.pkBadge && (
-                        <span className="bg-gradient-to-r from-rose-500 to-indigo-600 text-white text-[9px] font-black px-1.5 py-0.2 rounded-sm shadow-xs shrink-0">
-                          PK
-                        </span>
-                      )}
                     </div>
 
-                    {/* Subtitle if available */}
                     {room.subtitle && (
-                      <span className="text-[11px] text-slate-300 truncate">
+                      <span className="text-[10.5px] text-slate-400 truncate mt-0.5">
                         {room.subtitle}
                       </span>
                     )}
 
                     {/* Badges Row */}
-                    <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
+                    <div className="flex items-center gap-1.5 mt-1.5">
+                      {room.pkBadge && (
+                        <span className="bg-gradient-to-r from-red-600 to-rose-500 text-white text-[9px] font-black px-1.5 py-0.5 rounded-md shadow-xs">
+                          PK
+                        </span>
+                      )}
                       {room.tierBadge && (
-                        <span className={`text-[9px] font-black px-1.5 py-0.2 rounded-full ${room.tierColor}`}>
+                        <span
+                          className={`${room.tierColor} text-[9px] font-black px-1.5 py-0.5 rounded-md shadow-xs`}
+                        >
                           {room.tierBadge}
                         </span>
                       )}
-                      <span className="bg-[#6b21a8]/80 text-amber-200 text-[9px] font-black px-1.5 py-0.2 rounded-full">
+                      <span className="bg-emerald-900/60 text-teal-300 text-[9px] font-bold px-1.5 py-0.5 rounded-md border border-teal-500/20">
                         {room.levelTag}
                       </span>
-                      {room.isHourlyTop && (
-                        <span className="bg-amber-500 text-amber-950 text-[9px] font-extrabold px-1.5 py-0.2 rounded-full">
-                          Hourly Top 1
-                        </span>
-                      )}
                     </div>
                   </div>
                 </div>
 
-                {/* Right Column: Audio Waves & Listener Count */}
-                <div className="flex items-center gap-1.5 text-teal-300 font-extrabold text-xs shrink-0 bg-[#061b17] px-2 py-1 rounded-lg border border-teal-800/30">
-                  <Volume2 className="w-3.5 h-3.5 text-teal-400 animate-pulse" />
-                  <span>{room.listenersCount}</span>
+                {/* Right: Listener Count + Audio Waves */}
+                <div className="flex flex-col items-end gap-1.5 shrink-0 ml-2">
+                  <div className="flex items-center gap-1 text-teal-400 font-bold text-xs bg-emerald-950/70 px-2 py-1 rounded-full border border-emerald-800/40">
+                    <Volume2 className="w-3.5 h-3.5 animate-pulse" />
+                    <span>{room.listenersCount}</span>
+                  </div>
+                  <span className="text-[10px] text-slate-400 font-semibold">Live</span>
                 </div>
               </div>
             )
           })}
+        </div>
+      )}
+
+      {/* ============================================================ */}
+      {/* CREATE ROOM MODAL                                            */}
+      {/* ============================================================ */}
+      {isCreateModalOpen && (
+        <div
+          className="fixed inset-0 z-[80] bg-black/70 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in"
+          onClick={() => setIsCreateModalOpen(false)}
+        >
+          <form
+            onSubmit={handleCreateRoom}
+            onClick={(e) => e.stopPropagation()}
+            className="bg-[#07221c] border border-emerald-800/50 rounded-3xl p-5 max-w-sm w-full shadow-2xl space-y-4 text-white"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-black flex items-center gap-2">
+                <Mic className="w-5 h-5 text-[#00dfb6]" />
+                <span>Create Voice / Game Room</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setIsCreateModalOpen(false)}
+                className="text-slate-400 hover:text-white cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-bold text-slate-300">Room Title</label>
+              <input
+                type="text"
+                value={newRoomTitle}
+                onChange={(e) => setNewRoomTitle(e.target.value)}
+                placeholder="e.g. Ludo Champions Lounge"
+                className="w-full bg-[#031914] border border-emerald-800/60 rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-[#00dfb6]"
+                required
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-bold text-slate-300">Category</label>
+              <div className="grid grid-cols-2 gap-2">
+                {(['Game', 'PK', 'Super Winner', 'Recommend'] as const).map((cat) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setNewRoomCategory(cat)}
+                    className={`py-2 px-3 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                      newRoomCategory === cat
+                        ? 'bg-[#00dfb6] text-[#06201a] border-[#00dfb6]'
+                        : 'bg-[#031914] text-slate-300 border-emerald-900/50 hover:border-emerald-700'
+                    }`}
+                  >
+                    {cat}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-bold text-slate-300">
+                Room PIN <span className="text-slate-500 font-normal">(Optional)</span>
+              </label>
+              <input
+                type="password"
+                maxLength={6}
+                value={newRoomPin}
+                onChange={(e) => setNewRoomPin(e.target.value)}
+                placeholder="Leave blank for public room"
+                className="w-full bg-[#031914] border border-emerald-800/60 rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-[#00dfb6]"
+              />
+            </div>
+
+            <button
+              type="submit"
+              className="w-full py-3 rounded-full bg-[#00dfb6] hover:bg-[#00c59e] active:scale-95 text-[#06201a] font-black text-xs shadow-lg transition-all cursor-pointer"
+            >
+              Launch Room Now
+            </button>
+          </form>
+        </div>
+      )}
+
+      {/* ============================================================ */}
+      {/* ROOM GIFTS SHOWCASE MODAL                                    */}
+      {/* ============================================================ */}
+      {isGiftsShowcaseOpen && (
+        <div
+          className="fixed inset-0 z-[80] bg-black/70 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in"
+          onClick={() => setIsGiftsShowcaseOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-[#07221c] border border-emerald-800/50 rounded-3xl p-5 max-w-sm w-full shadow-2xl space-y-4 text-white"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-black flex items-center gap-2">
+                <Gift className="w-5 h-5 text-amber-400" />
+                <span>Room Gifts Showcase</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setIsGiftsShowcaseOpen(false)}
+                className="text-slate-400 hover:text-white cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="grid grid-cols-3 gap-2.5">
+              {ROOM_GIFTS.map((g) => (
+                <div
+                  key={g.id}
+                  className="bg-[#031914] border border-emerald-900/50 rounded-2xl p-3 flex flex-col items-center text-center gap-1"
+                >
+                  <span className="text-2xl">{g.icon}</span>
+                  <span className="text-[11px] font-bold text-white">{g.name}</span>
+                  <span className="text-[10px] font-bold text-amber-400">{g.coins} 🪙</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ============================================================ */}
+      {/* ROOM TIER BENEFITS MODAL                                     */}
+      {/* ============================================================ */}
+      {isTierModalOpen && (
+        <div
+          className="fixed inset-0 z-[80] bg-black/70 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in"
+          onClick={() => setIsTierModalOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-[#07221c] border border-emerald-800/50 rounded-3xl p-5 max-w-sm w-full shadow-2xl space-y-3 text-white"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-black flex items-center gap-2">
+                <Shield className="w-5 h-5 text-amber-400" />
+                <span>Room Tier Benefits</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setIsTierModalOpen(false)}
+                className="text-slate-400 hover:text-white cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="space-y-2 text-xs">
+              <div className="bg-[#031914] border border-slate-700/50 rounded-2xl p-3 flex items-center justify-between">
+                <div>
+                  <span className="font-black text-slate-300">Silver Room</span>
+                  <p className="text-[11px] text-slate-400">Up to 8 voice seats & standard gifts</p>
+                </div>
+                <span className="px-2 py-0.5 rounded-md bg-slate-400 text-slate-900 font-black text-[10px]">
+                  Lv.1+
+                </span>
+              </div>
+              <div className="bg-[#031914] border border-amber-500/30 rounded-2xl p-3 flex items-center justify-between">
+                <div>
+                  <span className="font-black text-amber-300">Gold Room</span>
+                  <p className="text-[11px] text-slate-400">PK Battle mode & priority discovery</p>
+                </div>
+                <span className="px-2 py-0.5 rounded-md bg-amber-300 text-amber-950 font-black text-[10px]">
+                  Lv.10+
+                </span>
+              </div>
+              <div className="bg-[#031914] border border-yellow-400/50 rounded-2xl p-3 flex items-center justify-between">
+                <div>
+                  <span className="font-black text-yellow-300">Legend Room</span>
+                  <p className="text-[11px] text-slate-400">Hourly Top badge & custom themes</p>
+                </div>
+                <span className="px-2 py-0.5 rounded-md bg-gradient-to-r from-amber-400 to-yellow-500 text-amber-950 font-black text-[10px]">
+                  Lv.25+
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ============================================================ */}
+      {/* FULL-SCREEN ACTIVE VOICE & GAME ROOM INTERFACE               */}
+      {/* ============================================================ */}
+      {activeRoom && (
+        <div className="fixed inset-0 z-[90] w-full max-w-[471px] mx-auto bg-gradient-to-b from-[#041f19] via-[#031511] to-[#020e0b] text-white flex flex-col h-full overflow-hidden animate-slide-up">
+          {/* Floating Gift Animation */}
+          {floatingGift && (
+            <div className="fixed inset-0 pointer-events-none z-[110] flex flex-col items-center justify-center animate-bounce">
+              <div className="text-6xl drop-shadow-2xl">{floatingGift.icon}</div>
+              <span className="mt-2 px-3 py-1 rounded-full bg-amber-400 text-amber-950 font-black text-xs shadow-xl">
+                {floatingGift.name} Sent!
+              </span>
+            </div>
+          )}
+
+          {/* 1. Room Header */}
+          <div className="px-3.5 py-3 flex items-center justify-between border-b border-emerald-900/50 bg-[#06241d]/90 backdrop-blur-md shrink-0">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <button
+                type="button"
+                onClick={() => setActiveRoom(null)}
+                className="p-1.5 rounded-full bg-emerald-950/80 text-slate-200 hover:text-white cursor-pointer"
+                title="Minimize / Leave Room"
+              >
+                <ChevronLeft className="w-5 h-5 stroke-[2.5]" />
+              </button>
+
+              <div className="flex flex-col min-w-0">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-sm font-black truncate max-w-[180px]">
+                    {activeRoom.title}
+                  </span>
+                  {activeRoom.tierBadge && (
+                    <span
+                      className={`${activeRoom.tierColor} text-[9px] font-black px-1.5 py-0.2 rounded-md shrink-0`}
+                    >
+                      {activeRoom.tierBadge}
+                    </span>
+                  )}
+                </div>
+                <span className="text-[10.5px] text-teal-400 font-semibold flex items-center gap-1">
+                  <Users className="w-3 h-3" />
+                  <span>{activeRoom.listenersCount} listening</span>
+                  <span className="text-slate-500">•</span>
+                  <span className="text-slate-400">{activeRoom.category}</span>
+                </span>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                setActiveRoom(null)
+                showToast('Left room')
+              }}
+              className="px-3 py-1 rounded-full bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/30 text-[11px] font-bold cursor-pointer transition-colors"
+            >
+              Leave
+            </button>
+          </div>
+
+          {/* 2. 8-Seat Voice Stage Grid */}
+          <div className="px-3 py-4 grid grid-cols-4 gap-3 shrink-0 bg-[radial-gradient(circle_at_top,rgba(0,223,182,0.08),transparent_70%)]">
+            {seats.map((seat) => {
+              const isOccupied = Boolean(seat.name)
+              return (
+                <button
+                  key={seat.seatNumber}
+                  type="button"
+                  onClick={() => handleSeatClick(seat)}
+                  className="flex flex-col items-center gap-1.5 cursor-pointer group focus:outline-none"
+                >
+                  <div
+                    className={`relative w-14 h-14 rounded-full flex items-center justify-center transition-all ${
+                      isOccupied
+                        ? seat.isSpeaking && !seat.isMuted
+                          ? 'ring-2 ring-[#00dfb6] shadow-[0_0_15px_rgba(0,223,182,0.45)] bg-[#0c3128]'
+                          : 'ring-1 ring-emerald-700/60 bg-[#0a2921]'
+                        : 'border border-dashed border-emerald-700/60 bg-[#07201a]/70 group-hover:border-[#00dfb6]/70'
+                    }`}
+                  >
+                    {isOccupied ? (
+                      seat.avatarImage ? (
+                        <img
+                          src={seat.avatarImage}
+                          alt={seat.name}
+                          className="w-full h-full rounded-full object-cover"
+                        />
+                      ) : (
+                        <span className="text-base font-black text-white">
+                          {seat.avatarInitial}
+                        </span>
+                      )
+                    ) : (
+                      <Mic className="w-4 h-4 text-emerald-600/80 group-hover:text-[#00dfb6]" />
+                    )}
+
+                    {/* Host Crown */}
+                    {seat.isHost && (
+                      <span className="absolute -top-1.5 -right-1 w-5 h-5 rounded-full bg-amber-400 text-amber-950 flex items-center justify-center shadow-md">
+                        <Crown className="w-3 h-3 fill-amber-950" />
+                      </span>
+                    )}
+
+                    {/* Mic Mute Badge */}
+                    {isOccupied && (
+                      <span
+                        className={`absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full flex items-center justify-center border border-[#041f19] ${
+                          seat.isMuted ? 'bg-rose-500 text-white' : 'bg-[#00dfb6] text-[#06201a]'
+                        }`}
+                      >
+                        {seat.isMuted ? (
+                          <MicOff className="w-2.5 h-2.5" />
+                        ) : (
+                          <Mic className="w-2.5 h-2.5" />
+                        )}
+                      </span>
+                    )}
+                  </div>
+
+                  <span className="text-[10.5px] font-semibold text-slate-300 truncate max-w-[64px]">
+                    {seat.name || `Seat ${seat.seatNumber}`}
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+
+          {/* 3. Quick Game / PK Action Strip */}
+          <div className="px-3 pb-2 flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => showToast('🎲 Ludo table invite sent to room!')}
+              className="flex-1 py-2 px-3 rounded-xl bg-[#0a2921] hover:bg-[#0e362c] border border-emerald-800/50 flex items-center justify-center gap-1.5 text-xs font-bold text-teal-300 cursor-pointer transition-colors"
+            >
+              <Gamepad2 className="w-4 h-4" />
+              <span>Play Ludo</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => showToast('⚔️ PK Battle challenge started!')}
+              className="flex-1 py-2 px-3 rounded-xl bg-rose-950/50 hover:bg-rose-900/50 border border-rose-700/40 flex items-center justify-center gap-1.5 text-xs font-bold text-rose-300 cursor-pointer transition-colors"
+            >
+              <Swords className="w-4 h-4" />
+              <span>Start PK</span>
+            </button>
+          </div>
+
+          {/* 4. Live Room Chat Feed */}
+          <div className="flex-1 overflow-y-auto px-3 py-2 space-y-2">
+            {roomMessages.map((msg) => (
+              <div
+                key={msg.id}
+                className={`text-xs rounded-2xl px-3 py-2 max-w-[90%] ${
+                  msg.type === 'system'
+                    ? 'bg-emerald-950/60 text-teal-300/90 border border-emerald-900/40'
+                    : msg.type === 'gift'
+                    ? 'bg-gradient-to-r from-amber-500/20 to-rose-500/20 border border-amber-400/40 text-amber-200 font-semibold'
+                    : 'bg-[#0a2720] text-slate-100 border border-emerald-900/40'
+                }`}
+              >
+                {msg.type === 'system' ? (
+                  <span className="flex items-center gap-1.5">
+                    <Sparkles className="w-3.5 h-3.5 text-teal-400 shrink-0" />
+                    <span>{msg.text}</span>
+                  </span>
+                ) : (
+                  <div>
+                    <span className="font-black text-[#00dfb6] mr-1.5">{msg.sender}:</span>
+                    <span>{msg.text}</span>
+                  </div>
+                )}
+              </div>
+            ))}
+            <div ref={chatEndRef} />
+          </div>
+
+          {/* Gift Drawer */}
+          {isGiftDrawerOpen && (
+            <div className="px-3 py-3 bg-[#06241d] border-t border-emerald-800/50 shrink-0 animate-slide-up">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-xs font-black text-amber-300 flex items-center gap-1">
+                  <Gift className="w-3.5 h-3.5" />
+                  Send Gift to Room
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setIsGiftDrawerOpen(false)}
+                  className="text-slate-400 hover:text-white cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                {ROOM_GIFTS.map((g) => (
+                  <button
+                    key={g.id}
+                    type="button"
+                    onClick={() => handleSendGift(g)}
+                    className="bg-[#031914] hover:bg-[#0b2f27] active:scale-95 border border-emerald-800/50 rounded-xl p-2 flex flex-col items-center gap-0.5 cursor-pointer transition-all"
+                  >
+                    <span className="text-xl">{g.icon}</span>
+                    <span className="text-[10px] font-bold text-white">{g.name}</span>
+                    <span className="text-[9.5px] text-amber-400 font-bold">{g.coins} 🪙</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* 5. Bottom Control Dock */}
+          <form
+            onSubmit={handleSendRoomMessage}
+            className="px-3 py-2.5 bg-[#051d17] border-t border-emerald-900/50 flex items-center gap-2 shrink-0"
+          >
+            <div className="flex-1 flex items-center gap-2 bg-[#0a2921] border border-emerald-800/50 rounded-full px-3 py-1.5">
+              <MessageSquare className="w-4 h-4 text-slate-400 shrink-0" />
+              <input
+                type="text"
+                value={roomInput}
+                onChange={(e) => setRoomInput(e.target.value)}
+                placeholder="Say something..."
+                className="bg-transparent text-xs text-white placeholder-slate-400 focus:outline-none flex-1"
+              />
+              {roomInput.trim() && (
+                <button
+                  type="submit"
+                  className="text-[#00dfb6] hover:text-[#00f5c8] cursor-pointer"
+                  title="Send"
+                >
+                  <Send className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                setIsMicOn((prev) => !prev)
+                showToast(!isMicOn ? 'Microphone On 🎙️' : 'Microphone Muted 🔇')
+              }}
+              className={`w-9 h-9 rounded-full flex items-center justify-center cursor-pointer transition-colors ${
+                isMicOn
+                  ? 'bg-[#00dfb6] text-[#06201a]'
+                  : 'bg-[#0a2921] text-slate-300 border border-emerald-800/50'
+              }`}
+              title={isMicOn ? 'Mute Mic' : 'Unmute Mic'}
+            >
+              {isMicOn ? <Mic className="w-4 h-4" /> : <MicOff className="w-4 h-4" />}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setIsSpeakerOn((prev) => !prev)}
+              className="w-9 h-9 rounded-full bg-[#0a2921] text-slate-300 border border-emerald-800/50 flex items-center justify-center cursor-pointer"
+              title={isSpeakerOn ? 'Mute Speaker' : 'Unmute Speaker'}
+            >
+              {isSpeakerOn ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setIsGiftDrawerOpen((prev) => !prev)}
+              className="w-9 h-9 rounded-full bg-gradient-to-tr from-amber-500 to-rose-500 text-white flex items-center justify-center shadow-md cursor-pointer active:scale-95 transition-transform"
+              title="Send Gift"
+            >
+              <Gift className="w-4 h-4" />
+            </button>
+          </form>
         </div>
       )}
     </div>
