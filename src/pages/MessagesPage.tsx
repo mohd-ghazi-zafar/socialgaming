@@ -1100,8 +1100,6 @@ export const MessagesPage: React.FC = () => {
       // Move conversation immediately into main active inbox threads
       if (senderId) {
         setFriendIds((prev) => new Set([...prev, Number(senderId)]))
-        startOrGetChat(senderId, token).catch(() => null)
-        sendFollowRequest(senderId, token).catch(() => { })
 
         const targetUser = allDbUsers.find((u) => Number(u.id) === Number(senderId))
         const res = await startOrGetChat(senderId, token).catch(() => null)
@@ -3157,22 +3155,6 @@ export const MessagesPage: React.FC = () => {
                       className="bg-transparent text-[13px] text-slate-900 placeholder-slate-400 focus:outline-none flex-1 font-normal"
                       autoFocus
                     />
-                    <button
-                      type="button"
-                      onClick={() => setChatInput((prev) => prev + ' 😊')}
-                      className="text-slate-400 hover:text-slate-700 transition-colors cursor-pointer"
-                      title="Emoji"
-                    >
-                      <Smile className="w-4 h-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => fileInputRef.current?.click()}
-                      className="text-slate-400 hover:text-slate-700 transition-colors cursor-pointer"
-                      title="Upload Photo / Media"
-                    >
-                      <ImageIcon className="w-4 h-4" />
-                    </button>
                   </div>
 
                   {/* Action Button: Snapchat Electric Blue Send OR Voice Mic */}

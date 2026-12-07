@@ -5,6 +5,9 @@
 
 // ==================== API CONFIGURATION ====================
 
+// Toggle this to `false` to reconnect to the live backend server
+export const USE_MOCK_BACKEND = true;
+
 export const API_BASE_ROOT = 'https://72-61-235-208.sslip.io';
 
 export const AUTH_BASE_URL = `${API_BASE_ROOT}/api/signuproute`;
@@ -17,6 +20,171 @@ export const BANNER_BASE_URL = `${API_BASE_ROOT}/api/banner`;
 export const GROUP_BASE_URL = `${API_BASE_ROOT}/api/groupchat`;
 
 export const AUTH_STORAGE_KEY = 'uada_auth_session';
+
+// ==================== FRONTEND-ONLY MOCK BACKEND ====================
+if (USE_MOCK_BACKEND && typeof window !== 'undefined' && !window.__uadaMockFetchInstalled) {
+  window.__uadaMockFetchInstalled = true;
+  const realFetch = window.fetch.bind(window);
+
+  const mockUser = {
+    id: 1,
+    user_uid: 'G-100001-2026',
+    unique_id: 'G-100001-2026',
+    name: 'Ghazi (Test)',
+    gender: 'male',
+    age: 24,
+    role: 'user',
+    auth_provider: 'phone',
+    profile_image: null,
+  };
+
+  const mockUsers = [
+    mockUser,
+    { id: 2, user_uid: 'G-269869-2026', name: 'Captain Alex', gender: 'male', age: 25, auth_provider: 'phone', profile_image: null },
+    { id: 3, user_uid: 'G-455530-2026', name: 'Pro Gamer Maya', gender: 'female', age: 23, auth_provider: 'google', profile_image: null },
+    { id: 4, user_uid: 'G-654621-2026', name: 'Sam Champion', gender: 'male', age: 24, auth_provider: 'apple', profile_image: null },
+    { id: 5, user_uid: 'G-778899-2026', name: 'Luna Star', gender: 'female', age: 22, auth_provider: 'phone', profile_image: null },
+  ];
+
+  const mockGroups = [
+    {
+      group_id: 101,
+      group_uid: 'GRP-101-2026',
+      name: '🔥 TopTop Champions Squad',
+      description: 'Official gaming team for voice lobbies and tournament matches',
+      group_image: null,
+      last_message: 'Ready for Ludo!',
+      last_message_at: new Date().toISOString(),
+      role: 'owner',
+      unread_count: 1,
+      member_count: 3,
+      invite_code: 'mock101squad',
+    },
+    {
+      group_id: 102,
+      group_uid: 'GRP-102-2026',
+      name: '🎲 Weekend Ludo Masters',
+      description: 'Casual 4-player Ludo lounge',
+      group_image: null,
+      last_message: 'Join seat #2!',
+      last_message_at: new Date().toISOString(),
+      role: 'admin',
+      unread_count: 0,
+      member_count: 2,
+      invite_code: 'mock102ludo',
+    },
+  ];
+
+  const mockMessagesByGroup = {
+    101: [
+      { id: 1001, group_id: 101, sender_id: 2, sender_name: 'Captain Alex', message_type: 'text', content: 'Welcome to the squad! 🏆', created_at: new Date().toISOString() },
+      { id: 1002, group_id: 101, sender_id: 3, sender_name: 'Pro Gamer Maya', message_type: 'text', content: 'Ready for Ludo!', created_at: new Date().toISOString() },
+    ],
+    102: [
+      { id: 1003, group_id: 102, sender_id: 3, sender_name: 'Pro Gamer Maya', message_type: 'text', content: 'Join seat #2!', created_at: new Date().toISOString() },
+    ],
+  };
+
+  const mockMoments = [
+    {
+      id: 501,
+      user_id: 2,
+      user_name: 'Captain Alex',
+      user_uid: 'G-269869-2026',
+      content: 'Just won 5 Ludo matches in a row! 🎲🔥',
+      media_url: null,
+      likes_count: 12,
+      comments_count: 3,
+      is_liked: false,
+      created_at: new Date().toISOString(),
+    },
+    {
+      id: 502,
+      user_id: 3,
+      user_name: 'Pro Gamer Maya',
+      user_uid: 'G-455530-2026',
+      content: 'Hosting a voice room tonight at 9 PM! Come join 🎙️',
+      media_url: null,
+      likes_count: 8,
+      comments_count: 1,
+      is_liked: true,
+      created_at: new Date().toISOString(),
+    },
+  ];
+
+  const jsonResponse = (data, status = 200) =>
+    new Response(JSON.stringify(data), {
+      status,
+      headers: { 'Content-Type': 'application/json' },
+    });
+
+  window.fetch = async (input, init = {}) => {
+    const url = typeof input === 'string' ? input : input?.url || '';
+    if (!url.startsWith(API_BASE_ROOT)) {
+      return realFetch(input, init);
+    }
+
+    const path = url.replace(API_BASE_ROOT, '').split('?')[0];
+    const method = (init.method || 'GET').toUpperCase();
+
+    // Auth
+    if (path.includes('/auth/phone/send-otp')) return jsonResponse({ message: 'OTP sent', otp: '123456' });
+    if (path.includes('/auth/phone/signup') || path.includes('/auth/login') || path.includes('/auth/social')) {
+      return jsonResponse({ token: 'mock-jwt-token', unique_id: mockUser.unique_id, user: mockUser });
+    }
+    if (path.includes('/auth/users/me')) return jsonResponse({ user: mockUser });
+    if (path.includes('/all_user')) return jsonResponse({ users: mockUsers });
+
+    // Follow & Friends
+    if (path.includes('/follow/following/my')) return jsonResponse({ following: [mockUsers[1], mockUsers[2]] });
+    if (path.includes('/follow/followers/my')) return jsonResponse({ followers: [mockUsers[1], mockUsers[2]] });
+    if (path.includes('/follow/requests')) return jsonResponse({ requests: [{ request_id: 99, id: 4, name: 'Sam Champion', profile_image: null }] });
+    if (path.includes('/follow/')) return jsonResponse({ message: 'Success', success: true });
+
+    // Direct Chat
+    if (path.includes('/chatroute/inbox')) {
+      return jsonResponse({
+        chats: [
+          { chat_id: 201, chat_uid: 'CHAT-201', player_id: 2, player_name: 'Captain Alex', last_message: 'Hey! Ready to play?', last_message_at: new Date().toISOString(), unread_count: 1 },
+        ],
+      });
+    }
+    if (path.includes('/chatroute/start')) return jsonResponse({ chat: { id: 201, chat_uid: 'CHAT-201' } });
+    if (path.match(/\/chatroute\/\d+\/messages/)) {
+      return jsonResponse({ messages: [{ id: 301, chat_id: 201, sender_id: 2, receiver_id: 1, message_type: 'text', content: 'Hey! Ready to play?', created_at: new Date().toISOString() }] });
+    }
+    if (path.match(/\/chatroute\/\d+\/send/)) {
+      return jsonResponse({ data: { id: Date.now(), chat_id: 201, sender_id: 1, receiver_id: 2, message_type: 'text', content: 'Message sent (Mock)', created_at: new Date().toISOString() } }, 201);
+    }
+
+    // Group Chat
+    if (path.includes('/groupchat/my-groups')) return jsonResponse({ count: mockGroups.length, groups: mockGroups });
+    if (path.includes('/groupchat/create')) {
+      const newG = { id: Date.now(), group_uid: `GRP-${Date.now()}`, name: 'New Mock Group', invite_code: 'mock999', member_count: 3 };
+      mockGroups.unshift({ ...newG, group_id: newG.id, role: 'owner', unread_count: 0 });
+      return jsonResponse({ message: 'Group created', group: newG }, 201);
+    }
+    if (path.match(/\/groupchat\/\d+\/messages/)) {
+      const gid = Number(path.split('/')[3]);
+      return jsonResponse({ messages: mockMessagesByGroup[gid] || [] });
+    }
+    if (path.match(/\/groupchat\/\d+\/send/)) {
+      const gid = Number(path.split('/')[3]);
+      const msg = { id: Date.now(), group_id: gid, sender_id: 1, sender_name: mockUser.name, message_type: 'text', content: 'Group message (Mock)', created_at: new Date().toISOString() };
+      mockMessagesByGroup[gid] = [...(mockMessagesByGroup[gid] || []), msg];
+      return jsonResponse({ data: msg }, 201);
+    }
+    if (path.match(/\/groupchat\/\d+$/) && method === 'GET') {
+      return jsonResponse({ group: mockGroups[0], members: mockUsers.slice(0, 3).map((u, i) => ({ ...u, user_id: u.id, role: i === 0 ? 'owner' : i === 1 ? 'admin' : 'member' })) });
+    }
+
+    // Moments
+    if (path.includes('/momentroute')) return jsonResponse({ moments: mockMoments, data: mockMoments[0], success: true });
+
+    // Fallback
+    return jsonResponse({ success: true, message: 'Mock response' });
+  };
+}
 
 // ==================== IMAGE UTILITIES ====================
 
