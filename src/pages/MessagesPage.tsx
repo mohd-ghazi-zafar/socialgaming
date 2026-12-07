@@ -272,6 +272,7 @@ export const MessagesPage: React.FC = () => {
   const [groupTypingUser, setGroupTypingUser] = useState<string | null>(null)
   const [groupRecordingUser, setGroupRecordingUser] = useState<string | null>(null)
   const [groupNameInput, setGroupNameInput] = useState('')
+  const [isPinnedModalOpen, setIsPinnedModalOpen] = useState(false)
 
   // Filtered friends list (ONLY users who are accepted connections / friends, excluding removed)
   const currentUid = getStoredAuth()?.unique_id || getStoredAuth()?.user?.user_uid
@@ -2788,26 +2789,44 @@ export const MessagesPage: React.FC = () => {
 
           {/* 2. Snapchat Messages Canvas */}
           <div className="flex-1 min-h-0 p-3.5 overflow-y-auto space-y-3 bg-white overscroll-contain">
-            {/* Pinned Message Banner (04_files) */}
+            {/* Frosted Glassy Pinned Message Banner (04_files & 07_files) */}
             {(() => {
-              const pinnedMsg = messages.find((m) => m.is_pinned && !m.is_deleted_for_everyone)
-              if (!pinnedMsg) return null
+              const pinnedMessages = messages.filter((m) => m.is_pinned && !m.is_deleted_for_everyone)
+              if (pinnedMessages.length === 0) return null
+              const latestPinned = pinnedMessages[pinnedMessages.length - 1]
               return (
-                <div className="w-full flex items-center justify-between px-3 py-1.5 bg-amber-50/90 border border-amber-200/80 rounded-xl shadow-2xs mb-1 animate-fade-in">
+                <div className="sticky top-0 z-10 w-full flex items-center justify-between px-3 py-2 bg-white/75 backdrop-blur-md border border-amber-200/70 rounded-2xl shadow-sm mb-1.5 animate-fade-in">
                   <div className="flex items-center gap-2 min-w-0 flex-1">
-                    <Pin className="w-3.5 h-3.5 text-amber-600 fill-amber-500 shrink-0" />
-                    <span className="text-[11px] font-bold text-amber-900 shrink-0">Pinned:</span>
-                    <span className="text-[11px] text-amber-800 truncate font-medium">
-                      {pinnedMsg.content}
-                    </span>
+                    <div className="w-6 h-6 rounded-full bg-amber-100/80 flex items-center justify-center shrink-0">
+                      <Pin className="w-3.5 h-3.5 text-amber-600 fill-amber-500" />
+                    </div>
+                    <div className="flex flex-col min-w-0 flex-1">
+                      <span className="text-[10px] font-extrabold text-amber-900 uppercase tracking-wider leading-tight">
+                        Pinned Message {pinnedMessages.length > 1 ? `(${pinnedMessages.length})` : ''}
+                      </span>
+                      <span className="text-[11.5px] text-slate-700 truncate font-medium">
+                        {latestPinned.content || (latestPinned.message_type === 'voice' ? '🎙️ Voice Note' : '📎 Media Attachment')}
+                      </span>
+                    </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => handleTogglePin(pinnedMsg.id)}
-                    className="text-[10px] font-bold text-amber-700 hover:text-amber-900 ml-2 shrink-0 cursor-pointer"
-                  >
-                    Unpin
-                  </button>
+                  <div className="flex items-center gap-2 ml-2 shrink-0">
+                    {pinnedMessages.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => setIsPinnedModalOpen(true)}
+                        className="px-2.5 py-1 rounded-full bg-amber-100/90 hover:bg-amber-200/90 text-amber-900 text-[10px] font-bold transition-colors cursor-pointer"
+                      >
+                        View All ({pinnedMessages.length})
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => handleTogglePin(latestPinned.id)}
+                      className="text-[10.5px] font-bold text-amber-700 hover:text-amber-900 cursor-pointer"
+                    >
+                      Unpin
+                    </button>
+                  </div>
                 </div>
               )
             })()}
@@ -3500,6 +3519,76 @@ export const MessagesPage: React.FC = () => {
           </div>
         </div>
       )}
+      {/* All Pinned Messages Pop-up Modal */}
+      {isPinnedModalOpen && (
+        <div
+          className="fixed inset-0 z-[85] bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in"
+          onClick={() => setIsPinnedModalOpen(false)}
+        >
+          <div
+            className="bg-white/90 backdrop-blur-xl border border-white/60 rounded-3xl p-5 max-w-sm w-full shadow-2xl space-y-3 animate-scale-up max-h-[75vh] flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-slate-100 pb-2.5 shrink-0">
+              <div className="flex items-center gap-2">
+                <div className="w-7 h-7 rounded-full bg-amber-100 flex items-center justify-center">
+                  <Pin className="w-4 h-4 text-amber-600 fill-amber-500" />
+                </div>
+                <h3 className="text-sm font-black text-slate-900">
+                  Pinned Messages ({messages.filter((m) => m.is_pinned && !m.is_deleted_for_everyone).length})
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsPinnedModalOpen(false)}
+                className="p-1 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto space-y-2 pr-1">
+              {messages
+                .filter((m) => m.is_pinned && !m.is_deleted_for_everyone)
+                .map((pm) => {
+                  const isMe =
+                    (pm.sender_id && Number(pm.sender_id) === Number(getStoredAuth()?.user?.id)) ||
+                    pm.sender_name === 'Me'
+                  return (
+                    <div
+                      key={pm.id}
+                      className="p-3 rounded-2xl bg-amber-50/70 border border-amber-200/60 flex items-start justify-between gap-2"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5 mb-0.5">
+                          <span className="text-[10px] font-black text-amber-900 uppercase">
+                            {isMe ? 'ME' : (pm.sender_name || activeChat?.name || 'User')}
+                          </span>
+                          <span className="text-[10px] text-slate-400">
+                            {pm.created_at
+                              ? new Date(pm.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                              : ''}
+                          </span>
+                        </div>
+                        <p className="text-xs text-slate-800 break-words">
+                          {pm.content || (pm.message_type === 'voice' ? '🎙️ Voice Note' : '📎 Media Attachment')}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleTogglePin(pm.id)}
+                        className="text-[10px] font-bold text-amber-700 hover:text-rose-600 shrink-0 cursor-pointer px-2 py-1 rounded-full bg-white/80 border border-amber-200/60"
+                      >
+                        Unpin
+                      </button>
+                    </div>
+                  )
+                })}
+            </div>
+          </div>
+        </div>
+      )}
+
     </div>
   )
 }
