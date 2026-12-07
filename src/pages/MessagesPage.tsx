@@ -3339,7 +3339,7 @@ export const MessagesPage: React.FC = () => {
       {/* Delete Message / Attachment Confirmation Dialog */}
       {deleteModalMsg && (
         <div
-          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in"
+          className="fixed inset-0 z-[90] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in"
           onClick={() => setDeleteModalMsg(null)}
         >
           <div
@@ -3423,7 +3423,7 @@ export const MessagesPage: React.FC = () => {
                 <p className="text-xs text-slate-500 mt-1 max-w-[280px]">{activeChat.description}</p>
               )}
               <span className="mt-1 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-bold border border-emerald-200">
-                {groupDetails?.members?.length || activeChat.memberCount || 1} Members
+                {(groupDetails?.group?.members || groupDetails?.members)?.length || activeChat.memberCount || 1} Members
               </span>
             </div>
 
@@ -3457,8 +3457,8 @@ export const MessagesPage: React.FC = () => {
             <div className="space-y-2">
               <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider px-1">Members</h4>
               <div className="divide-y divide-slate-100 bg-slate-50/60 rounded-2xl border border-slate-100 overflow-hidden">
-                {(groupDetails?.members || []).length > 0 ? (
-                  groupDetails.members.map((member: any) => {
+                {((groupDetails?.group?.members || groupDetails?.members) || []).length > 0 ? (
+                  (groupDetails?.group?.members || groupDetails?.members).map((member: any) => {
                     const isOwner = member.role === 'owner'
                     const isAdmin = member.role === 'admin'
                     return (
