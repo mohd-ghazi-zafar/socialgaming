@@ -15,6 +15,7 @@ export const CHAT_BASE_URL = `${API_BASE_ROOT}/api/chatroute`;
 export const MOMENT_BASE_URL = `${API_BASE_ROOT}/api/momentroute`;
 export const BANNER_BASE_URL = `${API_BASE_ROOT}/api/banner`;
 export const GROUP_BASE_URL = `${API_BASE_ROOT}/api/groupchat`;
+export const ROOM_BASE_URL = `${API_BASE_ROOT}/api/rooms`;
 
 export const AUTH_STORAGE_KEY = 'uada_auth_session';
 
@@ -1044,6 +1045,37 @@ export const pinGroupMessage = (messageId, token) => {
 export const removeGroupMessage = (messageId, token) => {
   return del(
     `${GROUP_BASE_URL}/message/${id(messageId)}`,
+    token
+  );
+};
+
+// ==================== ROOMS APIs (/api/rooms) ====================
+
+export const createRoomApi = (payload, token) => {
+  return post(`${ROOM_BASE_URL}/create`, payload, token);
+};
+
+export const viewMyRoomsApi = (token) => {
+  return get(`${ROOM_BASE_URL}/my-rooms`, token);
+};
+
+export const deleteRoomApi = (roomUid, token) => {
+  return del(`${ROOM_BASE_URL}/delete/${id(roomUid)}`, token);
+};
+
+export const addRoomMemberApi = (roomUid, userId, token) => {
+  return post(
+    `${ROOM_BASE_URL}/${id(roomUid)}/members`,
+    userId ? { user_id: userId } : {},
+    token
+  );
+};
+
+export const removeRoomMemberApi = (roomUid, userId, token) => {
+  return del(
+    userId
+      ? `${ROOM_BASE_URL}/${id(roomUid)}/members/${id(userId)}`
+      : `${ROOM_BASE_URL}/${id(roomUid)}/members`,
     token
   );
 };

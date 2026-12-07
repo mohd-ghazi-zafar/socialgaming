@@ -1672,9 +1672,13 @@ export const MessagesPage: React.FC = () => {
       }
 
       if (chatId && token) {
-        // Ensure follow/message request is registered on backend for recipient so it lands in recipient's Requests if not already accepted/connected
-        if (activeChat.userId && Number(activeChat.userId) !== Number(currentUserId)) {
-          sendFollowRequest(activeChat.userId, token).catch(() => { })
+        // Only register follow/message request if not already accepted friends
+        if (
+          activeChat.userId &&
+          Number(activeChat.userId) !== Number(currentUserId) &&
+          !friendIds.has(Number(activeChat.userId))
+        ) {
+          sendFollowRequest(activeChat.userId, token).catch(() => {})
         }
 
         const res = await sendChatMessage(chatId, { message_type: 'text', content }, token)

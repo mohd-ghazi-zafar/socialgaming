@@ -21,7 +21,17 @@ import {
   Shield,
   MessageSquare,
 } from 'lucide-react'
-import { viewAllUsers, getAuthToken, getStoredAuth, normalizeImageUrl } from '../services/api'
+import {
+  viewAllUsers,
+  getAuthToken,
+  getStoredAuth,
+  normalizeImageUrl,
+  createRoomApi,
+  viewMyRoomsApi,
+  deleteRoomApi,
+  addRoomMemberApi,
+  removeRoomMemberApi,
+} from '../services/api'
 import { FlagSA, FlagEG } from '../components/common/SvgIcons'
 
 interface RoomPageProps {
@@ -128,47 +138,74 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
       return
     }
 
-    viewAllUsers(token)
-      .then((res) => {
-        if (res?.users && Array.isArray(res.users)) {
-          const categories: RoomCategory[] = ['Recommend', 'Game', 'PK', 'Super Winner']
-          const generated: DynamicVoiceRoom[] = res.users.map((u: any, idx: number) => {
-            const initial = u.name ? u.name.trim().charAt(0).toUpperCase() : 'U'
-            const avatarImg = normalizeImageUrl(u.profile_image)
-            const isMale = u.gender === 'male'
-            const cat = categories[idx % categories.length]
+    Promise.all([
+      viewAllUsers(token).catch(() => ({ users: [] })),
+      viewMyRoomsApi(token).catch(() => ({ rooms: [], data: [] })),
+    ])
+      .then(([usersRes, myRoomsRes]) => {
+        const backendRoomsRaw = myRoomsRes?.rooms || myRoomsRes?.data || []
+        const myBackendRooms: DynamicVoiceRoom[] = Array.isArray(backendRoomsRaw)
+          ? backendRoomsRaw.map((r: any, idx: number) => ({
+              id: r.room_uid || `room-${r.id || idx}`,
+              title: r.room_name || r.title || `${myName}'s Room`,
+              subtitle: `Room #${r.room_uid || r.id} • Live`,
+              hostName: myName,
+              avatarInitial: myName.charAt(0).toUpperCase(),
+              avatarImage: normalizeImageUrl(currentUser?.profile_image),
+              avatarBg: 'bg-gradient-to-tr from-emerald-800 to-teal-900',
+              countryFlag: FlagSA,
+              pkBadge: r.category === 'PK',
+              tierBadge: 'Legend',
+              tierColor: 'bg-gradient-to-r from-amber-400 to-yellow-500 text-amber-950',
+              levelTag: `Lv.${currentUser?.age || 25}`,
+              listenersCount: Array.isArray(r.members) ? Math.max(1, r.members.length) : 1,
+              isHourlyTop: false,
+              category: (r.category as RoomCategory) || 'Game',
+              isMine: true,
+            }))
+          : []
 
-            return {
-              id: `room-${u.user_uid || u.id}`,
-              title: `${u.name}'s Arena`,
-              subtitle: `Table #${u.user_uid || u.id} • ${u.auth_provider || 'player'}`,
-              hostName: u.name || 'Host',
-              avatarInitial: initial,
-              avatarImage: avatarImg,
-              avatarBg:
-                idx % 3 === 0
-                  ? 'bg-gradient-to-tr from-amber-700 to-rose-900'
-                  : idx % 3 === 1
-                  ? 'bg-gradient-to-tr from-slate-900 to-zinc-800'
-                  : 'bg-gradient-to-tr from-emerald-950 to-teal-900',
-              countryFlag: isMale ? FlagEG : FlagSA,
-              pkBadge: idx % 2 === 0,
-              tierBadge: idx === 0 ? 'Legend' : idx % 3 === 0 ? 'Gold' : 'Silver',
-              tierColor:
-                idx === 0
-                  ? 'bg-gradient-to-r from-amber-400 to-yellow-500 text-amber-950'
-                  : idx % 3 === 0
-                  ? 'bg-amber-300 text-amber-950'
-                  : 'bg-slate-400 text-slate-900',
-              levelTag: `Lv.${u.age || 25}`,
-              listenersCount: 15 + ((Number(u.id) || idx + 1) * 7) % 85,
-              isHourlyTop: idx === 0,
-              category: cat,
-              isMine: Number(u.id) === Number(myId),
-            }
-          })
-          setRooms(generated)
-        }
+        const generated: DynamicVoiceRoom[] =
+          usersRes?.users && Array.isArray(usersRes.users)
+            ? usersRes.users.map((u: any, idx: number) => {
+                const categories: RoomCategory[] = ['Recommend', 'Game', 'PK', 'Super Winner']
+                const initial = u.name ? u.name.trim().charAt(0).toUpperCase() : 'U'
+                const avatarImg = normalizeImageUrl(u.profile_image)
+                const isMale = u.gender === 'male'
+                const cat = categories[idx % categories.length]
+
+                return {
+                  id: `room-${u.user_uid || u.id}`,
+                  title: `${u.name}'s Arena`,
+                  subtitle: `Table #${u.user_uid || u.id} • ${u.auth_provider || 'player'}`,
+                  hostName: u.name || 'Host',
+                  avatarInitial: initial,
+                  avatarImage: avatarImg,
+                  avatarBg:
+                    idx % 3 === 0
+                      ? 'bg-gradient-to-tr from-amber-700 to-rose-900'
+                      : idx % 3 === 1
+                      ? 'bg-gradient-to-tr from-slate-900 to-zinc-800'
+                      : 'bg-gradient-to-tr from-emerald-950 to-teal-900',
+                  countryFlag: isMale ? FlagEG : FlagSA,
+                  pkBadge: idx % 2 === 0,
+                  tierBadge: idx === 0 ? 'Legend' : idx % 3 === 0 ? 'Gold' : 'Silver',
+                  tierColor:
+                    idx === 0
+                      ? 'bg-gradient-to-r from-amber-400 to-yellow-500 text-amber-950'
+                      : idx % 3 === 0
+                      ? 'bg-amber-300 text-amber-950'
+                      : 'bg-slate-400 text-slate-900',
+                  levelTag: `Lv.${u.age || 25}`,
+                  listenersCount: 15 + ((Number(u.id) || idx + 1) * 7) % 85,
+                  isHourlyTop: idx === 0,
+                  category: cat,
+                  isMine: Number(u.id) === Number(myId),
+                }
+              })
+            : []
+
+        setRooms([...myBackendRooms, ...generated])
       })
       .catch((err) => {
         console.debug('Failed to fetch rooms from backend:', err.message)
@@ -231,16 +268,35 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
     }
   }
 
-  // Create a new Room
-  const handleCreateRoom = (e: React.FormEvent) => {
+  // Create a new Room via /api/rooms/create
+  const handleCreateRoom = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!newRoomTitle.trim()) {
       showToast('Please enter a room title')
       return
     }
 
+    const token = getAuthToken()
+    let roomUid = `ROOM-${Math.floor(100000 + Math.random() * 900000)}`
+
+    if (token) {
+      try {
+        const res = await createRoomApi(
+          {
+            room_name: newRoomTitle.trim(),
+            category: newRoomCategory,
+            pin: newRoomPin.trim() || undefined,
+          },
+          token
+        )
+        roomUid = res?.room?.room_uid || res?.data?.room_uid || res?.room_uid || roomUid
+      } catch (err: any) {
+        console.debug('Backend room create fallback:', err.message)
+      }
+    }
+
     const created: DynamicVoiceRoom = {
-      id: `room-custom-${Date.now()}`,
+      id: roomUid,
       title: newRoomTitle.trim(),
       subtitle: `Host: ${myName} • Live Voice`,
       hostName: myName,
@@ -871,6 +927,10 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
             <button
               type="button"
               onClick={() => {
+                const token = getAuthToken()
+                if (token && activeRoom.id.startsWith('ROOM-')) {
+                  removeRoomMemberApi(activeRoom.id, myId, token).catch(() => {})
+                }
                 setActiveRoom(null)
                 showToast('Left room')
               }}
