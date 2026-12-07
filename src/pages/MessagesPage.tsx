@@ -1553,7 +1553,7 @@ export const MessagesPage: React.FC = () => {
       setDeleteModalMsg(null)
       if (token) {
         try {
-          await removeGroupMessage(mid, forEveryone, token)
+          await removeGroupMessage(mid, token)
         } catch (err: any) {
           console.warn('Backend group delete returned:', err)
         }
