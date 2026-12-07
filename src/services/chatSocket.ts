@@ -1,9 +1,9 @@
 import { io, Socket } from 'socket.io-client'
-import { API_BASE_ROOT, USE_MOCK_BACKEND } from './api'
+import { API_BASE_ROOT } from './api'
 
 let socket: Socket | null = null
 let currentConnectedUserId: string | number | null = null
-const activeOnlineUserIds = new Set<string>(USE_MOCK_BACKEND ? ['2', '3'] : [])
+const activeOnlineUserIds = new Set<string>()
 const onlineSubscribers = new Set<(onlineIds: Set<string>) => void>()
 
 function notifySubscribers() {
@@ -20,20 +20,6 @@ function notifySubscribers() {
  * Initializes and returns the global Socket.IO instance
  */
 export function getChatSocket(userId?: string | number): Socket {
-  if (USE_MOCK_BACKEND) {
-    if (!socket) {
-      socket = {
-        connected: true,
-        id: 'mock-socket-id',
-        on: () => socket,
-        off: () => socket,
-        emit: () => socket,
-        disconnect: () => {},
-      } as unknown as Socket
-    }
-    return socket
-  }
-
   if (!socket) {
     socket = io(API_BASE_ROOT, {
       transports: ['websocket', 'polling'],
