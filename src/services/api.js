@@ -1124,6 +1124,24 @@ export const kickMemberFromSeatApi = (roomUid, targetUserId, token) => {
   return patchRoom(`${ROOM_BASE_URL}/${id(roomUid)}/seats/kick`, { target_user_id: targetUserId }, token);
 };
 
+// ==================== BANNERS, BLOCK LIST & REPORTS ====================
+
+export const getAllBannersApi = (token) => {
+  return get(`${BANNER_BASE_URL}/all-banners`, token);
+};
+
+export const getBlockedUsersApi = (token) => {
+  return get(`${BLOCK_BASE_URL}/list`, token);
+};
+
+export const unblockUserApi = (userId, token) => {
+  return del(`${BLOCK_BASE_URL}/${id(userId)}`, token);
+};
+
+export const getMyReportsApi = (token) => {
+  return get(`${REPORT_BASE_URL}/my-reports`, token);
+};
+
 // ============================================================
 // END OF API CLIENT
 // ============================================================

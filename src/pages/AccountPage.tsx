@@ -14,9 +14,21 @@ import {
   ShoppingBag,
   ChevronRight,
   LogOut,
+  Ban,
+  Flag,
+  X,
 } from 'lucide-react'
 import { FlagEG } from '../components/common/SvgIcons'
-import { getStoredAuth, setStoredAuth, clearStoredAuth, getAuthToken, viewAllUsers } from '../services/api'
+import {
+  getStoredAuth,
+  setStoredAuth,
+  clearStoredAuth,
+  getAuthToken,
+  viewAllUsers,
+  getBlockedUsersApi,
+  unblockUserApi,
+  getMyReportsApi,
+} from '../services/api'
 import { EditProfilePage } from './EditProfilePage'
 
 interface AccountPageProps {
@@ -50,6 +62,10 @@ export const AccountPage: React.FC<AccountPageProps> = ({
   })
   const [copiedId, setCopiedId] = useState(false)
   const [isEditingProfile, setIsEditingProfile] = useState(false)
+  const [isBlockedModalOpen, setIsBlockedModalOpen] = useState(false)
+  const [blockedUsers, setBlockedUsers] = useState<any[]>([])
+  const [isReportsModalOpen, setIsReportsModalOpen] = useState(false)
+  const [myReports, setMyReports] = useState<any[]>([])
 
   // Sync when prop updates
   useEffect(() => {
@@ -317,6 +333,47 @@ export const AccountPage: React.FC<AccountPageProps> = ({
           )
         })}
 
+        {/* Blocked Users & My Reports */}
+        <button
+          type="button"
+          onClick={() => {
+            setIsBlockedModalOpen(true)
+            const token = getAuthToken()
+            if (token) {
+              getBlockedUsersApi(token)
+                .then((res) => setBlockedUsers(res?.blocked_users || res?.users || res?.data || []))
+                .catch(() => setBlockedUsers([]))
+            }
+          }}
+          className="w-full bg-[#08231e]/80 hover:bg-[#0d2e27] rounded-xl px-4 py-3 flex items-center justify-between transition-colors cursor-pointer border border-emerald-950/40 shadow-xs"
+        >
+          <div className="flex items-center gap-3">
+            <Ban className="w-5 h-5 text-rose-400" />
+            <span className="text-sm font-semibold text-white/90">Blocked Users</span>
+          </div>
+          <ChevronRight className="w-4 h-4 text-slate-500" />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setIsReportsModalOpen(true)
+            const token = getAuthToken()
+            if (token) {
+              getMyReportsApi(token)
+                .then((res) => setMyReports(res?.reports || res?.data || []))
+                .catch(() => setMyReports([]))
+            }
+          }}
+          className="w-full bg-[#08231e]/80 hover:bg-[#0d2e27] rounded-xl px-4 py-3 flex items-center justify-between transition-colors cursor-pointer border border-emerald-950/40 shadow-xs"
+        >
+          <div className="flex items-center gap-3">
+            <Flag className="w-5 h-5 text-amber-400" />
+            <span className="text-sm font-semibold text-white/90">My Reports</span>
+          </div>
+          <ChevronRight className="w-4 h-4 text-slate-500" />
+        </button>
+
         {/* Realtime Logout Button */}
         {onLogout && (
           <button
@@ -332,6 +389,114 @@ export const AccountPage: React.FC<AccountPageProps> = ({
           </button>
         )}
       </div>
+
+      {/* Blocked Users Modal */}
+      {isBlockedModalOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setIsBlockedModalOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-[#07221c] border border-emerald-800/60 rounded-3xl p-4 w-full max-w-sm max-h-[70vh] flex flex-col text-white shadow-2xl"
+          >
+            <div className="flex items-center justify-between pb-2.5 border-b border-emerald-900/50">
+              <h3 className="text-sm font-black flex items-center gap-2">
+                <Ban className="w-4 h-4 text-rose-400" />
+                <span>Blocked Users</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setIsBlockedModalOpen(false)}
+                className="text-slate-400 hover:text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto py-3 space-y-2">
+              {blockedUsers.length === 0 ? (
+                <p className="text-xs text-slate-400 text-center py-6">No blocked users.</p>
+              ) : (
+                blockedUsers.map((bu: any) => {
+                  const uid = Number(bu.blocked_id || bu.user_id || bu.id)
+                  return (
+                    <div
+                      key={uid}
+                      className="flex items-center justify-between p-2.5 rounded-2xl bg-[#031914] border border-emerald-900/40"
+                    >
+                      <span className="text-xs font-bold text-white truncate">
+                        {bu.name || bu.blocked_name || `User #${uid}`}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const token = getAuthToken()
+                          if (token) {
+                            unblockUserApi(uid, token).catch(() => {})
+                          }
+                          setBlockedUsers((prev) =>
+                            prev.filter((x) => Number(x.blocked_id || x.user_id || x.id) !== uid)
+                          )
+                        }}
+                        className="px-3 py-1 rounded-full bg-emerald-500/20 hover:bg-emerald-500/30 text-teal-300 text-[11px] font-bold cursor-pointer"
+                      >
+                        Unblock
+                      </button>
+                    </div>
+                  )
+                })
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* My Reports Modal */}
+      {isReportsModalOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setIsReportsModalOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-[#07221c] border border-emerald-800/60 rounded-3xl p-4 w-full max-w-sm max-h-[70vh] flex flex-col text-white shadow-2xl"
+          >
+            <div className="flex items-center justify-between pb-2.5 border-b border-emerald-900/50">
+              <h3 className="text-sm font-black flex items-center gap-2">
+                <Flag className="w-4 h-4 text-amber-400" />
+                <span>My Submitted Reports</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setIsReportsModalOpen(false)}
+                className="text-slate-400 hover:text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto py-3 space-y-2">
+              {myReports.length === 0 ? (
+                <p className="text-xs text-slate-400 text-center py-6">No reports submitted yet.</p>
+              ) : (
+                myReports.map((rep: any, idx: number) => (
+                  <div
+                    key={rep.id || idx}
+                    className="p-3 rounded-2xl bg-[#031914] border border-emerald-900/40 space-y-1"
+                  >
+                    <div className="flex items-center justify-between text-xs font-bold">
+                      <span className="text-amber-300">{rep.reason || 'Report'}</span>
+                      <span className="text-[10px] text-slate-400">{rep.status || 'Submitted'}</span>
+                    </div>
+                    {rep.description && (
+                      <p className="text-[11px] text-slate-300">{rep.description}</p>
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

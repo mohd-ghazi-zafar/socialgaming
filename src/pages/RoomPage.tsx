@@ -38,6 +38,7 @@ import {
   lockRoomSeatApi,
   muteRoomSeatApi,
   kickMemberFromSeatApi,
+  getAllBannersApi,
 } from '../services/api'
 import { FlagSA, FlagEG } from '../components/common/SvgIcons'
 
@@ -127,6 +128,7 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
   const [isMembersModalOpen, setIsMembersModalOpen] = useState(false)
   const [allUsersList, setAllUsersList] = useState<any[]>([])
   const [invitedUserIds, setInvitedUserIds] = useState<Set<number>>(new Set())
+  const [liveBanner, setLiveBanner] = useState<any | null>(null)
   const chatEndRef = useRef<HTMLDivElement>(null)
 
   const currentUser = getStoredAuth()?.user
@@ -153,8 +155,13 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
     Promise.all([
       viewAllUsers(token).catch(() => ({ users: [] })),
       viewMyRoomsApi(token).catch(() => ({ rooms: [], data: [] })),
+      getAllBannersApi(token).catch(() => ({ banners: [], data: [] })),
     ])
-      .then(([usersRes, myRoomsRes]) => {
+      .then(([usersRes, myRoomsRes, bannersRes]) => {
+        const bannersArr = bannersRes?.banners || bannersRes?.data || []
+        if (Array.isArray(bannersArr) && bannersArr.length > 0) {
+          setLiveBanner(bannersArr[0])
+        }
         if (usersRes?.users && Array.isArray(usersRes.users)) {
           setAllUsersList(usersRes.users)
         }
@@ -180,47 +187,7 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
             }))
           : []
 
-        const generated: DynamicVoiceRoom[] =
-          usersRes?.users && Array.isArray(usersRes.users)
-            ? usersRes.users.map((u: any, idx: number) => {
-                const categories: RoomCategory[] = ['Recommend', 'Game', 'PK', 'Super Winner']
-                const initial = u.name ? u.name.trim().charAt(0).toUpperCase() : 'U'
-                const avatarImg = normalizeImageUrl(u.profile_image)
-                const isMale = u.gender === 'male'
-                const cat = categories[idx % categories.length]
-
-                return {
-                  id: `room-${u.user_uid || u.id}`,
-                  title: `${u.name}'s Arena`,
-                  subtitle: `Table #${u.user_uid || u.id} • ${u.auth_provider || 'player'}`,
-                  hostName: u.name || 'Host',
-                  avatarInitial: initial,
-                  avatarImage: avatarImg,
-                  avatarBg:
-                    idx % 3 === 0
-                      ? 'bg-gradient-to-tr from-amber-700 to-rose-900'
-                      : idx % 3 === 1
-                      ? 'bg-gradient-to-tr from-slate-900 to-zinc-800'
-                      : 'bg-gradient-to-tr from-emerald-950 to-teal-900',
-                  countryFlag: isMale ? FlagEG : FlagSA,
-                  pkBadge: idx % 2 === 0,
-                  tierBadge: idx === 0 ? 'Legend' : idx % 3 === 0 ? 'Gold' : 'Silver',
-                  tierColor:
-                    idx === 0
-                      ? 'bg-gradient-to-r from-amber-400 to-yellow-500 text-amber-950'
-                      : idx % 3 === 0
-                      ? 'bg-amber-300 text-amber-950'
-                      : 'bg-slate-400 text-slate-900',
-                  levelTag: `Lv.${u.age || 25}`,
-                  listenersCount: 15 + ((Number(u.id) || idx + 1) * 7) % 85,
-                  isHourlyTop: idx === 0,
-                  category: cat,
-                  isMine: Number(u.id) === Number(myId),
-                }
-              })
-            : []
-
-        setRooms([...myBackendRooms, ...generated])
+        setRooms(myBackendRooms)
       })
       .catch((err) => {
         console.debug('Failed to fetch rooms from backend:', err.message)
@@ -264,15 +231,6 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
           isHost: true,
           isMuted: false,
           isSpeaking: true,
-        }
-      }
-      if (idx === 1 && room.listenersCount > 25) {
-        return {
-          seatNumber: 2,
-          name: 'VIP Guest',
-          avatarInitial: 'V',
-          isMuted: true,
-          isSpeaking: false,
         }
       }
       return { seatNumber: idx + 1 }
@@ -463,9 +421,9 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
       )}
 
       {/* Top Bar with Tabs and Quick Actions */}
-      <div className="px-4 pt-3 pb-2 flex items-center justify-between border-b border-emerald-950/60 bg-[#06201a]">
+      <div className="px-3.5 pt-3 pb-2.5 flex items-center justify-between gap-2 border-b border-emerald-950/60 bg-[#06201a]">
         {/* Main Tabs */}
-        <div className="flex items-center gap-5 text-sm font-bold">
+        <div className="flex items-center gap-3.5 text-xs sm:text-sm font-bold shrink-0">
           {(['Mine', 'Explore', 'Country'] as const).map((tab) => {
             const isActive = mainTab === tab
             return (
@@ -473,13 +431,13 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                 key={tab}
                 type="button"
                 onClick={() => setMainTab(tab)}
-                className={`relative transition-colors cursor-pointer ${
-                  isActive ? 'text-white font-black text-base' : 'text-slate-400 hover:text-white'
+                className={`relative pb-1 transition-colors cursor-pointer whitespace-nowrap ${
+                  isActive ? 'text-white font-black text-sm sm:text-base' : 'text-slate-400 hover:text-white'
                 }`}
               >
                 {tab}
                 {isActive && (
-                  <span className="absolute -bottom-2 inset-x-0 h-0.5 bg-teal-400 rounded-full" />
+                  <span className="absolute -bottom-1.5 inset-x-0 h-0.5 bg-teal-400 rounded-full" />
                 )}
               </button>
             )
@@ -487,7 +445,7 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
         </div>
 
         {/* Right Action Icons: Create Room, News, Party, Search */}
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={() => setIsCreateModalOpen(true)}
@@ -527,16 +485,16 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
         </div>
       </div>
 
-      {/* Event Banner */}
+      {/* Event Banner (Live from /api/banner/all-banners with fallback) */}
       <div className="p-3">
         <div className="relative w-full rounded-2xl overflow-hidden bg-gradient-to-r from-red-900 via-rose-950 to-amber-950 p-4 border border-amber-500/40 shadow-xl flex flex-col justify-between min-h-[110px]">
           <div className="relative z-10 flex items-center justify-between">
             <div className="flex flex-col">
               <span className="text-lg font-black text-amber-200 drop-shadow-md">
-                اليوم الوطني المغربي 🇲🇦
+                {liveBanner?.title || 'اليوم الوطني المغربي 🇲🇦'}
               </span>
               <span className="text-[11px] text-amber-300/80 font-bold mt-0.5">
-                Moroccan National Celebration Arena
+                {liveBanner?.description || 'Moroccan National Celebration Arena'}
               </span>
             </div>
             <div className="bg-amber-500/20 border border-amber-400/50 rounded-full px-2.5 py-0.5 text-[10px] font-black text-amber-300">
@@ -574,26 +532,7 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
         </button>
       </div>
 
-      {/* Filter Category Pills */}
-      <div className="flex items-center gap-2 px-3 pt-4 pb-2 overflow-x-auto no-scrollbar">
-        {(['Recommend', 'Game', 'PK', 'Super Winner'] as const).map((filter) => {
-          const isActive = activeFilter === filter
-          return (
-            <button
-              key={filter}
-              type="button"
-              onClick={() => setActiveFilter(filter)}
-              className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer shrink-0 ${
-                isActive
-                  ? 'bg-teal-400 text-[#04241d] font-extrabold shadow-sm'
-                  : 'bg-[#0a231e] text-slate-300 hover:text-white border border-emerald-900/30'
-              }`}
-            >
-              {filter}
-            </button>
-          )
-        })}
-      </div>
+      {/* Filter Category Pills removed */}
 
       {/* Skeleton Room Cards Loading */}
       {isLoading && (
@@ -775,40 +714,6 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
               />
             </div>
 
-            <div className="space-y-1.5">
-              <label className="text-xs font-bold text-slate-300">Category</label>
-              <div className="grid grid-cols-2 gap-2">
-                {(['Game', 'PK', 'Super Winner', 'Recommend'] as const).map((cat) => (
-                  <button
-                    key={cat}
-                    type="button"
-                    onClick={() => setNewRoomCategory(cat)}
-                    className={`py-2 px-3 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
-                      newRoomCategory === cat
-                        ? 'bg-[#00dfb6] text-[#06201a] border-[#00dfb6]'
-                        : 'bg-[#031914] text-slate-300 border-emerald-900/50 hover:border-emerald-700'
-                    }`}
-                  >
-                    {cat}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="text-xs font-bold text-slate-300">
-                Room PIN <span className="text-slate-500 font-normal">(Optional)</span>
-              </label>
-              <input
-                type="password"
-                maxLength={6}
-                value={newRoomPin}
-                onChange={(e) => setNewRoomPin(e.target.value)}
-                placeholder="Leave blank for public room"
-                className="w-full bg-[#031914] border border-emerald-800/60 rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-[#00dfb6]"
-              />
-            </div>
-
             <button
               type="submit"
               className="w-full py-3 rounded-full bg-[#00dfb6] hover:bg-[#00c59e] active:scale-95 text-[#06201a] font-black text-xs shadow-lg transition-all cursor-pointer"
@@ -933,87 +838,30 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
             </div>
           )}
 
-          {/* 1. Room Header */}
-          <div className="px-3.5 py-3 flex items-center justify-between border-b border-emerald-900/50 bg-[#06241d]/90 backdrop-blur-md shrink-0">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <button
-                type="button"
-                onClick={() => setActiveRoom(null)}
-                className="p-1.5 rounded-full bg-emerald-950/80 text-slate-200 hover:text-white cursor-pointer"
-                title="Minimize / Leave Room"
-              >
-                <ChevronLeft className="w-5 h-5 stroke-[2.5]" />
-              </button>
+          {/* 1. Room Header (2-row clean layout, no overlapping) */}
+          <div className="px-3.5 py-2.5 flex flex-col gap-2 border-b border-emerald-900/50 bg-[#06241d]/95 backdrop-blur-md shrink-0">
+            {/* Row 1: Back, Title + Tier, Leave */}
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0 flex-1">
+                <button
+                  type="button"
+                  onClick={() => setActiveRoom(null)}
+                  className="p-1.5 rounded-full bg-emerald-950/80 text-slate-200 hover:text-white cursor-pointer shrink-0"
+                  title="Minimize / Back"
+                >
+                  <ChevronLeft className="w-5 h-5 stroke-[2.5]" />
+                </button>
 
-              <div className="flex flex-col min-w-0">
-                <div className="flex items-center gap-1.5">
-                  <span className="text-sm font-black truncate max-w-[180px]">
-                    {activeRoom.title}
+                <span className="text-sm font-black truncate">{activeRoom.title}</span>
+                {activeRoom.tierBadge && (
+                  <span
+                    className={`${activeRoom.tierColor} text-[9px] font-black px-1.5 py-0.5 rounded-md shrink-0`}
+                  >
+                    {activeRoom.tierBadge}
                   </span>
-                  {activeRoom.tierBadge && (
-                    <span
-                      className={`${activeRoom.tierColor} text-[9px] font-black px-1.5 py-0.2 rounded-md shrink-0`}
-                    >
-                      {activeRoom.tierBadge}
-                    </span>
-                  )}
-                </div>
-                <span className="text-[10.5px] text-teal-400 font-semibold flex items-center gap-1">
-                  <Users className="w-3 h-3" />
-                  <span>{activeRoom.listenersCount} listening</span>
-                  <span className="text-slate-500">•</span>
-                  <span className="text-slate-400">{activeRoom.category}</span>
-                </span>
+                )}
               </div>
-            </div>
 
-            <div className="flex items-center gap-1.5 shrink-0">
-              <button
-                type="button"
-                onClick={() => setIsMembersModalOpen(true)}
-                className="px-2.5 py-1 rounded-full bg-[#0a2921] hover:bg-[#0e362c] text-teal-300 border border-emerald-700/50 text-[11px] font-bold flex items-center gap-1 cursor-pointer transition-colors"
-                title="Invite & Manage Members"
-              >
-                <Users className="w-3.5 h-3.5" />
-                <span>Invite</span>
-              </button>
-              {activeRoom.isMine && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const token = getAuthToken()
-                      if (token && activeRoom.id.startsWith('ROOM-')) {
-                        addRoomSeatsApi(activeRoom.id, 2, token).catch(() => {})
-                      }
-                      setSeats((prev) => [
-                        ...prev,
-                        { seatNumber: prev.length + 1 },
-                        { seatNumber: prev.length + 2 },
-                      ])
-                      showToast('Added 2 seats +🎙️')
-                    }}
-                    className="px-2.5 py-1 rounded-full bg-emerald-500/20 hover:bg-emerald-500/30 text-teal-300 border border-teal-500/30 text-[11px] font-bold cursor-pointer transition-colors"
-                  >
-                    +2 Seats
-                  </button>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      const token = getAuthToken()
-                      if (token && activeRoom.id.startsWith('ROOM-')) {
-                        await deleteRoomApi(activeRoom.id, token).catch(() => {})
-                      }
-                      setRooms((prev) => prev.filter((r) => r.id !== activeRoom.id))
-                      setActiveRoom(null)
-                      showToast('Room deleted')
-                    }}
-                    className="px-2.5 py-1 rounded-full bg-rose-600/25 hover:bg-rose-600/40 text-rose-200 border border-rose-500/40 text-[11px] font-bold cursor-pointer transition-colors"
-                  >
-                    Delete
-                  </button>
-                </>
-              )}
               <button
                 type="button"
                 onClick={() => {
@@ -1024,10 +872,67 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                   setActiveRoom(null)
                   showToast('Left room')
                 }}
-                className="px-3 py-1 rounded-full bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/30 text-[11px] font-bold cursor-pointer transition-colors"
+                className="px-3 py-1 rounded-full bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/30 text-[11px] font-bold cursor-pointer transition-colors shrink-0"
               >
                 Leave
               </button>
+            </div>
+
+            {/* Row 2: Listener Count + Room Action Controls */}
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] text-teal-400 font-semibold flex items-center gap-1 truncate">
+                <Users className="w-3 h-3 shrink-0" />
+                <span>{activeRoom.listenersCount} listening</span>
+              </span>
+
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setIsMembersModalOpen(true)}
+                  className="px-2.5 py-1 rounded-full bg-[#0a2921] hover:bg-[#0e362c] text-teal-300 border border-emerald-700/50 text-[10.5px] font-bold flex items-center gap-1 cursor-pointer transition-colors"
+                  title="Invite & Manage Members"
+                >
+                  <Users className="w-3 h-3" />
+                  <span>Invite</span>
+                </button>
+                {activeRoom.isMine && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const token = getAuthToken()
+                        if (token && activeRoom.id.startsWith('ROOM-')) {
+                          addRoomSeatsApi(activeRoom.id, 2, token).catch(() => {})
+                        }
+                        setSeats((prev) => [
+                          ...prev,
+                          { seatNumber: prev.length + 1 },
+                          { seatNumber: prev.length + 2 },
+                        ])
+                        showToast('Added 2 seats +🎙️')
+                      }}
+                      className="px-2.5 py-1 rounded-full bg-emerald-500/20 hover:bg-emerald-500/30 text-teal-300 border border-teal-500/30 text-[10.5px] font-bold cursor-pointer transition-colors"
+                    >
+                      +2 Seats
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const token = getAuthToken()
+                        if (token && activeRoom.id.startsWith('ROOM-')) {
+                          await deleteRoomApi(activeRoom.id, token).catch(() => {})
+                        }
+                        setRooms((prev) => prev.filter((r) => r.id !== activeRoom.id))
+                        setActiveRoom(null)
+                        showToast('Room deleted')
+                      }}
+                      className="px-2.5 py-1 rounded-full bg-rose-600/25 hover:bg-rose-600/40 text-rose-200 border border-rose-500/40 text-[10.5px] font-bold cursor-pointer transition-colors"
+                    >
+                      Delete
+                    </button>
+                  </>
+                )}
+              </div>
             </div>
           </div>
 

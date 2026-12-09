@@ -18,6 +18,7 @@ import {
 import { PlayerActionSheet } from '../components/social/PlayerActionSheet'
 import {
   viewAllUsers,
+  viewMyRoomsApi,
   sendFollowRequest,
   submitReport,
   blockUser,
@@ -47,16 +48,20 @@ export const SearchPage: React.FC<SearchPageProps> = ({
   const authSession = getStoredAuth()
   const displayId = myId || authSession?.unique_id || authSession?.user?.user_uid || 'G-311060-2026'
 
-  // Real Directory users fetched strictly from backend database
+  // Real Directory users & rooms fetched strictly from backend database
   const [users, setUsers] = useState<DirectoryUser[]>([])
+  const [realRooms, setRealRooms] = useState<any[]>([])
   const [, setIsLoading] = useState(false)
 
-  // Fetch real users from backend database
+  // Fetch real users & rooms from backend database
   useEffect(() => {
     if (authSession?.token) {
       setIsLoading(true)
-      viewAllUsers(authSession.token)
-        .then((res) => {
+      Promise.all([
+        viewAllUsers(authSession.token).catch(() => ({ users: [] })),
+        viewMyRoomsApi(authSession.token).catch(() => ({ rooms: [], data: [] })),
+      ])
+        .then(([res, roomsRes]) => {
           if (res?.users && Array.isArray(res.users)) {
             const mapped: DirectoryUser[] = res.users.map((u: any) => ({
               id: String(u.id),
@@ -74,9 +79,14 @@ export const SearchPage: React.FC<SearchPageProps> = ({
             }))
             setUsers(mapped)
           }
+
+          const rawRooms = roomsRes?.rooms || roomsRes?.data || []
+          if (Array.isArray(rawRooms)) {
+            setRealRooms(rawRooms)
+          }
         })
         .catch((err) => {
-          console.debug('Failed to fetch users:', err.message)
+          console.debug('Failed to fetch users/rooms:', err.message)
         })
         .finally(() => {
           setIsLoading(false)
@@ -95,20 +105,24 @@ export const SearchPage: React.FC<SearchPageProps> = ({
     )
   }, [users, query])
 
-  // Virtual room matching based on real user room IDs
+  // Real rooms matching by Room UID or Room Name
   const filteredRooms = useMemo(() => {
     const q = query.trim().toLowerCase()
     if (!q) return []
-    return users
-      .filter((u) => u.uniqueId.toLowerCase().includes(q) || u.name.toLowerCase().includes(q))
-      .map((u) => ({
-        id: `room-${u.uniqueId}`,
-        name: `${u.name}'s Game Room`,
-        host: u.name,
-        game: 'Ludo',
-        code: u.uniqueId,
+    return realRooms
+      .filter((r: any) => {
+        const rUid = String(r.room_uid || '').toLowerCase()
+        const rName = String(r.room_name || r.title || '').toLowerCase()
+        return rUid.includes(q) || rName.includes(q)
+      })
+      .map((r: any) => ({
+        id: r.room_uid || String(r.id),
+        name: r.room_name || r.title || 'Voice Room',
+        host: `Level ${r.room_level || 1}`,
+        game: 'Voice Room',
+        code: r.room_uid || String(r.id),
       }))
-  }, [users, query])
+  }, [realRooms, query])
 
   const showToast = (msg: string) => {
     setToastMessage(msg)
