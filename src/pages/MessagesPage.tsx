@@ -277,6 +277,7 @@ export const MessagesPage: React.FC = () => {
   const [groupNameInput, setGroupNameInput] = useState('')
   const [isPinnedModalOpen, setIsPinnedModalOpen] = useState(false)
   const [isAddGroupMemberOpen, setIsAddGroupMemberOpen] = useState(false)
+  const [selectedAddFriendId, setSelectedAddFriendId] = useState<string>('')
 
   // Filtered friends list (ONLY users who are accepted connections / friends, excluding removed)
   const currentUid = getStoredAuth()?.unique_id || getStoredAuth()?.user?.user_uid
@@ -3477,41 +3478,56 @@ export const MessagesPage: React.FC = () => {
                 )}
               </div>
 
-              {/* Add Member Picker */}
+              {/* Add Member Dropdown (Existing Friends Only) */}
               {isAddGroupMemberOpen && (
-                <div className="bg-emerald-50/70 border border-emerald-200/80 rounded-2xl p-2.5 space-y-1.5 max-h-44 overflow-y-auto">
+                <div className="bg-emerald-50/70 border border-emerald-200/80 rounded-2xl p-2.5">
                   {(() => {
                     const currentMembers = groupDetails?.group?.members || groupDetails?.members || []
                     const existingIds = new Set(currentMembers.map((m: any) => Number(m.user_id || m.id)))
-                    const candidates = allDbUsers.filter(
+                    const candidates = friendsList.filter(
                       (u) => Number(u.id) !== Number(getStoredAuth()?.user?.id) && !existingIds.has(Number(u.id))
                     )
                     if (candidates.length === 0) {
-                      return <p className="text-[11px] text-slate-500 text-center py-2">All users are already in this group.</p>
+                      return <p className="text-[11px] text-slate-500 text-center py-1.5">All your friends are already in this group.</p>
                     }
-                    return candidates.map((u) => (
-                      <div key={u.id} className="flex items-center justify-between bg-white rounded-xl px-2.5 py-1.5 border border-emerald-100">
-                        <span className="text-xs font-bold text-slate-800 truncate">{u.name}</span>
+                    return (
+                      <div className="flex items-center gap-2">
+                        <select
+                          value={selectedAddFriendId}
+                          onChange={(e) => setSelectedAddFriendId(e.target.value)}
+                          className="flex-1 bg-white border border-emerald-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#00dfb6]"
+                        >
+                          <option value="">Select a friend to add...</option>
+                          {candidates.map((u) => (
+                            <option key={u.id} value={String(u.id)}>
+                              {u.name}
+                            </option>
+                          ))}
+                        </select>
                         <button
                           type="button"
+                          disabled={!selectedAddFriendId}
                           onClick={async () => {
                             const token = getAuthToken()
-                            if (!token || !activeChat.groupId) return
+                            const targetId = Number(selectedAddFriendId)
+                            if (!token || !activeChat.groupId || !targetId) return
+                            const targetUser = candidates.find((u) => Number(u.id) === targetId)
                             try {
-                              await addGroupMembers(activeChat.groupId, [u.id], token)
+                              await addGroupMembers(activeChat.groupId, [targetId], token)
                               const refreshed = await viewGroupInfo(activeChat.groupId, token)
                               if (refreshed) setGroupDetails(refreshed)
-                              showToast(`Added ${u.name} to group!`)
+                              setSelectedAddFriendId('')
+                              showToast(`Added ${targetUser?.name || 'friend'} to group!`)
                             } catch (err: any) {
                               showToast(err.message || 'Could not add member')
                             }
                           }}
-                          className="px-2.5 py-0.5 rounded-full bg-[#00dfb6] hover:bg-[#00c59e] text-[#06201a] text-[10px] font-black cursor-pointer"
+                          className="px-3.5 py-2 rounded-xl bg-[#00dfb6] hover:bg-[#00c59e] disabled:opacity-40 text-[#06201a] text-xs font-black cursor-pointer shrink-0"
                         >
                           + Add
                         </button>
                       </div>
-                    ))
+                    )
                   })()}
                 </div>
               )}

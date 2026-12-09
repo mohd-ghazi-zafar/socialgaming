@@ -69,6 +69,7 @@ interface DynamicVoiceRoom {
   isMine?: boolean
   isLocked?: boolean
   pin?: string
+  memberIds?: number[]
 }
 
 interface SeatMember {
@@ -184,6 +185,7 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
               isHourlyTop: false,
               category: (r.category as RoomCategory) || 'Game',
               isMine: true,
+              memberIds: Array.isArray(r.members) ? r.members.map((m: any) => Number(m)) : [],
             }))
           : []
 
@@ -202,6 +204,7 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
     setActiveRoom(room)
     setIsMicOn(room.isMine || false)
     setIsSpeakerOn(true)
+    setInvitedUserIds(new Set(room.memberIds || []))
 
     const token = getAuthToken()
     if (token && room.id.startsWith('ROOM-')) {
@@ -1327,13 +1330,52 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                             ) : (
                               <button
                                 type="button"
-                                onClick={() => {
+                                onClick={async () => {
                                   const token = getAuthToken()
                                   if (token && activeRoom.id.startsWith('ROOM-')) {
-                                    addRoomMemberApi(activeRoom.id, uid, token).catch(() => {})
+                                    try {
+                                      await addRoomMemberApi(activeRoom.id, uid, token)
+                                    } catch (err: any) {
+                                      showToast(err.message || `Could not invite ${u.name}`)
+                                      return
+                                    }
                                   }
                                   setInvitedUserIds((prev) => new Set([...prev, uid]))
-                                  showToast(`Invited ${u.name} to room!`)
+                                  setActiveRoom((prev) =>
+                                    prev
+                                      ? { ...prev, listenersCount: prev.listenersCount + 1 }
+                                      : prev
+                                  )
+                                  setSeats((prev) => {
+                                    if (prev.some((s) => s.userId === uid)) return prev
+                                    const emptyIdx = prev.findIndex((s) => !s.name && !s.isLocked)
+                                    if (emptyIdx === -1) return prev
+                                    const next = [...prev]
+                                    next[emptyIdx] = {
+                                      seatNumber: next[emptyIdx].seatNumber,
+                                      userId: uid,
+                                      name: u.name,
+                                      avatarImage: normalizeImageUrl(u.profile_image),
+                                      avatarInitial: u.name ? u.name.charAt(0).toUpperCase() : 'U',
+                                      isMuted: true,
+                                      isSpeaking: false,
+                                    }
+                                    return next
+                                  })
+                                  setRoomMessages((prev) => [
+                                    ...prev,
+                                    {
+                                      id: `sys-join-${Date.now()}-${uid}`,
+                                      sender: 'System',
+                                      text: `${u.name} joined the room.`,
+                                      type: 'system',
+                                      timestamp: new Date().toLocaleTimeString([], {
+                                        hour: '2-digit',
+                                        minute: '2-digit',
+                                      }),
+                                    },
+                                  ])
+                                  showToast(`Added ${u.name} to room!`)
                                 }}
                                 className="px-3 py-1 rounded-full bg-[#00dfb6] hover:bg-[#00c59e] text-[#06201a] text-[10.5px] font-black cursor-pointer active:scale-95 transition-all"
                               >
