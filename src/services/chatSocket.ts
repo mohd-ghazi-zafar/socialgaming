@@ -263,7 +263,7 @@ export function emitGroupRecordingVoice(groupId: number | string, senderId: numb
 
 export function joinLiveRoom(roomUid: string, userId: number) {
   const s = getChatSocket()
-  s.emit('join_live_room', { room_uid: roomUid, user_id: userId })
+  s.emit('join_live_room', { room_uid: roomUid, user_id: userId, room_member_uid: String(userId) })
 }
 
 export function leaveLiveRoom(roomUid: string) {
