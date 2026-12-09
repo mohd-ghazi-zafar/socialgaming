@@ -147,6 +147,9 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
   const [invitedUserIds, setInvitedUserIds] = useState<Set<number>>(new Set())
   const [liveBanner, setLiveBanner] = useState<any | null>(null)
   const chatEndRef = useRef<HTMLDivElement>(null)
+  const localStreamRef = useRef<MediaStream | null>(null)
+  const peerConnectionsRef = useRef<Map<string, RTCPeerConnection>>(new Map())
+  const remoteAudiosRef = useRef<Map<string, HTMLAudioElement>>(new Map())
 
   const currentUser = getStoredAuth()?.user
   const myName = currentUser?.name || 'Player'
@@ -227,10 +230,109 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
     socket.on('new_room_message', handleNewRoomMsg)
     socket.on('room_member_joined_live', handleMemberJoined)
 
+    // WebRTC Audio Signaling Listeners (LiveChatSocket.js)
+    const createPeer = (peerUid: string) => {
+      const existing = peerConnectionsRef.current.get(peerUid)
+      if (existing) return existing
+
+      const pc = new RTCPeerConnection({
+        iceServers: [{ urls: 'stun:stun.l.google.com:19302' }],
+      })
+
+      if (localStreamRef.current) {
+        localStreamRef.current.getTracks().forEach((track) => {
+          pc.addTrack(track, localStreamRef.current!)
+        })
+      }
+
+      pc.onicecandidate = (e) => {
+        if (e.candidate) {
+          socket.emit('room_ice_candidate', {
+            room_uid: roomUid,
+            from_member_uid: String(myId),
+            to_member_uid: peerUid,
+            candidate: e.candidate,
+          })
+        }
+      }
+
+      pc.ontrack = (e) => {
+        const [remoteStream] = e.streams
+        if (!remoteStream) return
+        let audio = remoteAudiosRef.current.get(peerUid)
+        if (!audio) {
+          audio = new Audio()
+          audio.autoplay = true
+          remoteAudiosRef.current.set(peerUid, audio)
+        }
+        audio.srcObject = remoteStream
+        audio.muted = !isSpeakerOn
+        audio.play().catch(() => {})
+      }
+
+      peerConnectionsRef.current.set(peerUid, pc)
+      return pc
+    }
+
+    const handleAudioOffer = async (data: { from_member_uid: string; offer: RTCSessionDescriptionInit }) => {
+      try {
+        const pc = createPeer(String(data.from_member_uid))
+        await pc.setRemoteDescription(new RTCSessionDescription(data.offer))
+        const answer = await pc.createAnswer()
+        await pc.setLocalDescription(answer)
+        socket.emit('room_audio_answer', {
+          room_uid: roomUid,
+          from_member_uid: String(myId),
+          to_member_uid: String(data.from_member_uid),
+          answer,
+        })
+      } catch (err) {
+        console.debug('WebRTC offer error:', err)
+      }
+    }
+
+    const handleAudioAnswer = async (data: { from_member_uid: string; answer: RTCSessionDescriptionInit }) => {
+      try {
+        const pc = peerConnectionsRef.current.get(String(data.from_member_uid))
+        if (pc) {
+          await pc.setRemoteDescription(new RTCSessionDescription(data.answer))
+        }
+      } catch (err) {
+        console.debug('WebRTC answer error:', err)
+      }
+    }
+
+    const handleIceCandidate = async (data: { from_member_uid: string; candidate: RTCIceCandidateInit }) => {
+      try {
+        const pc = peerConnectionsRef.current.get(String(data.from_member_uid))
+        if (pc && data.candidate) {
+          await pc.addIceCandidate(new RTCIceCandidate(data.candidate))
+        }
+      } catch {}
+    }
+
+    socket.on('room_audio_offer', handleAudioOffer)
+    socket.on('room_audio_answer', handleAudioAnswer)
+    socket.on('room_ice_candidate', handleIceCandidate)
+
     return () => {
       leaveLiveRoom(roomUid)
       socket.off('new_room_message', handleNewRoomMsg)
       socket.off('room_member_joined_live', handleMemberJoined)
+      socket.off('room_audio_offer', handleAudioOffer)
+      socket.off('room_audio_answer', handleAudioAnswer)
+      socket.off('room_ice_candidate', handleIceCandidate)
+      peerConnectionsRef.current.forEach((pc) => pc.close())
+      peerConnectionsRef.current.clear()
+      remoteAudiosRef.current.forEach((a) => {
+        a.pause()
+        a.srcObject = null
+      })
+      remoteAudiosRef.current.clear()
+      if (localStreamRef.current) {
+        localStreamRef.current.getTracks().forEach((t) => t.stop())
+        localStreamRef.current = null
+      }
     }
   }, [activeRoom?.id, myId])
 
@@ -1714,13 +1816,66 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
 
             <button
               type="button"
-              onClick={() => {
+              onClick={async () => {
                 const next = !isMicOn
-                setIsMicOn(next)
-                if (activeRoom?.id?.startsWith('ROOM-')) {
-                  emitRoomMicToggle(activeRoom.id, next)
+                if (next) {
+                  try {
+                    if (!localStreamRef.current) {
+                      localStreamRef.current = await navigator.mediaDevices.getUserMedia({ audio: true })
+                    }
+                    localStreamRef.current.getAudioTracks().forEach((t) => (t.enabled = true))
+                    setIsMicOn(true)
+                    if (activeRoom?.id?.startsWith('ROOM-')) {
+                      emitRoomMicToggle(activeRoom.id, true)
+                      const socket = getChatSocket()
+                      const targets = (activeRoom.memberIds || []).filter((id) => Number(id) !== Number(myId))
+                      for (const tid of targets) {
+                        const peerUid = String(tid)
+                        let pc = peerConnectionsRef.current.get(peerUid)
+                        if (!pc) {
+                          pc = new RTCPeerConnection({
+                            iceServers: [{ urls: 'stun:stun.l.google.com:19302' }],
+                          })
+                          localStreamRef.current.getTracks().forEach((track) => {
+                            pc!.addTrack(track, localStreamRef.current!)
+                          })
+                          pc.onicecandidate = (e) => {
+                            if (e.candidate) {
+                              socket.emit('room_ice_candidate', {
+                                room_uid: activeRoom.id,
+                                from_member_uid: String(myId),
+                                to_member_uid: peerUid,
+                                candidate: e.candidate,
+                              })
+                            }
+                          }
+                          peerConnectionsRef.current.set(peerUid, pc)
+                        }
+                        const offer = await pc.createOffer()
+                        await pc.setLocalDescription(offer)
+                        socket.emit('room_audio_offer', {
+                          room_uid: activeRoom.id,
+                          from_member_uid: String(myId),
+                          to_member_uid: peerUid,
+                          offer,
+                        })
+                      }
+                    }
+                    showToast('Microphone On')
+                  } catch {
+                    showToast('Microphone permission denied')
+                    setIsMicOn(false)
+                  }
+                } else {
+                  if (localStreamRef.current) {
+                    localStreamRef.current.getAudioTracks().forEach((t) => (t.enabled = false))
+                  }
+                  setIsMicOn(false)
+                  if (activeRoom?.id?.startsWith('ROOM-')) {
+                    emitRoomMicToggle(activeRoom.id, false)
+                  }
+                  showToast('Microphone Muted')
                 }
-                showToast(next ? 'Microphone On 🎙️' : 'Microphone Muted 🔇')
               }}
               className={`w-9 h-9 rounded-full flex items-center justify-center cursor-pointer transition-colors ${
                 isMicOn
