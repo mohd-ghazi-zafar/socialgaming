@@ -208,7 +208,7 @@ export const EditProfilePage: React.FC<EditProfilePageProps> = ({
   }
 
   return (
-    <div className="fixed inset-0 z-40 w-full max-w-[471px] mx-auto min-h-screen bg-white text-[#111827] flex flex-col font-sans select-none overflow-x-hidden overflow-y-auto">
+    <div className="fixed inset-0 z-[80] w-full max-w-[471px] mx-auto min-h-screen bg-white text-[#111827] flex flex-col font-sans select-none overflow-x-hidden overflow-y-auto">
       {/* Toast Alert */}
       {toastMsg && (
         <div className="fixed top-5 left-1/2 -translate-x-1/2 z-50 bg-[#111827] text-white px-4 py-2 rounded-full font-bold text-xs shadow-xl animate-fade-in">
@@ -390,7 +390,7 @@ export const EditProfilePage: React.FC<EditProfilePageProps> = ({
 
       {/* Interactive Bottom Sheet Editor for Fields */}
       {activeField && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 backdrop-blur-xs">
+        <div className="fixed inset-0 z-[95] flex items-end justify-center bg-black/50 backdrop-blur-xs">
           <div className="bg-white rounded-t-3xl w-full max-w-[471px] p-5 shadow-2xl animate-slide-up space-y-4">
             <div className="flex items-center justify-between pb-2 border-b border-gray-100">
               <h3 className="font-extrabold text-base text-gray-900 capitalize">
