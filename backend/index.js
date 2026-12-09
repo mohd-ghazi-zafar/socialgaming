@@ -74,6 +74,7 @@ const http = require("http");
 const { Server } = require("socket.io");
 const app = require("./app");
 const initChatSocket = require("./utils/ChatSocket");
+const initRoomSocket = require("./utils/LiveChatSocket");
 
 const server = http.createServer(app);
 
@@ -89,7 +90,7 @@ app.set("io", io);
 
 // Initialize real-time chat, voice recording indicators & online status
 initChatSocket(io);
-
+initRoomSocket(io);
 const PORT = process.env.PORT || 9700;
 
 server.listen(PORT, () => {

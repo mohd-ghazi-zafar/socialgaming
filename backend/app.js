@@ -218,6 +218,7 @@ const chatRoutes = require("./route/chat/privateChat");
 const momentRoutes = require("./route/momentRoutes");
 const groupChatRoutes = require("./route/chat/groupChat");
 const roomRoutes = require("./route/Room/roomRoutes");
+const roomLiveChatRoutes = require("./route/Room/roomLiveChatRoutes");
 
 const app = express();
 
@@ -247,7 +248,7 @@ app.use("/api/chatroute", chatRoutes);
 app.use("/api/momentroute", momentRoutes);
 app.use("/api/groupchat", groupChatRoutes);
 app.use("/api/rooms", roomRoutes);
-
+app.use("/api/roomlive", roomLiveChatRoutes);
 /* ================= DEFAULT ROUTE ================= */
 app.get("/", (req, res) => {
     return res.status(200).json({

@@ -16,6 +16,7 @@ export const MOMENT_BASE_URL = `${API_BASE_ROOT}/api/momentroute`;
 export const BANNER_BASE_URL = `${API_BASE_ROOT}/api/banner`;
 export const GROUP_BASE_URL = `${API_BASE_ROOT}/api/groupchat`;
 export const ROOM_BASE_URL = `${API_BASE_ROOT}/api/rooms`;
+export const ROOM_LIVE_BASE_URL = `${API_BASE_ROOT}/api/roomlive`;
 
 export const AUTH_STORAGE_KEY = 'uada_auth_session';
 
@@ -1140,6 +1141,32 @@ export const unblockUserApi = (userId, token) => {
 
 export const getMyReportsApi = (token) => {
   return get(`${REPORT_BASE_URL}/my-reports`, token);
+};
+
+// ==================== ROOM LIVE CHAT & STAGE (/api/roomlive) ====================
+
+export const viewRoomAudioStageApi = (roomUid, token) => {
+  return get(`${ROOM_LIVE_BASE_URL}/${id(roomUid)}/stage`, token);
+};
+
+export const viewRoomChatHistoryApi = (roomUid, token) => {
+  return get(`${ROOM_LIVE_BASE_URL}/${id(roomUid)}/messages`, token);
+};
+
+export const sendRoomMessageApi = (roomUid, payloadOrFormData, token) => {
+  return post(`${ROOM_LIVE_BASE_URL}/${id(roomUid)}/send`, token, payloadOrFormData);
+};
+
+export const reactToRoomMessageApi = (roomUid, messageId, emoji, token) => {
+  return put(`${ROOM_LIVE_BASE_URL}/${id(roomUid)}/message/${id(messageId)}/react`, token, { emoji });
+};
+
+export const pinRoomMessageApi = (roomUid, messageId, token) => {
+  return put(`${ROOM_LIVE_BASE_URL}/${id(roomUid)}/message/${id(messageId)}/pin`, token);
+};
+
+export const removeRoomMessageApi = (roomUid, messageId, token) => {
+  return del(`${ROOM_LIVE_BASE_URL}/${id(roomUid)}/message/${id(messageId)}`, token);
 };
 
 // ============================================================

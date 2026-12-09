@@ -259,6 +259,23 @@ export function emitGroupRecordingVoice(groupId: number | string, senderId: numb
   s.emit('group_recording_voice', { group_id: groupId, sender_id: senderId, sender_name: senderName })
 }
 
+// ==================== LIVE ROOM SOCKET HELPERS ====================
+
+export function joinLiveRoom(roomUid: string, userId: number) {
+  const s = getChatSocket()
+  s.emit('join_live_room', { room_uid: roomUid, user_id: userId })
+}
+
+export function leaveLiveRoom(roomUid: string) {
+  const s = getChatSocket()
+  s.emit('leave_live_room', { room_uid: roomUid })
+}
+
+export function emitRoomMicToggle(roomUid: string, isMicOn: boolean) {
+  const s = getChatSocket()
+  s.emit('room_toggle_mic', { room_uid: roomUid, is_mic_on: isMicOn })
+}
+
 /**
  * Emits stop voice recording indicator to group members
  */

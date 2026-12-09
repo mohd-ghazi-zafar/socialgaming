@@ -1998,9 +1998,16 @@ const removeRoomMembers = async (room_uid, user_id) => {
 // =====================================================
 // 7. GET MY ROOMS
 // =====================================================
+// const getMyRooms = async (user_id) => {
+//     const result = await pool.query(
+//         `SELECT * FROM rooms WHERE user_id = $1 ORDER BY created_at DESC`,
+//         [user_id]
+//     );
+//     return result.rows;
+// };
 const getMyRooms = async (user_id) => {
     const result = await pool.query(
-        `SELECT * FROM rooms WHERE user_id = $1 ORDER BY created_at DESC`,
+        `SELECT * FROM rooms WHERE user_id = $1 OR $1::text = ANY(members) ORDER BY created_at DESC`,
         [user_id]
     );
     return result.rows;

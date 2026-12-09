@@ -40,7 +40,19 @@ import {
   muteRoomSeatApi,
   kickMemberFromSeatApi,
   getAllBannersApi,
+  viewRoomAudioStageApi,
+  viewRoomChatHistoryApi,
+  sendRoomMessageApi,
+  reactToRoomMessageApi,
+  pinRoomMessageApi,
+  removeRoomMessageApi,
 } from '../services/api'
+import {
+  getChatSocket,
+  joinLiveRoom,
+  leaveLiveRoom,
+  emitRoomMicToggle,
+} from '../services/chatSocket'
 import { FlagSA, FlagEG } from '../components/common/SvgIcons'
 
 interface RoomPageProps {
@@ -91,6 +103,8 @@ interface RoomChatMessage {
   text: string
   type: 'chat' | 'system' | 'gift'
   timestamp: string
+  isPinned?: boolean
+  reactions?: Record<string, string>
 }
 
 const ROOM_GIFTS = [
@@ -146,6 +160,79 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [roomMessages])
+
+  // Real-Time Live Room Socket & Chat History (/api/roomlive + LiveChatSocket)
+  useEffect(() => {
+    const roomUid = activeRoom?.id
+    if (!roomUid || !roomUid.startsWith('ROOM-')) return
+
+    joinLiveRoom(roomUid, myId)
+
+    const token = getAuthToken()
+    if (token) {
+      viewRoomChatHistoryApi(roomUid, token)
+        .then((res) => {
+          const hist = res?.messages || res?.data || []
+          if (Array.isArray(hist) && hist.length > 0) {
+            const mapped: RoomChatMessage[] = hist.map((m: any) => ({
+              id: String(m.id || m.message_uid || Date.now()),
+              sender: m.sender_name || m.user_name || 'Player',
+              text: m.content || (m.message_type === 'voice' ? '🎙️ Voice Note' : '📎 Media'),
+              type: m.message_type === 'system' ? 'system' : 'chat',
+              timestamp: m.created_at
+                ? new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                : 'Now',
+            }))
+            setRoomMessages(mapped)
+          }
+        })
+        .catch(() => {})
+
+      viewRoomAudioStageApi(roomUid, token).catch(() => {})
+    }
+
+    const socket = getChatSocket()
+    const handleNewRoomMsg = (m: any) => {
+      if (m?.room_uid && m.room_uid !== roomUid) return
+      const mapped: RoomChatMessage = {
+        id: String(m.id || Date.now()),
+        sender: m.sender_name || m.user_name || 'Player',
+        text: m.content || (m.message_type === 'voice' ? '🎙️ Voice Note' : '📎 Media'),
+        type: m.message_type === 'system' ? 'system' : 'chat',
+        timestamp: m.created_at
+          ? new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+          : 'Now',
+      }
+      setRoomMessages((prev) => {
+        if (prev.some((x) => x.id === mapped.id)) return prev
+        return [...prev, mapped]
+      })
+    }
+
+    const handleMemberJoined = (data: any) => {
+      if (data?.name || data?.user_name) {
+        setRoomMessages((prev) => [
+          ...prev,
+          {
+            id: `sys-live-join-${Date.now()}`,
+            sender: 'System',
+            text: `${data.name || data.user_name} joined the live room.`,
+            type: 'system',
+            timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          },
+        ])
+      }
+    }
+
+    socket.on('new_room_message', handleNewRoomMsg)
+    socket.on('room_member_joined_live', handleMemberJoined)
+
+    return () => {
+      leaveLiveRoom(roomUid)
+      socket.off('new_room_message', handleNewRoomMsg)
+      socket.off('room_member_joined_live', handleMemberJoined)
+    }
+  }, [activeRoom?.id, myId])
 
   // Fetch real rooms & banners from backend database (with 6s live refresh)
   useEffect(() => {
@@ -397,20 +484,48 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
     showToast(`Joined Seat #${seat.seatNumber} 🎙️`)
   }
 
-  // Send chat message inside room
-  const handleSendRoomMessage = (e?: React.FormEvent) => {
+  // Send chat message inside room (/api/roomlive/:roomUid/send)
+  const handleSendRoomMessage = async (e?: React.FormEvent) => {
     if (e) e.preventDefault()
     if (!roomInput.trim()) return
+
+    const content = roomInput.trim()
+    setRoomInput('')
+
+    const token = getAuthToken()
+    if (token && activeRoom?.id?.startsWith('ROOM-')) {
+      try {
+        const res = await sendRoomMessageApi(activeRoom.id, { message_type: 'text', content }, token)
+        const saved = res?.data || res?.message
+        if (saved?.id) {
+          setRoomMessages((prev) => {
+            if (prev.some((x) => x.id === String(saved.id))) return prev
+            return [
+              ...prev,
+              {
+                id: String(saved.id),
+                sender: myName,
+                text: content,
+                type: 'chat',
+                timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+              },
+            ]
+          })
+          return
+        }
+      } catch (err: any) {
+        console.debug('Room message send fallback:', err.message)
+      }
+    }
 
     const msg: RoomChatMessage = {
       id: `msg-${Date.now()}`,
       sender: myName,
-      text: roomInput.trim(),
+      text: content,
       type: 'chat',
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     }
     setRoomMessages((prev) => [...prev, msg])
-    setRoomInput('')
   }
 
   // Send gift inside room
@@ -1150,10 +1265,38 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
 
           {/* 4. Live Room Chat Feed */}
           <div className="flex-1 overflow-y-auto px-3 py-2 space-y-2">
+            {/* Pinned Room Message Banner */}
+            {(() => {
+              const pinned = roomMessages.find((m) => m.isPinned)
+              if (!pinned) return null
+              return (
+                <div className="sticky top-0 z-10 px-3 py-1.5 rounded-xl bg-[#072921]/90 backdrop-blur-md border border-amber-400/40 flex items-center justify-between gap-2 text-[11px] shadow-md">
+                  <span className="text-amber-300 font-bold truncate">
+                    📌 {pinned.sender}: {pinned.text}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const token = getAuthToken()
+                      if (token && activeRoom.id.startsWith('ROOM-')) {
+                        pinRoomMessageApi(activeRoom.id, pinned.id, token).catch(() => {})
+                      }
+                      setRoomMessages((prev) =>
+                        prev.map((m) => (m.id === pinned.id ? { ...m, isPinned: false } : m))
+                      )
+                    }}
+                    className="text-amber-200 hover:text-white font-bold shrink-0 cursor-pointer"
+                  >
+                    Unpin
+                  </button>
+                </div>
+              )
+            })()}
+
             {roomMessages.map((msg) => (
               <div
                 key={msg.id}
-                className={`text-xs rounded-2xl px-3 py-2 max-w-[90%] ${
+                className={`text-xs rounded-2xl px-3 py-2 max-w-[92%] ${
                   msg.type === 'system'
                     ? 'bg-emerald-950/60 text-teal-300/90 border border-emerald-900/40'
                     : msg.type === 'gift'
@@ -1167,9 +1310,77 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                     <span>{msg.text}</span>
                   </span>
                 ) : (
-                  <div>
-                    <span className="font-black text-[#00dfb6] mr-1.5">{msg.sender}:</span>
-                    <span>{msg.text}</span>
+                  <div className="space-y-1">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0 flex-1">
+                        <span className="font-black text-[#00dfb6] mr-1.5">{msg.sender}:</span>
+                        <span className="break-words">{msg.text}</span>
+                      </div>
+                      {msg.type === 'chat' && (
+                        <div className="flex items-center gap-1.5 shrink-0 text-[10px]">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const token = getAuthToken()
+                              if (token && activeRoom.id.startsWith('ROOM-')) {
+                                reactToRoomMessageApi(activeRoom.id, msg.id, '🔥', token).catch(() => {})
+                              }
+                              setRoomMessages((prev) =>
+                                prev.map((m) =>
+                                  m.id === msg.id
+                                    ? { ...m, reactions: { ...(m.reactions || {}), me: '🔥' } }
+                                    : m
+                                )
+                              )
+                            }}
+                            className="px-1.5 py-0.5 rounded-full bg-emerald-950/80 hover:bg-emerald-900 text-amber-300 cursor-pointer"
+                            title="React 🔥"
+                          >
+                            🔥
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const token = getAuthToken()
+                              if (token && activeRoom.id.startsWith('ROOM-')) {
+                                pinRoomMessageApi(activeRoom.id, msg.id, token).catch(() => {})
+                              }
+                              setRoomMessages((prev) =>
+                                prev.map((m) =>
+                                  m.id === msg.id ? { ...m, isPinned: !m.isPinned } : m
+                                )
+                              )
+                              showToast(msg.isPinned ? 'Unpinned' : 'Pinned 📌')
+                            }}
+                            className="px-1.5 py-0.5 rounded-full bg-emerald-950/80 hover:bg-emerald-900 text-slate-300 cursor-pointer"
+                            title="Pin"
+                          >
+                            📌
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const token = getAuthToken()
+                              if (token && activeRoom.id.startsWith('ROOM-')) {
+                                removeRoomMessageApi(activeRoom.id, msg.id, token).catch(() => {})
+                              }
+                              setRoomMessages((prev) => prev.filter((m) => m.id !== msg.id))
+                            }}
+                            className="px-1.5 py-0.5 rounded-full bg-rose-950/70 hover:bg-rose-900 text-rose-300 cursor-pointer"
+                            title="Delete"
+                          >
+                            ✕
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                    {msg.reactions && Object.keys(msg.reactions).length > 0 && (
+                      <div className="flex items-center gap-1 text-[10px]">
+                        <span className="px-1.5 py-0.2 rounded-full bg-emerald-950/90 border border-emerald-800/60">
+                          {Object.values(msg.reactions).join(' ')}
+                        </span>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -1539,8 +1750,12 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
             <button
               type="button"
               onClick={() => {
-                setIsMicOn((prev) => !prev)
-                showToast(!isMicOn ? 'Microphone On 🎙️' : 'Microphone Muted 🔇')
+                const next = !isMicOn
+                setIsMicOn(next)
+                if (activeRoom?.id?.startsWith('ROOM-')) {
+                  emitRoomMicToggle(activeRoom.id, next)
+                }
+                showToast(next ? 'Microphone On 🎙️' : 'Microphone Muted 🔇')
               }}
               className={`w-9 h-9 rounded-full flex items-center justify-center cursor-pointer transition-colors ${
                 isMicOn
