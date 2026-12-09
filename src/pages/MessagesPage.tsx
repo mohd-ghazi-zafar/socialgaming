@@ -70,6 +70,9 @@ import {
   pinGroupMessage,
   removeGroupMessage,
   leaveGroup,
+  addGroupMembers,
+  removeGroupMember,
+  changeGroupMemberRole,
 } from '../services/api'
 import {
   getChatSocket,
@@ -273,6 +276,7 @@ export const MessagesPage: React.FC = () => {
   const [groupRecordingUser, setGroupRecordingUser] = useState<string | null>(null)
   const [groupNameInput, setGroupNameInput] = useState('')
   const [isPinnedModalOpen, setIsPinnedModalOpen] = useState(false)
+  const [isAddGroupMemberOpen, setIsAddGroupMemberOpen] = useState(false)
 
   // Filtered friends list (ONLY users who are accepted connections / friends, excluding removed)
   const currentUid = getStoredAuth()?.unique_id || getStoredAuth()?.user?.user_uid
@@ -3457,16 +3461,73 @@ export const MessagesPage: React.FC = () => {
               </div>
             )}
 
-            {/* Member List */}
+            {/* Member List + Add / Remove Member Controls */}
             <div className="space-y-2">
-              <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider px-1">Members</h4>
+              <div className="flex items-center justify-between px-1">
+                <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider">Members</h4>
+                {(activeChat.role === 'owner' || activeChat.role === 'admin') && (
+                  <button
+                    type="button"
+                    onClick={() => setIsAddGroupMemberOpen((prev) => !prev)}
+                    className="px-2.5 py-1 rounded-full bg-[#00dfb6] hover:bg-[#00c59e] text-[#06201a] text-[10.5px] font-black flex items-center gap-1 cursor-pointer transition-colors"
+                  >
+                    <UserPlus className="w-3 h-3 stroke-[2.5]" />
+                    <span>{isAddGroupMemberOpen ? 'Done' : 'Add Member'}</span>
+                  </button>
+                )}
+              </div>
+
+              {/* Add Member Picker */}
+              {isAddGroupMemberOpen && (
+                <div className="bg-emerald-50/70 border border-emerald-200/80 rounded-2xl p-2.5 space-y-1.5 max-h-44 overflow-y-auto">
+                  {(() => {
+                    const currentMembers = groupDetails?.group?.members || groupDetails?.members || []
+                    const existingIds = new Set(currentMembers.map((m: any) => Number(m.user_id || m.id)))
+                    const candidates = allDbUsers.filter(
+                      (u) => Number(u.id) !== Number(getStoredAuth()?.user?.id) && !existingIds.has(Number(u.id))
+                    )
+                    if (candidates.length === 0) {
+                      return <p className="text-[11px] text-slate-500 text-center py-2">All users are already in this group.</p>
+                    }
+                    return candidates.map((u) => (
+                      <div key={u.id} className="flex items-center justify-between bg-white rounded-xl px-2.5 py-1.5 border border-emerald-100">
+                        <span className="text-xs font-bold text-slate-800 truncate">{u.name}</span>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const token = getAuthToken()
+                            if (!token || !activeChat.groupId) return
+                            try {
+                              await addGroupMembers(activeChat.groupId, [u.id], token)
+                              const refreshed = await viewGroupInfo(activeChat.groupId, token)
+                              if (refreshed) setGroupDetails(refreshed)
+                              showToast(`Added ${u.name} to group!`)
+                            } catch (err: any) {
+                              showToast(err.message || 'Could not add member')
+                            }
+                          }}
+                          className="px-2.5 py-0.5 rounded-full bg-[#00dfb6] hover:bg-[#00c59e] text-[#06201a] text-[10px] font-black cursor-pointer"
+                        >
+                          + Add
+                        </button>
+                      </div>
+                    ))
+                  })()}
+                </div>
+              )}
+
               <div className="divide-y divide-slate-100 bg-slate-50/60 rounded-2xl border border-slate-100 overflow-hidden">
                 {((groupDetails?.group?.members || groupDetails?.members) || []).length > 0 ? (
                   (groupDetails?.group?.members || groupDetails?.members).map((member: any) => {
                     const isOwner = member.role === 'owner'
                     const isAdmin = member.role === 'admin'
+                    const memberUid = Number(member.user_id || member.id)
+                    const canManage =
+                      (activeChat.role === 'owner' || activeChat.role === 'admin') &&
+                      !isOwner &&
+                      memberUid !== Number(getStoredAuth()?.user?.id)
                     return (
-                      <div key={member.id || member.user_id} className="px-3.5 py-2.5 flex items-center justify-between">
+                      <div key={member.id || member.user_id} className="px-3.5 py-2.5 flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2.5 min-w-0">
                           <div className="w-9 h-9 rounded-full bg-slate-200 overflow-hidden shrink-0 flex items-center justify-center">
                             {member.profile_image ? (
@@ -3483,7 +3544,7 @@ export const MessagesPage: React.FC = () => {
                           </div>
                         </div>
 
-                        <div className="shrink-0 flex items-center gap-1">
+                        <div className="shrink-0 flex items-center gap-1.5">
                           {isOwner ? (
                             <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-black flex items-center gap-0.5 border border-amber-200">
                               <Crown className="w-3 h-3 text-amber-600 fill-amber-500" />
@@ -3498,6 +3559,50 @@ export const MessagesPage: React.FC = () => {
                             <span className="px-2 py-0.5 rounded-full bg-slate-200 text-slate-600 text-[10px] font-bold">
                               Member
                             </span>
+                          )}
+
+                          {canManage && (
+                            <>
+                              {activeChat.role === 'owner' && (
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    const token = getAuthToken()
+                                    if (!token || !activeChat.groupId) return
+                                    const nextRole = isAdmin ? 'member' : 'admin'
+                                    try {
+                                      await changeGroupMemberRole(activeChat.groupId, memberUid, nextRole, token)
+                                      const refreshed = await viewGroupInfo(activeChat.groupId, token)
+                                      if (refreshed) setGroupDetails(refreshed)
+                                      showToast(`${member.name} is now ${nextRole}`)
+                                    } catch (err: any) {
+                                      showToast(err.message || 'Role update failed')
+                                    }
+                                  }}
+                                  className="px-2 py-0.5 rounded-full bg-slate-200 hover:bg-slate-300 text-slate-700 text-[10px] font-bold cursor-pointer"
+                                >
+                                  {isAdmin ? 'Demote' : 'Admin'}
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  const token = getAuthToken()
+                                  if (!token || !activeChat.groupId) return
+                                  try {
+                                    await removeGroupMember(activeChat.groupId, memberUid, token)
+                                    const refreshed = await viewGroupInfo(activeChat.groupId, token)
+                                    if (refreshed) setGroupDetails(refreshed)
+                                    showToast(`Removed ${member.name}`)
+                                  } catch (err: any) {
+                                    showToast(err.message || 'Could not remove member')
+                                  }
+                                }}
+                                className="px-2 py-0.5 rounded-full bg-rose-100 hover:bg-rose-200 text-rose-700 text-[10px] font-bold cursor-pointer"
+                              >
+                                Remove
+                              </button>
+                            </>
                           )}
                         </div>
                       </div>
