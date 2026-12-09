@@ -55,9 +55,9 @@ export const HomePage: React.FC<HomePageProps> = ({
         user={user}
         coins={coins}
         onWalletClick={onOpenWallet}
-        onGiftClick={() => alert('🎁 Daily Lucky Gift: +500 Coins Collected!')}
-        onRankClick={() => alert('🏆 Top 1 Global Rank Leaderboard')}
-        onSearchClick={onOpenSearch || (() => alert('Search Players and Rooms'))}
+        onGiftClick={() => onTopUpCoins?.(500)}
+        onRankClick={() => console.debug('Top 1 Global Rank Leaderboard')}
+        onSearchClick={onOpenSearch || (() => console.debug('Search Players and Rooms'))}
         onProfileClick={onOpenWallet}
       />
 

@@ -31,6 +31,13 @@ import {
   deleteRoomApi,
   addRoomMemberApi,
   removeRoomMemberApi,
+  assignRoomGroupLeaderApi,
+  muteRoomMemberApi,
+  viewAvailableRoomSeatsApi,
+  addRoomSeatsApi,
+  lockRoomSeatApi,
+  muteRoomSeatApi,
+  kickMemberFromSeatApi,
 } from '../services/api'
 import { FlagSA, FlagEG } from '../components/common/SvgIcons'
 
@@ -72,6 +79,7 @@ interface SeatMember {
   isHost?: boolean
   isMuted?: boolean
   isSpeaking?: boolean
+  isLocked?: boolean
 }
 
 interface RoomChatMessage {
@@ -115,6 +123,7 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
   const [roomInput, setRoomInput] = useState('')
   const [isGiftDrawerOpen, setIsGiftDrawerOpen] = useState(false)
   const [floatingGift, setFloatingGift] = useState<{ icon: string; name: string } | null>(null)
+  const [selectedSeatForMod, setSelectedSeatForMod] = useState<SeatMember | null>(null)
   const chatEndRef = useRef<HTMLDivElement>(null)
 
   const currentUser = getStoredAuth()?.user
@@ -215,11 +224,29 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
       })
   }, [myId])
 
-  // Enter a Room & initialize 8-seat stage + welcome chat
+  // Enter a Room & initialize 8-seat stage + welcome chat + backend member/seat sync
   const handleEnterRoom = (room: DynamicVoiceRoom) => {
     setActiveRoom(room)
     setIsMicOn(room.isMine || false)
     setIsSpeakerOn(true)
+
+    const token = getAuthToken()
+    if (token && room.id.startsWith('ROOM-')) {
+      addRoomMemberApi(room.id, myId, token).catch(() => {})
+      viewAvailableRoomSeatsApi(room.id, token)
+        .then((res) => {
+          const lockedSet = new Set<number>(res?.data?.locked_seats || [])
+          const mutedSet = new Set<number>(res?.data?.muted_seats || [])
+          setSeats((prev) =>
+            prev.map((s) => ({
+              ...s,
+              isLocked: lockedSet.has(s.seatNumber),
+              isMuted: s.isMuted || mutedSet.has(s.seatNumber),
+            }))
+          )
+        })
+        .catch(() => {})
+    }
 
     const initialSeats: SeatMember[] = Array.from({ length: 8 }, (_, idx) => {
       if (idx === 0) {
@@ -323,8 +350,18 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
     showToast('Room created & live! 🎙️')
   }
 
-  // Take or leave a mic seat
+  // Take or leave a mic seat (or open Host Seat Moderation Sheet)
   const handleSeatClick = (seat: SeatMember) => {
+    if (activeRoom?.isMine && !seat.isHost) {
+      setSelectedSeatForMod(seat)
+      return
+    }
+
+    if (seat.isLocked) {
+      showToast(`Seat #${seat.seatNumber} is locked 🔒`)
+      return
+    }
+
     if (seat.isHost && !activeRoom?.isMine) {
       showToast('This seat is reserved for the Room Host')
       return
@@ -924,20 +961,59 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={() => {
-                const token = getAuthToken()
-                if (token && activeRoom.id.startsWith('ROOM-')) {
-                  removeRoomMemberApi(activeRoom.id, myId, token).catch(() => {})
-                }
-                setActiveRoom(null)
-                showToast('Left room')
-              }}
-              className="px-3 py-1 rounded-full bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/30 text-[11px] font-bold cursor-pointer transition-colors"
-            >
-              Leave
-            </button>
+            <div className="flex items-center gap-1.5 shrink-0">
+              {activeRoom.isMine && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const token = getAuthToken()
+                      if (token && activeRoom.id.startsWith('ROOM-')) {
+                        addRoomSeatsApi(activeRoom.id, 2, token).catch(() => {})
+                      }
+                      setSeats((prev) => [
+                        ...prev,
+                        { seatNumber: prev.length + 1 },
+                        { seatNumber: prev.length + 2 },
+                      ])
+                      showToast('Added 2 seats +🎙️')
+                    }}
+                    className="px-2.5 py-1 rounded-full bg-emerald-500/20 hover:bg-emerald-500/30 text-teal-300 border border-teal-500/30 text-[11px] font-bold cursor-pointer transition-colors"
+                  >
+                    +2 Seats
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const token = getAuthToken()
+                      if (token && activeRoom.id.startsWith('ROOM-')) {
+                        await deleteRoomApi(activeRoom.id, token).catch(() => {})
+                      }
+                      setRooms((prev) => prev.filter((r) => r.id !== activeRoom.id))
+                      setActiveRoom(null)
+                      showToast('Room deleted')
+                    }}
+                    className="px-2.5 py-1 rounded-full bg-rose-600/25 hover:bg-rose-600/40 text-rose-200 border border-rose-500/40 text-[11px] font-bold cursor-pointer transition-colors"
+                  >
+                    Delete
+                  </button>
+                </>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  const token = getAuthToken()
+                  if (token && activeRoom.id.startsWith('ROOM-')) {
+                    removeRoomMemberApi(activeRoom.id, myId, token).catch(() => {})
+                  }
+                  setActiveRoom(null)
+                  showToast('Left room')
+                }}
+                className="px-3 py-1 rounded-full bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/30 text-[11px] font-bold cursor-pointer transition-colors"
+              >
+                Leave
+              </button>
+            </div>
           </div>
 
           {/* 2. 8-Seat Voice Stage Grid */}
@@ -972,6 +1048,8 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                           {seat.avatarInitial}
                         </span>
                       )
+                    ) : seat.isLocked ? (
+                      <Lock className="w-4 h-4 text-amber-400/90" />
                     ) : (
                       <Mic className="w-4 h-4 text-emerald-600/80 group-hover:text-[#00dfb6]" />
                     )}
@@ -1085,6 +1163,138 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                     <span className="text-[9.5px] text-amber-400 font-bold">{g.coins} 🪙</span>
                   </button>
                 ))}
+              </div>
+            </div>
+          )}
+
+          {/* Host Seat & Member Moderation Sheet */}
+          {selectedSeatForMod && (
+            <div
+              className="fixed inset-0 z-[100] bg-black/60 backdrop-blur-xs flex items-end justify-center p-3 animate-fade-in"
+              onClick={() => setSelectedSeatForMod(null)}
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="bg-[#07221c] border border-emerald-800/60 rounded-3xl p-4 w-full max-w-[440px] shadow-2xl space-y-2.5 text-white animate-slide-up"
+              >
+                <div className="flex items-center justify-between pb-1 border-b border-emerald-900/50">
+                  <span className="text-sm font-black">
+                    Seat #{selectedSeatForMod.seatNumber} {selectedSeatForMod.name ? `• ${selectedSeatForMod.name}` : '(Empty)'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedSeatForMod(null)}
+                    className="text-slate-400 hover:text-white cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 text-xs font-bold">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const token = getAuthToken()
+                      if (token && activeRoom?.id) {
+                        lockRoomSeatApi(activeRoom.id, selectedSeatForMod.seatNumber, token).catch(() => {})
+                      }
+                      setSeats((prev) =>
+                        prev.map((s) =>
+                          s.seatNumber === selectedSeatForMod.seatNumber
+                            ? { ...s, isLocked: !s.isLocked }
+                            : s
+                        )
+                      )
+                      showToast(selectedSeatForMod.isLocked ? 'Seat unlocked 🔓' : 'Seat locked 🔒')
+                      setSelectedSeatForMod(null)
+                    }}
+                    className="py-2.5 px-3 rounded-xl bg-[#0a2921] hover:bg-[#0e362c] border border-emerald-800/50 flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <Lock className="w-3.5 h-3.5 text-amber-400" />
+                    <span>{selectedSeatForMod.isLocked ? 'Unlock Seat' : 'Lock Seat'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const token = getAuthToken()
+                      if (token && activeRoom?.id) {
+                        muteRoomSeatApi(activeRoom.id, selectedSeatForMod.seatNumber, token).catch(() => {})
+                      }
+                      setSeats((prev) =>
+                        prev.map((s) =>
+                          s.seatNumber === selectedSeatForMod.seatNumber
+                            ? { ...s, isMuted: !s.isMuted }
+                            : s
+                        )
+                      )
+                      showToast(selectedSeatForMod.isMuted ? 'Seat unmuted 🎙️' : 'Seat muted 🔇')
+                      setSelectedSeatForMod(null)
+                    }}
+                    className="py-2.5 px-3 rounded-xl bg-[#0a2921] hover:bg-[#0e362c] border border-emerald-800/50 flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <MicOff className="w-3.5 h-3.5 text-teal-400" />
+                    <span>{selectedSeatForMod.isMuted ? 'Unmute Seat' : 'Mute Seat'}</span>
+                  </button>
+
+                  {selectedSeatForMod.userId && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const token = getAuthToken()
+                          if (token && activeRoom?.id && selectedSeatForMod.userId) {
+                            muteRoomMemberApi(activeRoom.id, selectedSeatForMod.userId, token).catch(() => {})
+                          }
+                          showToast(`Muted ${selectedSeatForMod.name}`)
+                          setSelectedSeatForMod(null)
+                        }}
+                        className="py-2.5 px-3 rounded-xl bg-[#0a2921] hover:bg-[#0e362c] border border-emerald-800/50 flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <VolumeX className="w-3.5 h-3.5 text-slate-300" />
+                        <span>Mute Member</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const token = getAuthToken()
+                          if (token && activeRoom?.id && selectedSeatForMod.userId) {
+                            assignRoomGroupLeaderApi(activeRoom.id, selectedSeatForMod.userId, token).catch(() => {})
+                          }
+                          showToast(`${selectedSeatForMod.name} promoted to Group Leader 👑`)
+                          setSelectedSeatForMod(null)
+                        }}
+                        className="py-2.5 px-3 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <Crown className="w-3.5 h-3.5" />
+                        <span>Make Leader</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const token = getAuthToken()
+                          if (token && activeRoom?.id && selectedSeatForMod.userId) {
+                            kickMemberFromSeatApi(activeRoom.id, selectedSeatForMod.userId, token).catch(() => {})
+                          }
+                          setSeats((prev) =>
+                            prev.map((s) =>
+                              s.seatNumber === selectedSeatForMod.seatNumber
+                                ? { seatNumber: s.seatNumber }
+                                : s
+                            )
+                          )
+                          showToast(`Kicked ${selectedSeatForMod.name} from seat`)
+                          setSelectedSeatForMod(null)
+                        }}
+                        className="col-span-2 py-2.5 px-3 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 text-rose-300 flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <span>Kick from Seat</span>
+                      </button>
+                    </>
+                  )}
+                </div>
               </div>
             </div>
           )}

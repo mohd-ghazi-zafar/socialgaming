@@ -291,7 +291,7 @@ export const AccountPage: React.FC<AccountPageProps> = ({
             <button
               key={item.id}
               type="button"
-              onClick={() => alert(`Opening ${item.label}...`)}
+              onClick={() => console.debug(`Opening ${item.label}...`)}
               className="w-full bg-[#08231e]/80 hover:bg-[#0d2e27] active:bg-[#08231e] rounded-xl px-4 py-3 flex items-center justify-between transition-colors cursor-pointer border border-emerald-950/40 shadow-xs"
             >
               <div className="flex items-center gap-3">

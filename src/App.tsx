@@ -64,11 +64,11 @@ export default function App() {
   }
 
   const handleQuickMatchLaunch = (game: GameType) => {
-    alert(`Matching with authoritative queue for ${game.toUpperCase()}... Connected!`)
+    console.debug(`Matching with authoritative queue for ${game.toUpperCase()}... Connected!`)
   }
 
-  const handleJoinRoomSession = (roomId: string, pin?: string) => {
-    alert(`Joined Table: ${roomId}${pin ? ` (PIN: ${pin})` : ''}`)
+  const handleJoinRoomSession = (_roomId: string, _pin?: string) => {
+    // Handled inside RoomPage
   }
 
   const handleStartMessageWithUser = (user: any) => {

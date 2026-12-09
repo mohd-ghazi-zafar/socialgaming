@@ -1080,6 +1080,50 @@ export const removeRoomMemberApi = (roomUid, userId, token) => {
   );
 };
 
+async function patchRoom(url, payload, token) {
+  const res = await fetch(url, {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      ...authHeader(token),
+    },
+    body: JSON.stringify(payload || {}),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.message || `Request failed (${res.status})`);
+  }
+  return data;
+}
+
+export const assignRoomGroupLeaderApi = (roomUid, targetUserId, token) => {
+  return patchRoom(`${ROOM_BASE_URL}/${id(roomUid)}/group-leader`, { target_user_id: targetUserId }, token);
+};
+
+export const muteRoomMemberApi = (roomUid, targetUserId, token) => {
+  return patchRoom(`${ROOM_BASE_URL}/${id(roomUid)}/mute-member`, { target_user_id: targetUserId }, token);
+};
+
+export const viewAvailableRoomSeatsApi = (roomUid, token) => {
+  return get(`${ROOM_BASE_URL}/${id(roomUid)}/seats/available`, token);
+};
+
+export const addRoomSeatsApi = (roomUid, seatsToAdd, token) => {
+  return post(`${ROOM_BASE_URL}/${id(roomUid)}/seats`, { seats_to_add: seatsToAdd }, token);
+};
+
+export const lockRoomSeatApi = (roomUid, seatNo, token) => {
+  return patchRoom(`${ROOM_BASE_URL}/${id(roomUid)}/seats/lock`, { seat_no: seatNo }, token);
+};
+
+export const muteRoomSeatApi = (roomUid, seatNo, token) => {
+  return patchRoom(`${ROOM_BASE_URL}/${id(roomUid)}/seats/mute`, { seat_no: seatNo }, token);
+};
+
+export const kickMemberFromSeatApi = (roomUid, targetUserId, token) => {
+  return patchRoom(`${ROOM_BASE_URL}/${id(roomUid)}/seats/kick`, { target_user_id: targetUserId }, token);
+};
+
 // ============================================================
 // END OF API CLIENT
 // ============================================================

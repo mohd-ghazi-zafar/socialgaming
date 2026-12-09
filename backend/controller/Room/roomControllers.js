@@ -1,0 +1,692 @@
+// // controller/roomController.js
+// const crypto = require("crypto");
+// const {
+//     createRoom,
+//     getAllRooms,
+//     updateRoom,
+//     deleteRoom,
+//     addRoomMembers,
+//     removeRoomMembers,
+//     getMyRooms
+// } = require("../../module/Room/roomModule");
+
+// // Helper: Generate Unique Room ID (e.g., ROOM-482910)
+// const generateRoomUid = () => {
+//     const randomDigits = crypto.randomInt(100000, 999999);
+//     return `ROOM-${randomDigits}`;
+// };
+
+// // // Helper: Map JWT role ('user' / 'admin' or 'members' / 'special_members') to valid DB room_role
+// // const getRoomRoleFromJwt = (user) => {
+// //     const allowedRoles = ["members", "special_members"];
+// //     const jwtRole = user?.room_role || user?.role;
+// //     if (allowedRoles.includes(jwtRole)) {
+// //         return jwtRole;
+// //     }
+// //     return jwtRole === "admin" ? "special_members" : "members";
+// // };
+
+
+// // =====================================================
+// // 1. CREATE ROOM
+// // POST /api/rooms
+// // =====================================================
+// const addRoom = async (req, res) => {
+//     try {
+//         req.body.room_uid = req.body.room_uid || generateRoomUid();
+//         req.body.user_id = req.user.id;
+//         req.body.room_role = req.user.role
+
+//         return await createRoom(req, res);
+//     } catch (err) {
+//         console.error("addRoom error:", err.message);
+//         return res.status(500).json({
+//             success: false,
+//             message: "Server error",
+//             error: err.message
+//         });
+//     }
+// };
+
+
+// // =====================================================
+// // 2. GET ALL ROOMS
+// // GET /api/rooms
+// // =====================================================
+// const viewAllRooms = async (req, res) => {
+//     try {
+//         return await getAllRooms(req, res);
+//     } catch (err) {
+//         console.error("viewAllRooms error:", err.message);
+//         return res.status(500).json({
+//             success: false,
+//             message: "Server error",
+//             error: err.message
+//         });
+//     }
+// };
+
+
+// // =====================================================
+// // 3. UPDATE ROOM
+// // PUT /api/rooms/:room_uid
+// // =====================================================
+// const editRoom = async (req, res) => {
+//     try {
+//         if (req.body.room_role !== undefined) {
+//            req.body.room_role = req.user.role;
+//         }
+
+//         return await updateRoom(req, res);
+//     } catch (err) {
+//         console.error("editRoom error:", err.message);
+//         return res.status(500).json({
+//             success: false,
+//             message: "Server error",
+//             error: err.message
+//         });
+//     }
+// };
+
+
+// // =====================================================
+// // 4. DELETE ROOM
+// // DELETE /api/rooms/:room_uid
+// // =====================================================
+// const removeRoom = async (req, res) => {
+//     try {
+//         return await deleteRoom(req, res);
+//     } catch (err) {
+//         console.error("removeRoom error:", err.message);
+//         return res.status(500).json({
+//             success: false,
+//             message: "Server error",
+//             error: err.message
+//         });
+//     }
+// };
+
+
+// // =====================================================
+// // 5. ADD ROOM MEMBER
+// // POST /api/rooms/:room_uid/members
+// // =====================================================
+// const addMember = async (req, res) => {
+//     try {
+//         req.body.user_id = req.body.user_id ?? req.user.id;
+//         return await addRoomMembers(req, res);
+//     } catch (err) {
+//         console.error("addMember error:", err.message);
+//         return res.status(500).json({
+//             success: false,
+//             message: "Server error",
+//             error: err.message
+//         });
+//     }
+// };
+
+
+// // =====================================================
+// // 6. REMOVE ROOM MEMBER
+// // DELETE /api/rooms/:room_uid/members
+// // =====================================================
+// const removeMember = async (req, res) => {
+//     try {
+//         req.body.user_id = req.body.user_id ?? req.params.userId ?? req.user.id;
+//         return await removeRoomMembers(req, res);
+//     } catch (err) {
+//         console.error("removeMember error:", err.message);
+//         return res.status(500).json({
+//             success: false,
+//             message: "Server error",
+//             error: err.message
+//         });
+//     }
+// };
+
+
+// // =====================================================
+// // 7. GET MY ROOMS (FROM JWT USER ID)
+// // GET /api/rooms/my-rooms
+// // =====================================================
+// const viewMyRooms = async (req, res) => {
+//     try {
+//         req.params.user_id = req.params.user_id || req.user.id;
+//         return await getMyRooms(req, res);
+//     } catch (err) {
+//         console.error("viewMyRooms error:", err.message);
+//         return res.status(500).json({
+//             success: false,
+//             message: "Server error",
+//             error: err.message
+//         });
+//     }
+// };
+
+
+// module.exports = {
+//     addRoom,
+//     viewAllRooms,
+//     editRoom,
+//     removeRoom,
+//     addMember,
+//     removeMember,
+//     viewMyRooms
+// };
+
+// controller/room/roomController.js
+const crypto = require("crypto");
+const {
+    getRequesterRoles,
+    createRoom,
+    getAllRooms,
+    updateRoom,
+    deleteRoom,
+    addRoomMembers,
+    removeRoomMembers,
+    getMyRooms,
+    getAllAvailableSeats,
+    addSeats,
+    lockSeat,
+    muteMember,
+    muteSeats,
+    makeGroupLeader,
+    kickOutMemberSeat
+} = require("../../module/Room/roomModule");
+
+const generateRoomUid = () => `ROOM-${crypto.randomInt(100000, 999999)}-${new Date().getFullYear()}`;
+const generateRoomMemberUid = () => `RM-${crypto.randomBytes(4).toString("hex")}`;
+
+
+// 1. CREATE ROOM
+const createNewRoom = async (req, res) => {
+    try {
+        const userId = Number(req.user.id);
+        const { room_name, room_role, room_level, total_seats } = req.body;
+
+        if (!room_name || room_name.trim() === "") {
+            return res.status(400).json({ message: "Room name is required" });
+        }
+
+        const seatCount = Math.max(0, parseInt(total_seats, 10) || 0);
+        const seatsArray = Array.from({ length: seatCount }, (_, i) => i + 1);
+
+        const room = await createRoom({
+            room_uid: generateRoomUid(),
+            user_id: userId,
+            room_name: room_name.trim(),
+            room_role: room_role || "members",
+            room_level: room_level ?? 1,
+            total_seats: seatCount,
+            seats: seatsArray,
+            available_seats: seatsArray
+        });
+
+        const io = req.app.get("io");
+        if (io) io.emit("room_created", room);
+
+        return res.status(201).json({
+            message: "Room created successfully",
+            room
+        });
+    } catch (err) {
+        console.error("createNewRoom error:", err.message);
+        return res.status(500).json({ message: "Server error", error: err.message });
+    }
+};
+
+
+// 2. GET ALL ROOMS
+const viewAllRooms = async (req, res) => {
+    try {
+        const rooms = await getAllRooms();
+        return res.status(200).json({
+            message: "Rooms fetched successfully",
+            count: rooms.length,
+            rooms
+        });
+    } catch (err) {
+        console.error("viewAllRooms error:", err.message);
+        return res.status(500).json({ message: "Server error", error: err.message });
+    }
+};
+
+
+// 3. UPDATE ROOM
+const editRoom = async (req, res) => {
+    try {
+        const { room_uid } = req.params;
+        const { room_name, room_role, room_level, is_active } = req.body;
+
+        const updated = await updateRoom(room_uid, {
+            room_name: room_name ? room_name.trim() : null,
+            room_role,
+            room_level,
+            is_active
+        });
+
+        if (!updated) return res.status(404).json({ message: "Room not found" });
+
+        const io = req.app.get("io");
+        if (io) io.to(`room_${room_uid}`).emit("room_updated", updated);
+
+        return res.status(200).json({
+            message: "Room updated successfully",
+            room: updated
+        });
+    } catch (err) {
+        console.error("editRoom error:", err.message);
+        return res.status(500).json({ message: "Server error", error: err.message });
+    }
+};
+
+
+// 4. DELETE ROOM
+const removeRoom = async (req, res) => {
+    try {
+        const { room_uid } = req.params;
+
+        const deleted = await deleteRoom(room_uid);
+        if (!deleted) return res.status(404).json({ message: "Room not found" });
+
+        const io = req.app.get("io");
+        if (io) io.to(`room_${room_uid}`).emit("room_deleted", { room_uid });
+
+        return res.status(200).json({
+            message: "Room deleted successfully",
+            room: deleted
+        });
+    } catch (err) {
+        console.error("removeRoom error:", err.message);
+        return res.status(500).json({ message: "Server error", error: err.message });
+    }
+};
+
+
+// 5. ADD ROOM MEMBERS
+const addMemberToRoom = async (req, res) => {
+    try {
+        const { room_uid } = req.params;
+        const { user_id, group_role = "member", mic_allowed = false, seat_no = null } = req.body;
+
+        if (!user_id) {
+            return res.status(400).json({ message: "user_id is required" });
+        }
+
+        const result = await addRoomMembers({
+            room_uid,
+            room_member_uid: generateRoomMemberUid(),
+            user_id: Number(user_id),
+            group_role,
+            mic_allowed,
+            seat_no
+        });
+
+        if (!result) return res.status(404).json({ message: "Room not found" });
+
+        const io = req.app.get("io");
+        if (io) {
+            io.to(`room_${room_uid}`).emit("room_member_added", result);
+            io.to(`user_${user_id}`).emit("added_to_room", result.room);
+        }
+
+        return res.status(200).json({
+            message: "Member added successfully",
+            room: result.room,
+            member: result.member
+        });
+    } catch (err) {
+        console.error("addMemberToRoom error:", err.message);
+        return res.status(500).json({ message: "Server error", error: err.message });
+    }
+};
+
+
+// 6. REMOVE ROOM MEMBERS
+const removeMemberFromRoom = async (req, res) => {
+    try {
+        const { room_uid } = req.params;
+        const targetUserId = Number(req.params.userId || req.body.user_id);
+
+        if (!targetUserId) {
+            return res.status(400).json({ message: "user_id is required" });
+        }
+
+        const updatedRoom = await removeRoomMembers(room_uid, targetUserId);
+        if (!updatedRoom) return res.status(404).json({ message: "Room not found" });
+
+        const io = req.app.get("io");
+        if (io) {
+            io.to(`room_${room_uid}`).emit("room_member_removed", {
+                room_uid,
+                user_id: targetUserId,
+                room: updatedRoom
+            });
+            io.to(`user_${targetUserId}`).emit("removed_from_room", { room_uid });
+        }
+
+        return res.status(200).json({
+            message: "Member removed successfully",
+            room: updatedRoom
+        });
+    } catch (err) {
+        console.error("removeMemberFromRoom error:", err.message);
+        return res.status(500).json({ message: "Server error", error: err.message });
+    }
+};
+
+
+// 7. GET MY ROOMS
+const viewMyRooms = async (req, res) => {
+    try {
+        const userId = Number(req.params.user_id || req.user.id);
+        const rooms = await getMyRooms(userId);
+
+        return res.status(200).json({
+            message: "My rooms fetched successfully",
+            count: rooms.length,
+            rooms
+        });
+    } catch (err) {
+        console.error("viewMyRooms error:", err.message);
+        return res.status(500).json({ message: "Server error", error: err.message });
+    }
+};
+
+
+// 8. GET ALL AVAILABLE SEATS
+const viewAvailableSeats = async (req, res) => {
+    try {
+        const { room_uid } = req.params;
+        const seatsData = await getAllAvailableSeats(room_uid);
+
+        if (!seatsData) return res.status(404).json({ message: "Room not found" });
+
+        return res.status(200).json({
+            message: "Available seats fetched successfully",
+            data: seatsData
+        });
+    } catch (err) {
+        console.error("viewAvailableSeats error:", err.message);
+        return res.status(500).json({ message: "Server error", error: err.message });
+    }
+};
+
+
+// 9. ADD SEATS (ONLY special_members)
+const addRoomSeats = async (req, res) => {
+    try {
+        const actorId = Number(req.user.id);
+        const { room_uid } = req.params;
+        const { seats_to_add } = req.body;
+
+        const count = parseInt(seats_to_add, 10);
+        if (!count || count <= 0) {
+            return res.status(400).json({ message: "A positive seats_to_add count is required" });
+        }
+
+        const { roomExists, isSpecialMember } = await getRequesterRoles(room_uid, actorId);
+        if (!roomExists) return res.status(404).json({ message: "Room not found" });
+        if (!isSpecialMember) {
+            return res.status(403).json({ message: "Only special_members can add seats" });
+        }
+
+        const updatedRoom = await addSeats(room_uid, count);
+
+        const io = req.app.get("io");
+        if (io) {
+            io.to(`room_${room_uid}`).emit("seats_added", {
+                room_uid,
+                seats_added: count,
+                room: updatedRoom
+            });
+        }
+
+        return res.status(200).json({
+            message: `${count} seat(s) added successfully`,
+            room: updatedRoom
+        });
+    } catch (err) {
+        console.error("addRoomSeats error:", err.message);
+        return res.status(500).json({ message: "Server error", error: err.message });
+    }
+};
+
+
+// 10. LOCK SEAT (ONLY group_leader)
+const lockRoomSeat = async (req, res) => {
+    try {
+        const actorId = Number(req.user.id);
+        const { room_uid } = req.params;
+        const { seat_no } = req.body;
+
+        if (seat_no === undefined || seat_no === null) {
+            return res.status(400).json({ message: "seat_no is required" });
+        }
+
+        const { roomExists, isGroupLeader } = await getRequesterRoles(room_uid, actorId);
+        if (!roomExists) return res.status(404).json({ message: "Room not found" });
+        if (!isGroupLeader) {
+            return res.status(403).json({ message: "Only group_leader can lock a seat" });
+        }
+
+        const seatNum = parseInt(seat_no, 10);
+        const updatedRoom = await lockSeat(room_uid, seatNum);
+        if (!updatedRoom) {
+            return res.status(400).json({ message: "Seat does not exist in this room" });
+        }
+
+        const io = req.app.get("io");
+        if (io) {
+            io.to(`room_${room_uid}`).emit("seat_locked", {
+                room_uid,
+                seat_no: seatNum,
+                locked_seats: updatedRoom.locked_seats,
+                available_seats: updatedRoom.available_seats
+            });
+        }
+
+        return res.status(200).json({
+            message: `Seat ${seatNum} locked successfully`,
+            room: updatedRoom
+        });
+    } catch (err) {
+        console.error("lockRoomSeat error:", err.message);
+        return res.status(500).json({ message: "Server error", error: err.message });
+    }
+};
+
+
+// 11. MUTE MEMBER (group_leader OR special_members)
+const muteRoomMember = async (req, res) => {
+    try {
+        const actorId = Number(req.user.id);
+        const { room_uid } = req.params;
+        const { target_user_id } = req.body;
+
+        if (!target_user_id) {
+            return res.status(400).json({ message: "target_user_id is required" });
+        }
+
+        const { roomExists, isSpecialMember, isGroupLeader } = await getRequesterRoles(room_uid, actorId);
+        if (!roomExists) return res.status(404).json({ message: "Room not found" });
+        if (!isSpecialMember && !isGroupLeader) {
+            return res.status(403).json({ message: "Only group_leader or special_members can mute a member" });
+        }
+
+        const updatedRoom = await muteMember(room_uid, Number(target_user_id));
+
+        const io = req.app.get("io");
+        if (io) {
+            io.to(`room_${room_uid}`).emit("member_muted", {
+                room_uid,
+                user_id: Number(target_user_id),
+                muted_members: updatedRoom.muted_members
+            });
+        }
+
+        return res.status(200).json({
+            message: "Member muted successfully",
+            room: updatedRoom
+        });
+    } catch (err) {
+        console.error("muteRoomMember error:", err.message);
+        return res.status(500).json({ message: "Server error", error: err.message });
+    }
+};
+
+
+// 12. MUTE SEATS (group_leader OR special_members)
+const muteRoomSeat = async (req, res) => {
+    try {
+        const actorId = Number(req.user.id);
+        const { room_uid } = req.params;
+        const { seat_no } = req.body;
+
+        if (seat_no === undefined || seat_no === null) {
+            return res.status(400).json({ message: "seat_no is required" });
+        }
+
+        const { roomExists, isSpecialMember, isGroupLeader } = await getRequesterRoles(room_uid, actorId);
+        if (!roomExists) return res.status(404).json({ message: "Room not found" });
+        if (!isSpecialMember && !isGroupLeader) {
+            return res.status(403).json({ message: "Only group_leader or special_members can mute a seat" });
+        }
+
+        const seatNum = parseInt(seat_no, 10);
+        const updatedRoom = await muteSeats(room_uid, seatNum);
+        if (!updatedRoom) {
+            return res.status(400).json({ message: "Seat does not exist in this room" });
+        }
+
+        const io = req.app.get("io");
+        if (io) {
+            io.to(`room_${room_uid}`).emit("seat_muted", {
+                room_uid,
+                seat_no: seatNum,
+                muted_seats: updatedRoom.muted_seats
+            });
+        }
+
+        return res.status(200).json({
+            message: `Seat ${seatNum} muted successfully`,
+            room: updatedRoom
+        });
+    } catch (err) {
+        console.error("muteRoomSeat error:", err.message);
+        return res.status(500).json({ message: "Server error", error: err.message });
+    }
+};
+
+
+// 13. MAKE GROUP LEADER (ONLY special_members)
+const assignGroupLeader = async (req, res) => {
+    try {
+        const actorId = Number(req.user.id);
+        const { room_uid } = req.params;
+        const { target_user_id } = req.body;
+
+        if (!target_user_id) {
+            return res.status(400).json({ message: "target_user_id is required" });
+        }
+
+        const { roomExists, isSpecialMember } = await getRequesterRoles(room_uid, actorId);
+        if (!roomExists) return res.status(404).json({ message: "Room not found" });
+        if (!isSpecialMember) {
+            return res.status(403).json({ message: "Only special_members can assign a group_leader" });
+        }
+
+        const updatedMember = await makeGroupLeader(room_uid, Number(target_user_id));
+        if (!updatedMember) {
+            return res.status(404).json({ message: "Target user is not a member of this room" });
+        }
+
+        const io = req.app.get("io");
+        if (io) {
+            io.to(`room_${room_uid}`).emit("group_leader_assigned", {
+                room_uid,
+                user_id: Number(target_user_id),
+                group_role: "group_leader"
+            });
+        }
+
+        return res.status(200).json({
+            message: "Member promoted to group_leader successfully",
+            member: updatedMember
+        });
+    } catch (err) {
+        console.error("assignGroupLeader error:", err.message);
+        return res.status(500).json({ message: "Server error", error: err.message });
+    }
+};
+
+
+// 14. KICK OUT MEMBER FROM SEAT (special_members OR group_leader)
+const kickMemberFromSeat = async (req, res) => {
+    try {
+        const actorId = Number(req.user.id);
+        const { room_uid } = req.params;
+        const { target_user_id } = req.body;
+
+        if (!target_user_id) {
+            return res.status(400).json({ message: "target_user_id is required" });
+        }
+
+        const { roomExists, isSpecialMember, isGroupLeader } = await getRequesterRoles(room_uid, actorId);
+        if (!roomExists) return res.status(404).json({ message: "Room not found" });
+        if (!isSpecialMember && !isGroupLeader) {
+            return res.status(403).json({
+                message: "Only special_members or group_leader can kick a member from a seat"
+            });
+        }
+
+        const result = await kickOutMemberSeat(room_uid, Number(target_user_id));
+        if (result?.error === "NOT_MEMBER") {
+            return res.status(404).json({ message: "Target user is not a member of this room" });
+        }
+        if (result?.error === "NO_SEAT") {
+            return res.status(400).json({ message: "Target user is not currently on any seat" });
+        }
+
+        const io = req.app.get("io");
+        if (io) {
+            io.to(`room_${room_uid}`).emit("member_kicked_from_seat", {
+                room_uid,
+                user_id: Number(target_user_id),
+                freed_seat: result.freedSeat,
+                available_seats: result.room.available_seats
+            });
+            io.to(`user_${target_user_id}`).emit("kicked_from_seat", {
+                room_uid,
+                seat_no: result.freedSeat
+            });
+        }
+
+        return res.status(200).json({
+            message: `Member kicked out from seat ${result.freedSeat}`,
+            member: result.member,
+            room: result.room
+        });
+    } catch (err) {
+        console.error("kickMemberFromSeat error:", err.message);
+        return res.status(500).json({ message: "Server error", error: err.message });
+    }
+};
+
+
+module.exports = {
+    createNewRoom,
+    viewAllRooms,
+    editRoom,
+    removeRoom,
+    addMemberToRoom,
+    removeMemberFromRoom,
+    viewMyRooms,
+    viewAvailableSeats,
+    addRoomSeats,
+    lockRoomSeat,
+    muteRoomMember,
+    muteRoomSeat,
+    assignGroupLeader,
+    kickMemberFromSeat
+};
