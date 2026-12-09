@@ -353,14 +353,7 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
       {
         id: `sys-1`,
         sender: 'System',
-        text: `Welcome to ${room.title}! Be respectful and have fun.`,
-        type: 'system',
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      },
-      {
-        id: `sys-2`,
-        sender: 'System',
-        text: `${myName} joined the room.`,
+        text: `${myName} joined ${room.title}.`,
         type: 'system',
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       },
@@ -664,32 +657,7 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
         </div>
       </div>
 
-      {/* Room Gifts & Room Tier Quick Actions */}
-      <div className="grid grid-cols-2 gap-3 px-3">
-        <button
-          type="button"
-          onClick={() => setIsGiftsShowcaseOpen(true)}
-          className="bg-[#0b2721] hover:bg-[#0f342c] active:scale-98 border border-emerald-800/40 rounded-xl p-2.5 flex items-center justify-between shadow-md cursor-pointer transition-all"
-        >
-          <div className="flex items-center gap-2">
-            <span className="text-xl">🌻</span>
-            <span className="text-xs font-bold text-white">Room Gifts</span>
-          </div>
-          <span className="w-6 h-6 rounded-lg bg-teal-900/60 flex items-center justify-center text-xs">🎁</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setIsTierModalOpen(true)}
-          className="bg-[#0b2721] hover:bg-[#0f342c] active:scale-98 border border-emerald-800/40 rounded-xl p-2.5 flex items-center justify-between shadow-md cursor-pointer transition-all"
-        >
-          <div className="flex items-center gap-2">
-            <span className="text-xl">🛡️</span>
-            <span className="text-xs font-bold text-white">Room Tier</span>
-          </div>
-          <span className="w-6 h-6 rounded-lg bg-amber-900/60 flex items-center justify-center text-xs">👑</span>
-        </button>
-      </div>
+      {/* Room Gifts & Room Tier Quick Actions removed */}
 
       {/* Filter Category Pills removed */}
 
@@ -1243,25 +1211,7 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
             })}
           </div>
 
-          {/* 3. Quick Game / PK Action Strip */}
-          <div className="px-3 pb-2 flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => showToast('🎲 Ludo table invite sent to room!')}
-              className="flex-1 py-2 px-3 rounded-xl bg-[#0a2921] hover:bg-[#0e362c] border border-emerald-800/50 flex items-center justify-center gap-1.5 text-xs font-bold text-teal-300 cursor-pointer transition-colors"
-            >
-              <Gamepad2 className="w-4 h-4" />
-              <span>Play Ludo</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => showToast('⚔️ PK Battle challenge started!')}
-              className="flex-1 py-2 px-3 rounded-xl bg-rose-950/50 hover:bg-rose-900/50 border border-rose-700/40 flex items-center justify-center gap-1.5 text-xs font-bold text-rose-300 cursor-pointer transition-colors"
-            >
-              <Swords className="w-4 h-4" />
-              <span>Start PK</span>
-            </button>
-          </div>
+          {/* 3. Quick Game / PK Action Strip removed */}
 
           {/* 4. Live Room Chat Feed */}
           <div className="flex-1 overflow-y-auto px-3 py-2 space-y-2">

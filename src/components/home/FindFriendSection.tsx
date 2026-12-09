@@ -524,48 +524,15 @@ export const FindFriendSection: React.FC<FindFriendSectionProps> = ({ onJoinRoom
                             <FlagComponent className="w-4 h-3 object-cover block" />
                           </div>
 
-                          {idx % 3 === 1 ? (
-                            <span className="bg-[#3b82f6] text-white text-[9.5px] font-bold px-1.5 py-0.5 rounded-full shrink-0 flex items-center gap-0.5 shadow-xs">
-                              <span className="text-[8.5px]">🎂</span>
-                              <span>{userAge}</span>
-                            </span>
-                          ) : (
-                            <span
-                              className={`w-4 h-4 rounded-full ${
-                                isMale ? 'bg-[#1877f2]' : 'bg-[#ec4899]'
-                              } text-white text-[10px] font-black shrink-0 flex items-center justify-center shadow-xs`}
-                            >
-                              {isMale ? '♂' : '♀'}
-                            </span>
-                          )}
-
-                          {idx % 2 === 1 && (
-                            <span className="bg-[#8b5cf6] text-white text-[9px] font-black px-1.5 py-0.5 rounded-full shrink-0 shadow-xs tracking-wider">
-                              ENTP
-                            </span>
-                          )}
-
-                          {idx % 2 === 0 ? (
-                            <span className="bg-gradient-to-r from-[#2563eb] to-[#4f46e5] text-white text-[9.5px] font-black px-1.5 py-0.5 rounded-full shrink-0 flex items-center gap-0.5 shadow-xs">
-                              <span className="text-[9px]">🌐</span>
-                              <span>V11</span>
-                            </span>
-                          ) : (
-                            <span className="bg-gradient-to-r from-[#0d9488] to-[#06b6d4] text-white text-[9.5px] font-black px-1.5 py-0.5 rounded-full shrink-0 flex items-center gap-0.5 shadow-xs">
-                              <span className="text-[9px]">🦅</span>
-                              <span>V3</span>
-                            </span>
-                          )}
-
+                          <span className="bg-[#3b82f6] text-white text-[9.5px] font-bold px-1.5 py-0.5 rounded-full shrink-0 flex items-center gap-0.5 shadow-xs">
+                            <span>{userAge}</span>
+                          </span>
                           <span
-                            className={`text-white text-[9.5px] font-black px-1.5 py-0.5 rounded-full shrink-0 flex items-center gap-0.5 shadow-xs ${
-                              idx % 2 === 0
-                                ? 'bg-gradient-to-r from-[#8b5cf6] to-[#c026d3]'
-                                : 'bg-gradient-to-r from-[#0284c7] to-[#06b6d4]'
-                            }`}
+                            className={`w-4 h-4 rounded-full ${
+                              isMale ? 'bg-[#1877f2]' : 'bg-[#ec4899]'
+                            } text-white text-[10px] font-black shrink-0 flex items-center justify-center shadow-xs`}
                           >
-                            <span className="text-[8.5px]">{idx % 2 === 0 ? '👑' : '🔥'}</span>
-                            <span>{idx % 2 === 0 ? '75' : '64'}</span>
+                            {isMale ? '♂' : '♀'}
                           </span>
                         </div>
                       </div>
