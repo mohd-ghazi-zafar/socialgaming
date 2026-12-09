@@ -124,6 +124,9 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
   const [isGiftDrawerOpen, setIsGiftDrawerOpen] = useState(false)
   const [floatingGift, setFloatingGift] = useState<{ icon: string; name: string } | null>(null)
   const [selectedSeatForMod, setSelectedSeatForMod] = useState<SeatMember | null>(null)
+  const [isMembersModalOpen, setIsMembersModalOpen] = useState(false)
+  const [allUsersList, setAllUsersList] = useState<any[]>([])
+  const [invitedUserIds, setInvitedUserIds] = useState<Set<number>>(new Set())
   const chatEndRef = useRef<HTMLDivElement>(null)
 
   const currentUser = getStoredAuth()?.user
@@ -152,6 +155,9 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
       viewMyRoomsApi(token).catch(() => ({ rooms: [], data: [] })),
     ])
       .then(([usersRes, myRoomsRes]) => {
+        if (usersRes?.users && Array.isArray(usersRes.users)) {
+          setAllUsersList(usersRes.users)
+        }
         const backendRoomsRaw = myRoomsRes?.rooms || myRoomsRes?.data || []
         const myBackendRooms: DynamicVoiceRoom[] = Array.isArray(backendRoomsRaw)
           ? backendRoomsRaw.map((r: any, idx: number) => ({
@@ -962,6 +968,15 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => setIsMembersModalOpen(true)}
+                className="px-2.5 py-1 rounded-full bg-[#0a2921] hover:bg-[#0e362c] text-teal-300 border border-emerald-700/50 text-[11px] font-bold flex items-center gap-1 cursor-pointer transition-colors"
+                title="Invite & Manage Members"
+              >
+                <Users className="w-3.5 h-3.5" />
+                <span>Invite</span>
+              </button>
               {activeRoom.isMine && (
                 <>
                   <button
@@ -1294,6 +1309,136 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                       </button>
                     </>
                   )}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Invite & Manage Room Members Modal */}
+          {isMembersModalOpen && (
+            <div
+              className="fixed inset-0 z-[100] bg-black/65 backdrop-blur-xs flex items-end justify-center p-3 animate-fade-in"
+              onClick={() => setIsMembersModalOpen(false)}
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="bg-[#07221c] border border-emerald-800/60 rounded-3xl p-4 w-full max-w-[440px] max-h-[75vh] flex flex-col shadow-2xl text-white animate-slide-up"
+              >
+                <div className="flex items-center justify-between pb-2.5 border-b border-emerald-900/50 shrink-0">
+                  <h3 className="text-sm font-black flex items-center gap-2">
+                    <Users className="w-4 h-4 text-[#00dfb6]" />
+                    <span>Invite & Manage Members</span>
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => setIsMembersModalOpen(false)}
+                    className="text-slate-400 hover:text-white cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div className="flex-1 overflow-y-auto py-2 space-y-2">
+                  {allUsersList
+                    .filter((u) => Number(u.id) !== Number(myId))
+                    .map((u) => {
+                      const uid = Number(u.id)
+                      const isInRoom = invitedUserIds.has(uid)
+                      return (
+                        <div
+                          key={uid}
+                          className="flex items-center justify-between p-2.5 rounded-2xl bg-[#031914] border border-emerald-900/40"
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <div className="w-9 h-9 rounded-full bg-emerald-900/60 flex items-center justify-center text-xs font-black shrink-0 overflow-hidden">
+                              {u.profile_image ? (
+                                <img
+                                  src={normalizeImageUrl(u.profile_image) || ''}
+                                  alt={u.name}
+                                  className="w-full h-full object-cover"
+                                />
+                              ) : (
+                                <span>{u.name ? u.name.charAt(0).toUpperCase() : 'U'}</span>
+                              )}
+                            </div>
+                            <div className="flex flex-col min-w-0">
+                              <span className="text-xs font-bold text-white truncate">{u.name}</span>
+                              <span className="text-[10px] text-slate-400">ID: {u.user_uid || uid}</span>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {isInRoom ? (
+                              <>
+                                {activeRoom.isMine && (
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        const token = getAuthToken()
+                                        if (token && activeRoom.id.startsWith('ROOM-')) {
+                                          muteRoomMemberApi(activeRoom.id, uid, token).catch(() => {})
+                                        }
+                                        showToast(`Muted ${u.name}`)
+                                      }}
+                                      className="px-2 py-1 rounded-full bg-slate-800 hover:bg-slate-700 text-[10px] font-bold text-slate-200 cursor-pointer"
+                                    >
+                                      Mute
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        const token = getAuthToken()
+                                        if (token && activeRoom.id.startsWith('ROOM-')) {
+                                          assignRoomGroupLeaderApi(activeRoom.id, uid, token).catch(() => {})
+                                        }
+                                        showToast(`${u.name} is now Group Leader 👑`)
+                                      }}
+                                      className="px-2 py-1 rounded-full bg-amber-500/20 hover:bg-amber-500/30 text-[10px] font-bold text-amber-300 cursor-pointer"
+                                    >
+                                      Leader
+                                    </button>
+                                  </>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const token = getAuthToken()
+                                    if (token && activeRoom.id.startsWith('ROOM-')) {
+                                      removeRoomMemberApi(activeRoom.id, uid, token).catch(() => {})
+                                    }
+                                    setInvitedUserIds((prev) => {
+                                      const next = new Set(prev)
+                                      next.delete(uid)
+                                      return next
+                                    })
+                                    showToast(`Removed ${u.name} from room`)
+                                  }}
+                                  className="px-2.5 py-1 rounded-full bg-rose-500/20 hover:bg-rose-500/30 text-[10px] font-bold text-rose-300 cursor-pointer"
+                                >
+                                  Remove
+                                </button>
+                              </>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const token = getAuthToken()
+                                  if (token && activeRoom.id.startsWith('ROOM-')) {
+                                    addRoomMemberApi(activeRoom.id, uid, token).catch(() => {})
+                                  }
+                                  setInvitedUserIds((prev) => new Set([...prev, uid]))
+                                  showToast(`Invited ${u.name} to room!`)
+                                }}
+                                className="px-3 py-1 rounded-full bg-[#00dfb6] hover:bg-[#00c59e] text-[#06201a] text-[10.5px] font-black cursor-pointer active:scale-95 transition-all"
+                              >
+                                + Invite
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      )
+                    })}
                 </div>
               </div>
             </div>

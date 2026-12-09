@@ -1052,7 +1052,7 @@ export const removeGroupMessage = (messageId, token) => {
 // ==================== ROOMS APIs (/api/rooms) ====================
 
 export const createRoomApi = (payload, token) => {
-  return post(`${ROOM_BASE_URL}/create`, payload, token);
+  return post(`${ROOM_BASE_URL}/create`, token, payload);
 };
 
 export const viewMyRoomsApi = (token) => {
@@ -1066,8 +1066,8 @@ export const deleteRoomApi = (roomUid, token) => {
 export const addRoomMemberApi = (roomUid, userId, token) => {
   return post(
     `${ROOM_BASE_URL}/${id(roomUid)}/members`,
-    userId ? { user_id: userId } : {},
-    token
+    token,
+    userId ? { user_id: userId } : {}
   );
 };
 
@@ -1109,7 +1109,7 @@ export const viewAvailableRoomSeatsApi = (roomUid, token) => {
 };
 
 export const addRoomSeatsApi = (roomUid, seatsToAdd, token) => {
-  return post(`${ROOM_BASE_URL}/${id(roomUid)}/seats`, { seats_to_add: seatsToAdd }, token);
+  return post(`${ROOM_BASE_URL}/${id(roomUid)}/seats`, token, { seats_to_add: seatsToAdd });
 };
 
 export const lockRoomSeatApi = (roomUid, seatNo, token) => {

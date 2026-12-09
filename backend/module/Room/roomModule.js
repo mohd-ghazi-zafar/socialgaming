@@ -1256,7 +1256,468 @@
 // };
 
 
-// module/room/roomModule.js
+// // module/room/roomModule.js
+// const pool = require("../../config/connection");
+
+// // =====================================================
+// // CREATE ROOMS & ROOM_MEMBERS TABLES
+// // =====================================================
+// (async () => {
+//     try {
+//         await pool.query(`
+//             CREATE TABLE IF NOT EXISTS rooms (
+//                 id SERIAL PRIMARY KEY,
+//                 room_uid VARCHAR(50) UNIQUE NOT NULL,
+//                 user_id INT NOT NULL,
+//                 room_name VARCHAR(150) NOT NULL,
+//                 room_role VARCHAR(50) DEFAULT 'members'
+//                     CHECK (room_role IN ('members', 'special_members')),
+//                 room_level INT DEFAULT 1,
+//                 members TEXT[] DEFAULT '{}',
+//                 total_seats INT DEFAULT 0,
+//                 seats INT[] DEFAULT '{}',
+//                 locked_seats INT[] DEFAULT '{}',
+//                 available_seats INT[] DEFAULT '{}',
+//                 muted_members TEXT[] DEFAULT '{}',
+//                 muted_seats INT[] DEFAULT '{}',
+//                 is_active BOOLEAN DEFAULT TRUE,
+//                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+//                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+//                 FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+//             );
+//         `);
+
+//         await pool.query(`
+//             ALTER TABLE rooms
+//                 ADD COLUMN IF NOT EXISTS total_seats INT DEFAULT 0,
+//                 ADD COLUMN IF NOT EXISTS seats INT[] DEFAULT '{}',
+//                 ADD COLUMN IF NOT EXISTS locked_seats INT[] DEFAULT '{}',
+//                 ADD COLUMN IF NOT EXISTS available_seats INT[] DEFAULT '{}',
+//                 ADD COLUMN IF NOT EXISTS muted_members TEXT[] DEFAULT '{}',
+//                 ADD COLUMN IF NOT EXISTS muted_seats INT[] DEFAULT '{}';
+//         `);
+
+//         await pool.query(`
+//             CREATE TABLE IF NOT EXISTS room_members (
+//                 id SERIAL PRIMARY KEY,
+//                 room_member_uid VARCHAR(50) UNIQUE NOT NULL,
+//                 room_uid VARCHAR(50) NOT NULL,
+//                 user_id INT NOT NULL,
+//                 mic_allowed BOOLEAN DEFAULT FALSE,
+//                 group_role VARCHAR(30) DEFAULT 'member'
+//                     CHECK (group_role IN ('group_leader', 'member')),
+//                 seat_no INT DEFAULT NULL,
+//                 joined_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+//                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+//                 UNIQUE (room_uid, user_id),
+//                 FOREIGN KEY (room_uid) REFERENCES rooms(room_uid) ON DELETE CASCADE,
+//                 FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+//             );
+//         `);
+
+//         console.log("Rooms and room_members tables ready");
+//     } catch (err) {
+//         console.error("Error creating room tables:", err.message);
+//     }
+// })();
+
+
+// // =====================================================
+// // HELPER: CHECK REQUESTER ROLES
+// // =====================================================
+// const getRequesterRoles = async (room_uid, requester_id) => {
+//     const roomRes = await pool.query(
+//         `SELECT user_id, room_role FROM rooms WHERE room_uid = $1`,
+//         [room_uid]
+//     );
+
+//     if (roomRes.rows.length === 0) {
+//         return { roomExists: false, isSpecialMember: false, isGroupLeader: false };
+//     }
+
+//     const room = roomRes.rows[0];
+//     const isSpecialMember =
+//         room.room_role === "special_members" &&
+//         String(room.user_id) === String(requester_id);
+
+//     const memberRes = await pool.query(
+//         `SELECT group_role FROM room_members WHERE room_uid = $1 AND user_id = $2`,
+//         [room_uid, requester_id]
+//     );
+
+//     const isGroupLeader =
+//         memberRes.rows.length > 0 && memberRes.rows[0].group_role === "group_leader";
+
+//     return { roomExists: true, isSpecialMember, isGroupLeader };
+// };
+
+
+// // =====================================================
+// // 1. CREATE ROOM
+// // =====================================================
+// const createRoom = async ({
+//     room_uid,
+//     user_id,
+//     room_name,
+//     room_role,
+//     room_level,
+//     total_seats,
+//     seats,
+//     available_seats
+// }) => {
+//     const result = await pool.query(
+//         `INSERT INTO rooms
+//             (room_uid, user_id, room_name, room_role, room_level, total_seats, seats, available_seats)
+//          VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+//          RETURNING *`,
+//         [room_uid, user_id, room_name, room_role, room_level, total_seats, seats, available_seats]
+//     );
+//     return result.rows[0];
+// };
+
+
+// // =====================================================
+// // 2. GET ALL ROOMS
+// // =====================================================
+// const getAllRooms = async () => {
+//     const result = await pool.query(
+//         `SELECT * FROM rooms ORDER BY created_at DESC`
+//     );
+//     return result.rows;
+// };
+
+
+// // =====================================================
+// // 3. UPDATE ROOM
+// // =====================================================
+// const updateRoom = async (room_uid, { room_name, room_role, room_level, is_active }) => {
+//     const result = await pool.query(
+//         `UPDATE rooms
+//          SET
+//             room_name = COALESCE($1, room_name),
+//             room_role = COALESCE($2, room_role),
+//             room_level = COALESCE($3, room_level),
+//             is_active = COALESCE($4, is_active),
+//             updated_at = CURRENT_TIMESTAMP
+//          WHERE room_uid = $5
+//          RETURNING *`,
+//         [room_name ?? null, room_role ?? null, room_level ?? null, is_active ?? null, room_uid]
+//     );
+//     return result.rows[0] || null;
+// };
+
+
+// // =====================================================
+// // 4. DELETE ROOM
+// // =====================================================
+// const deleteRoom = async (room_uid) => {
+//     const result = await pool.query(
+//         `DELETE FROM rooms WHERE room_uid = $1 RETURNING *`,
+//         [room_uid]
+//     );
+//     return result.rows[0] || null;
+// };
+
+
+// // =====================================================
+// // 5. ADD ROOM MEMBERS
+// // =====================================================
+// const addRoomMembers = async ({
+//     room_uid,
+//     room_member_uid,
+//     user_id,
+//     group_role = "member",
+//     mic_allowed = false,
+//     seat_no = null
+// }) => {
+//     const roomResult = await pool.query(
+//         `UPDATE rooms
+//          SET
+//             members = CASE
+//                 WHEN NOT ($2 = ANY(members)) THEN array_append(members, $2)
+//                 ELSE members
+//             END,
+//             updated_at = CURRENT_TIMESTAMP
+//          WHERE room_uid = $1
+//          RETURNING *`,
+//         [room_uid, String(user_id)]
+//     );
+
+//     if (roomResult.rows.length === 0) return null;
+
+//     const memberResult = await pool.query(
+//         `INSERT INTO room_members
+//             (room_member_uid, room_uid, user_id, mic_allowed, group_role, seat_no)
+//          VALUES ($1, $2, $3, $4, $5, $6)
+//          ON CONFLICT (room_uid, user_id) DO NOTHING
+//          RETURNING *`,
+//         [room_member_uid, room_uid, user_id, mic_allowed, group_role, seat_no]
+//     );
+
+//     return {
+//         room: roomResult.rows[0],
+//         member: memberResult.rows[0] || null
+//     };
+// };
+
+
+// // =====================================================
+// // 6. REMOVE ROOM MEMBERS
+// // =====================================================
+// const removeRoomMembers = async (room_uid, user_id) => {
+//     const memberRes = await pool.query(
+//         `DELETE FROM room_members
+//          WHERE room_uid = $1 AND user_id = $2
+//          RETURNING seat_no`,
+//         [room_uid, user_id]
+//     );
+
+//     const freedSeat = memberRes.rows[0]?.seat_no ?? null;
+
+//     const result = await pool.query(
+//         `UPDATE rooms
+//          SET
+//             members = array_remove(members, $2),
+//             muted_members = array_remove(muted_members, $2),
+//             available_seats = CASE
+//                 WHEN $3::INT IS NOT NULL
+//                     AND NOT ($3::INT = ANY(available_seats))
+//                     AND NOT ($3::INT = ANY(locked_seats))
+//                 THEN array_append(available_seats, $3::INT)
+//                 ELSE available_seats
+//             END,
+//             updated_at = CURRENT_TIMESTAMP
+//          WHERE room_uid = $1
+//          RETURNING *`,
+//         [room_uid, String(user_id), freedSeat]
+//     );
+
+//     return result.rows[0] || null;
+// };
+
+
+// // =====================================================
+// // 7. GET MY ROOMS
+// // =====================================================
+// const getMyRooms = async (user_id) => {
+//     const result = await pool.query(
+//         `SELECT * FROM rooms WHERE user_id = $1 ORDER BY created_at DESC`,
+//         [user_id]
+//     );
+//     return result.rows;
+// };
+
+
+// // =====================================================
+// // 8. GET ALL AVAILABLE SEATS
+// // =====================================================
+// const getAllAvailableSeats = async (room_uid) => {
+//     const result = await pool.query(
+//         `SELECT room_uid, total_seats, seats, available_seats, locked_seats, muted_seats
+//          FROM rooms
+//          WHERE room_uid = $1`,
+//         [room_uid]
+//     );
+//     return result.rows[0] || null;
+// };
+
+
+// // =====================================================
+// // 9. ADD SEATS
+// // =====================================================
+// const addSeats = async (room_uid, count) => {
+//     const currentRoom = await pool.query(
+//         `SELECT total_seats FROM rooms WHERE room_uid = $1`,
+//         [room_uid]
+//     );
+
+//     if (currentRoom.rows.length === 0) return null;
+
+//     const currentTotal = currentRoom.rows[0].total_seats || 0;
+//     const newSeats = Array.from({ length: count }, (_, i) => currentTotal + i + 1);
+
+//     const result = await pool.query(
+//         `UPDATE rooms
+//          SET
+//             total_seats = total_seats + $2,
+//             seats = seats || $3::INT[],
+//             available_seats = available_seats || $3::INT[],
+//             updated_at = CURRENT_TIMESTAMP
+//          WHERE room_uid = $1
+//          RETURNING *`,
+//         [room_uid, count, newSeats]
+//     );
+
+//     return result.rows[0] || null;
+// };
+
+
+// // =====================================================
+// // 10. LOCK SEAT
+// // =====================================================
+// const lockSeat = async (room_uid, seat_no) => {
+//     const result = await pool.query(
+//         `UPDATE rooms
+//          SET
+//             locked_seats = CASE
+//                 WHEN NOT ($2::INT = ANY(locked_seats))
+//                 THEN array_append(locked_seats, $2::INT)
+//                 ELSE locked_seats
+//             END,
+//             available_seats = array_remove(available_seats, $2::INT),
+//             updated_at = CURRENT_TIMESTAMP
+//          WHERE room_uid = $1 AND $2::INT = ANY(seats)
+//          RETURNING *`,
+//         [room_uid, seat_no]
+//     );
+
+//     return result.rows[0] || null;
+// };
+
+
+// // =====================================================
+// // 11. MUTE MEMBER
+// // =====================================================
+// const muteMember = async (room_uid, target_user_id) => {
+//     const roomResult = await pool.query(
+//         `UPDATE rooms
+//          SET
+//             muted_members = CASE
+//                 WHEN NOT ($2 = ANY(muted_members))
+//                 THEN array_append(muted_members, $2)
+//                 ELSE muted_members
+//             END,
+//             updated_at = CURRENT_TIMESTAMP
+//          WHERE room_uid = $1
+//          RETURNING *`,
+//         [room_uid, String(target_user_id)]
+//     );
+
+//     if (roomResult.rows.length === 0) return null;
+
+//     await pool.query(
+//         `UPDATE room_members
+//          SET mic_allowed = FALSE, updated_at = CURRENT_TIMESTAMP
+//          WHERE room_uid = $1 AND user_id = $2`,
+//         [room_uid, target_user_id]
+//     );
+
+//     return roomResult.rows[0];
+// };
+
+
+// // =====================================================
+// // 12. MUTE SEATS
+// // =====================================================
+// const muteSeats = async (room_uid, seat_no) => {
+//     const roomResult = await pool.query(
+//         `UPDATE rooms
+//          SET
+//             muted_seats = CASE
+//                 WHEN NOT ($2::INT = ANY(muted_seats))
+//                 THEN array_append(muted_seats, $2::INT)
+//                 ELSE muted_seats
+//             END,
+//             updated_at = CURRENT_TIMESTAMP
+//          WHERE room_uid = $1 AND $2::INT = ANY(seats)
+//          RETURNING *`,
+//         [room_uid, seat_no]
+//     );
+
+//     if (roomResult.rows.length === 0) return null;
+
+//     await pool.query(
+//         `UPDATE room_members
+//          SET mic_allowed = FALSE, updated_at = CURRENT_TIMESTAMP
+//          WHERE room_uid = $1 AND seat_no = $2`,
+//         [room_uid, seat_no]
+//     );
+
+//     return roomResult.rows[0];
+// };
+
+
+// // =====================================================
+// // 13. MAKE GROUP LEADER
+// // =====================================================
+// const makeGroupLeader = async (room_uid, target_user_id) => {
+//     const result = await pool.query(
+//         `UPDATE room_members
+//          SET group_role = 'group_leader', updated_at = CURRENT_TIMESTAMP
+//          WHERE room_uid = $1 AND user_id = $2
+//          RETURNING *`,
+//         [room_uid, target_user_id]
+//     );
+//     return result.rows[0] || null;
+// };
+
+
+// // =====================================================
+// // 14. KICK OUT MEMBER FROM SEAT
+// // =====================================================
+// const kickOutMemberSeat = async (room_uid, target_user_id) => {
+//     const memberCheck = await pool.query(
+//         `SELECT seat_no FROM room_members WHERE room_uid = $1 AND user_id = $2`,
+//         [room_uid, target_user_id]
+//     );
+
+//     if (memberCheck.rows.length === 0) return { error: "NOT_MEMBER" };
+
+//     const freedSeat = memberCheck.rows[0].seat_no;
+//     if (freedSeat === null) return { error: "NO_SEAT" };
+
+//     const updatedMember = await pool.query(
+//         `UPDATE room_members
+//          SET seat_no = NULL, mic_allowed = FALSE, updated_at = CURRENT_TIMESTAMP
+//          WHERE room_uid = $1 AND user_id = $2
+//          RETURNING *`,
+//         [room_uid, target_user_id]
+//     );
+
+//     const updatedRoom = await pool.query(
+//         `UPDATE rooms
+//          SET
+//             available_seats = CASE
+//                 WHEN NOT ($2::INT = ANY(available_seats))
+//                     AND NOT ($2::INT = ANY(locked_seats))
+//                 THEN array_append(available_seats, $2::INT)
+//                 ELSE available_seats
+//             END,
+//             updated_at = CURRENT_TIMESTAMP
+//          WHERE room_uid = $1
+//          RETURNING *`,
+//         [room_uid, freedSeat]
+//     );
+
+//     return {
+//         freedSeat,
+//         member: updatedMember.rows[0],
+//         room: updatedRoom.rows[0]
+//     };
+// };
+
+
+// module.exports = {
+//     getRequesterRoles,
+//     createRoom,
+//     getAllRooms,
+//     updateRoom,
+//     deleteRoom,
+//     addRoomMembers,
+//     removeRoomMembers,
+//     getMyRooms,
+//     getAllAvailableSeats,
+//     addSeats,
+//     lockSeat,
+//     muteMember,
+//     muteSeats,
+//     makeGroupLeader,
+//     kickOutMemberSeat
+// };
+
+
+// module/Room/roomModule.js
+const crypto = require("crypto");
 const pool = require("../../config/connection");
 
 // =====================================================
@@ -1353,7 +1814,7 @@ const getRequesterRoles = async (room_uid, requester_id) => {
 
 
 // =====================================================
-// 1. CREATE ROOM
+// 1. CREATE ROOM (Auto-adds creator as group_leader)
 // =====================================================
 const createRoom = async ({
     room_uid,
@@ -1367,11 +1828,31 @@ const createRoom = async ({
 }) => {
     const result = await pool.query(
         `INSERT INTO rooms
-            (room_uid, user_id, room_name, room_role, room_level, total_seats, seats, available_seats)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+            (room_uid, user_id, room_name, room_role, room_level, members, total_seats, seats, available_seats)
+         VALUES ($1, $2, $3, $4, $5, ARRAY[$6], $7, $8, $9)
          RETURNING *`,
-        [room_uid, user_id, room_name, room_role, room_level, total_seats, seats, available_seats]
+        [
+            room_uid,
+            user_id,
+            room_name,
+            room_role,
+            room_level,
+            String(user_id),
+            total_seats,
+            seats,
+            available_seats
+        ]
     );
+
+    const creatorMemberUid = `RM-${crypto.randomBytes(4).toString("hex")}`;
+    await pool.query(
+        `INSERT INTO room_members
+            (room_member_uid, room_uid, user_id, mic_allowed, group_role, seat_no)
+         VALUES ($1, $2, $3, TRUE, 'group_leader', NULL)
+         ON CONFLICT (room_uid, user_id) DO NOTHING`,
+        [creatorMemberUid, room_uid, user_id]
+    );
+
     return result.rows[0];
 };
 
@@ -1420,7 +1901,7 @@ const deleteRoom = async (room_uid) => {
 
 
 // =====================================================
-// 5. ADD ROOM MEMBERS
+// 5. ADD ROOM MEMBERS (Updates available_seats if seat_no passed)
 // =====================================================
 const addRoomMembers = async ({
     room_uid,
@@ -1430,6 +1911,22 @@ const addRoomMembers = async ({
     mic_allowed = false,
     seat_no = null
 }) => {
+    const roomCheck = await pool.query(
+        `SELECT available_seats, locked_seats FROM rooms WHERE room_uid = $1`,
+        [room_uid]
+    );
+    if (roomCheck.rows.length === 0) return null;
+
+    let allocatedSeat = null;
+    if (seat_no !== null && seat_no !== undefined) {
+        const seatNum = parseInt(seat_no, 10);
+        const { available_seats, locked_seats } = roomCheck.rows[0];
+        if (locked_seats.includes(seatNum) || !available_seats.includes(seatNum)) {
+            return { error: "SEAT_UNAVAILABLE" };
+        }
+        allocatedSeat = seatNum;
+    }
+
     const roomResult = await pool.query(
         `UPDATE rooms
          SET
@@ -1437,13 +1934,15 @@ const addRoomMembers = async ({
                 WHEN NOT ($2 = ANY(members)) THEN array_append(members, $2)
                 ELSE members
             END,
+            available_seats = CASE
+                WHEN $3::INT IS NOT NULL THEN array_remove(available_seats, $3::INT)
+                ELSE available_seats
+            END,
             updated_at = CURRENT_TIMESTAMP
          WHERE room_uid = $1
          RETURNING *`,
-        [room_uid, String(user_id)]
+        [room_uid, String(user_id), allocatedSeat]
     );
-
-    if (roomResult.rows.length === 0) return null;
 
     const memberResult = await pool.query(
         `INSERT INTO room_members
@@ -1451,7 +1950,7 @@ const addRoomMembers = async ({
          VALUES ($1, $2, $3, $4, $5, $6)
          ON CONFLICT (room_uid, user_id) DO NOTHING
          RETURNING *`,
-        [room_member_uid, room_uid, user_id, mic_allowed, group_role, seat_no]
+        [room_member_uid, room_uid, user_id, mic_allowed, group_role, allocatedSeat]
     );
 
     return {
@@ -1553,7 +2052,64 @@ const addSeats = async (room_uid, count) => {
 
 
 // =====================================================
-// 10. LOCK SEAT
+// 10. TAKE SEAT (Member claims an available seat)
+// =====================================================
+const takeSeat = async (room_uid, user_id, seat_no) => {
+    const memberCheck = await pool.query(
+        `SELECT seat_no FROM room_members WHERE room_uid = $1 AND user_id = $2`,
+        [room_uid, user_id]
+    );
+    if (memberCheck.rows.length === 0) return { error: "NOT_MEMBER" };
+
+    const oldSeat = memberCheck.rows[0].seat_no;
+
+    const roomCheck = await pool.query(
+        `SELECT available_seats, locked_seats, muted_seats, muted_members
+         FROM rooms WHERE room_uid = $1`,
+        [room_uid]
+    );
+    if (roomCheck.rows.length === 0) return { error: "ROOM_NOT_FOUND" };
+
+    const { available_seats, locked_seats, muted_seats, muted_members } = roomCheck.rows[0];
+    if (locked_seats.includes(seat_no) || !available_seats.includes(seat_no)) {
+        return { error: "SEAT_UNAVAILABLE" };
+    }
+
+    const isMuted =
+        muted_seats.includes(seat_no) || muted_members.includes(String(user_id));
+
+    const updatedMember = await pool.query(
+        `UPDATE room_members
+         SET seat_no = $3, mic_allowed = $4, updated_at = CURRENT_TIMESTAMP
+         WHERE room_uid = $1 AND user_id = $2
+         RETURNING *`,
+        [room_uid, user_id, seat_no, !isMuted]
+    );
+
+    // Remove new seat from available_seats; return oldSeat if they switched seats
+    const updatedRoom = await pool.query(
+        `UPDATE rooms
+         SET
+            available_seats = CASE
+                WHEN $3::INT IS NOT NULL AND NOT ($3::INT = ANY(locked_seats))
+                THEN array_append(array_remove(available_seats, $2::INT), $3::INT)
+                ELSE array_remove(available_seats, $2::INT)
+            END,
+            updated_at = CURRENT_TIMESTAMP
+         WHERE room_uid = $1
+         RETURNING *`,
+        [room_uid, seat_no, oldSeat]
+    );
+
+    return {
+        member: updatedMember.rows[0],
+        room: updatedRoom.rows[0]
+    };
+};
+
+
+// =====================================================
+// 11. LOCK SEAT
 // =====================================================
 const lockSeat = async (room_uid, seat_no) => {
     const result = await pool.query(
@@ -1576,7 +2132,36 @@ const lockSeat = async (room_uid, seat_no) => {
 
 
 // =====================================================
-// 11. MUTE MEMBER
+// 12. UNLOCK SEAT
+// =====================================================
+const unlockSeat = async (room_uid, seat_no) => {
+    const occupiedRes = await pool.query(
+        `SELECT id FROM room_members WHERE room_uid = $1 AND seat_no = $2`,
+        [room_uid, seat_no]
+    );
+    const isOccupied = occupiedRes.rows.length > 0;
+
+    const result = await pool.query(
+        `UPDATE rooms
+         SET
+            locked_seats = array_remove(locked_seats, $2::INT),
+            available_seats = CASE
+                WHEN $3::BOOLEAN = FALSE AND NOT ($2::INT = ANY(available_seats))
+                THEN array_append(available_seats, $2::INT)
+                ELSE available_seats
+            END,
+            updated_at = CURRENT_TIMESTAMP
+         WHERE room_uid = $1 AND $2::INT = ANY(seats)
+         RETURNING *`,
+        [room_uid, seat_no, isOccupied]
+    );
+
+    return result.rows[0] || null;
+};
+
+
+// =====================================================
+// 13. MUTE MEMBER
 // =====================================================
 const muteMember = async (room_uid, target_user_id) => {
     const roomResult = await pool.query(
@@ -1607,7 +2192,34 @@ const muteMember = async (room_uid, target_user_id) => {
 
 
 // =====================================================
-// 12. MUTE SEATS
+// 14. UNMUTE MEMBER
+// =====================================================
+const unmuteMember = async (room_uid, target_user_id) => {
+    const roomResult = await pool.query(
+        `UPDATE rooms
+         SET
+            muted_members = array_remove(muted_members, $2),
+            updated_at = CURRENT_TIMESTAMP
+         WHERE room_uid = $1
+         RETURNING *`,
+        [room_uid, String(target_user_id)]
+    );
+
+    if (roomResult.rows.length === 0) return null;
+
+    await pool.query(
+        `UPDATE room_members
+         SET mic_allowed = TRUE, updated_at = CURRENT_TIMESTAMP
+         WHERE room_uid = $1 AND user_id = $2`,
+        [room_uid, target_user_id]
+    );
+
+    return roomResult.rows[0];
+};
+
+
+// =====================================================
+// 15. MUTE SEATS
 // =====================================================
 const muteSeats = async (room_uid, seat_no) => {
     const roomResult = await pool.query(
@@ -1638,7 +2250,34 @@ const muteSeats = async (room_uid, seat_no) => {
 
 
 // =====================================================
-// 13. MAKE GROUP LEADER
+// 16. UNMUTE SEATS
+// =====================================================
+const unmuteSeats = async (room_uid, seat_no) => {
+    const roomResult = await pool.query(
+        `UPDATE rooms
+         SET
+            muted_seats = array_remove(muted_seats, $2::INT),
+            updated_at = CURRENT_TIMESTAMP
+         WHERE room_uid = $1 AND $2::INT = ANY(seats)
+         RETURNING *`,
+        [room_uid, seat_no]
+    );
+
+    if (roomResult.rows.length === 0) return null;
+
+    await pool.query(
+        `UPDATE room_members
+         SET mic_allowed = TRUE, updated_at = CURRENT_TIMESTAMP
+         WHERE room_uid = $1 AND seat_no = $2`,
+        [room_uid, seat_no]
+    );
+
+    return roomResult.rows[0];
+};
+
+
+// =====================================================
+// 17. MAKE GROUP LEADER
 // =====================================================
 const makeGroupLeader = async (room_uid, target_user_id) => {
     const result = await pool.query(
@@ -1653,7 +2292,7 @@ const makeGroupLeader = async (room_uid, target_user_id) => {
 
 
 // =====================================================
-// 14. KICK OUT MEMBER FROM SEAT
+// 18. KICK OUT MEMBER FROM SEAT
 // =====================================================
 const kickOutMemberSeat = async (room_uid, target_user_id) => {
     const memberCheck = await pool.query(
@@ -1708,9 +2347,13 @@ module.exports = {
     getMyRooms,
     getAllAvailableSeats,
     addSeats,
+    takeSeat,
     lockSeat,
+    unlockSeat,
     muteMember,
+    unmuteMember,
     muteSeats,
+    unmuteSeats,
     makeGroupLeader,
     kickOutMemberSeat
 };
