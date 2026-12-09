@@ -145,12 +145,45 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [roomMessages])
 
-  // Fetch real users from backend database to dynamically populate active rooms
+  // Fetch real rooms & banners from backend database (with 6s live refresh)
   useEffect(() => {
     const token = getAuthToken()
     if (!token) {
       setIsLoading(false)
       return
+    }
+
+    const mapRooms = (roomsRes: any): DynamicVoiceRoom[] => {
+      const backendRoomsRaw = roomsRes?.rooms || roomsRes?.data || []
+      if (!Array.isArray(backendRoomsRaw)) return []
+      return backendRoomsRaw.map((r: any, idx: number) => {
+        const isHost = Number(r.user_id) === Number(myId)
+        return {
+          id: r.room_uid || `room-${r.id || idx}`,
+          title: r.room_name || r.title || `Room #${r.room_uid || r.id}`,
+          subtitle: isHost
+            ? `Room #${r.room_uid || r.id} • Host: You`
+            : `Room #${r.room_uid || r.id} • Invited`,
+          hostName: isHost ? myName : 'Host',
+          avatarInitial: (r.room_name || 'R').charAt(0).toUpperCase(),
+          avatarImage: isHost ? normalizeImageUrl(currentUser?.profile_image) : null,
+          avatarBg: isHost
+            ? 'bg-gradient-to-tr from-emerald-800 to-teal-900'
+            : 'bg-gradient-to-tr from-indigo-800 to-purple-900',
+          countryFlag: FlagSA,
+          pkBadge: r.category === 'PK',
+          tierBadge: isHost ? 'Legend' : 'Member',
+          tierColor: isHost
+            ? 'bg-gradient-to-r from-amber-400 to-yellow-500 text-amber-950'
+            : 'bg-teal-400 text-[#04241d]',
+          levelTag: `Lv.${r.room_level || 1}`,
+          listenersCount: Array.isArray(r.members) ? Math.max(1, r.members.length) : 1,
+          isHourlyTop: false,
+          category: (r.category as RoomCategory) || 'Game',
+          isMine: isHost,
+          memberIds: Array.isArray(r.members) ? r.members.map((m: any) => Number(m)) : [],
+        }
+      })
     }
 
     Promise.all([
@@ -166,30 +199,7 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
         if (usersRes?.users && Array.isArray(usersRes.users)) {
           setAllUsersList(usersRes.users)
         }
-        const backendRoomsRaw = myRoomsRes?.rooms || myRoomsRes?.data || []
-        const myBackendRooms: DynamicVoiceRoom[] = Array.isArray(backendRoomsRaw)
-          ? backendRoomsRaw.map((r: any, idx: number) => ({
-              id: r.room_uid || `room-${r.id || idx}`,
-              title: r.room_name || r.title || `${myName}'s Room`,
-              subtitle: `Room #${r.room_uid || r.id} • Live`,
-              hostName: myName,
-              avatarInitial: myName.charAt(0).toUpperCase(),
-              avatarImage: normalizeImageUrl(currentUser?.profile_image),
-              avatarBg: 'bg-gradient-to-tr from-emerald-800 to-teal-900',
-              countryFlag: FlagSA,
-              pkBadge: r.category === 'PK',
-              tierBadge: 'Legend',
-              tierColor: 'bg-gradient-to-r from-amber-400 to-yellow-500 text-amber-950',
-              levelTag: `Lv.${currentUser?.age || 25}`,
-              listenersCount: Array.isArray(r.members) ? Math.max(1, r.members.length) : 1,
-              isHourlyTop: false,
-              category: (r.category as RoomCategory) || 'Game',
-              isMine: true,
-              memberIds: Array.isArray(r.members) ? r.members.map((m: any) => Number(m)) : [],
-            }))
-          : []
-
-        setRooms(myBackendRooms)
+        setRooms(mapRooms(myRoomsRes))
       })
       .catch((err) => {
         console.debug('Failed to fetch rooms from backend:', err.message)
@@ -197,6 +207,16 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
       .finally(() => {
         setIsLoading(false)
       })
+
+    const roomPoll = setInterval(() => {
+      const t = getAuthToken()
+      if (!t) return
+      viewMyRoomsApi(t)
+        .then((res) => setRooms(mapRooms(res)))
+        .catch(() => {})
+    }, 6000)
+
+    return () => clearInterval(roomPoll)
   }, [myId])
 
   // Enter a Room & initialize 8-seat stage + welcome chat + backend member/seat sync
@@ -664,13 +684,15 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                   </div>
                 </div>
 
-                {/* Right: Listener Count + Audio Waves */}
+                {/* Right: Listener Count + Join Button */}
                 <div className="flex flex-col items-end gap-1.5 shrink-0 ml-2">
-                  <div className="flex items-center gap-1 text-teal-400 font-bold text-xs bg-emerald-950/70 px-2 py-1 rounded-full border border-emerald-800/40">
-                    <Volume2 className="w-3.5 h-3.5 animate-pulse" />
+                  <div className="flex items-center gap-1 text-teal-400 font-bold text-xs bg-emerald-950/70 px-2 py-0.5 rounded-full border border-emerald-800/40">
+                    <Volume2 className="w-3 h-3 animate-pulse" />
                     <span>{room.listenersCount}</span>
                   </div>
-                  <span className="text-[10px] text-slate-400 font-semibold">Live</span>
+                  <span className="px-3 py-1 rounded-full bg-[#00dfb6] text-[#06201a] text-[10.5px] font-black shadow-xs">
+                    Join
+                  </span>
                 </div>
               </div>
             )
