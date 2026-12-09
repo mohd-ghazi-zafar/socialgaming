@@ -333,6 +333,7 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
         .catch(() => {})
     }
 
+    const otherMemberIds = (room.memberIds || []).filter((id) => Number(id) !== Number(myId))
     const initialSeats: SeatMember[] = Array.from({ length: 8 }, (_, idx) => {
       if (idx === 0) {
         return {
@@ -343,6 +344,20 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
           isHost: true,
           isMuted: false,
           isSpeaking: true,
+        }
+      }
+      const memberId = otherMemberIds[idx - 1]
+      if (memberId) {
+        const matchedUser = allUsersList.find((u) => Number(u.id) === Number(memberId))
+        const memberName = matchedUser?.name || `Player #${memberId}`
+        return {
+          seatNumber: idx + 1,
+          userId: Number(memberId),
+          name: memberName,
+          avatarImage: normalizeImageUrl(matchedUser?.profile_image),
+          avatarInitial: memberName.charAt(0).toUpperCase(),
+          isMuted: true,
+          isSpeaking: false,
         }
       }
       return { seatNumber: idx + 1 }
