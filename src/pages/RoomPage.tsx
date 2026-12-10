@@ -213,6 +213,19 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
     }
 
     const handleMemberJoined = (data: any) => {
+      if (data?.user_id) {
+        const joinedId = Number(data.user_id)
+        setActiveRoom((prev) => {
+          if (!prev) return prev
+          const existing = prev.memberIds || []
+          if (existing.includes(joinedId)) return prev
+          return {
+            ...prev,
+            memberIds: [...existing, joinedId],
+            listenersCount: Math.max(prev.listenersCount, existing.length + 1),
+          }
+        })
+      }
       if (data?.name || data?.user_name) {
         setRoomMessages((prev) => [
           ...prev,
@@ -1848,6 +1861,19 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                                 candidate: e.candidate,
                               })
                             }
+                          }
+                          pc.ontrack = (e) => {
+                            const [remoteStream] = e.streams
+                            if (!remoteStream) return
+                            let audio = remoteAudiosRef.current.get(peerUid)
+                            if (!audio) {
+                              audio = new Audio()
+                              audio.autoplay = true
+                              remoteAudiosRef.current.set(peerUid, audio)
+                            }
+                            audio.srcObject = remoteStream
+                            audio.muted = !isSpeakerOn
+                            audio.play().catch(() => {})
                           }
                           peerConnectionsRef.current.set(peerUid, pc)
                         }
