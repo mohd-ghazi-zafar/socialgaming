@@ -21,6 +21,8 @@ import {
   Shield,
   MessageSquare,
   Bell,
+  Video,
+  VideoOff,
 } from 'lucide-react'
 import {
   viewAllUsers,
@@ -136,7 +138,9 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
   const [activeRoom, setActiveRoom] = useState<DynamicVoiceRoom | null>(null)
   const [seats, setSeats] = useState<SeatMember[]>([])
   const [isMicOn, setIsMicOn] = useState(false)
+  const [isCameraOn, setIsCameraOn] = useState(false)
   const [isSpeakerOn, setIsSpeakerOn] = useState(true)
+  const [remoteVideoStreams, setRemoteVideoStreams] = useState<Record<string, MediaStream>>({})
   const [roomMessages, setRoomMessages] = useState<RoomChatMessage[]>([])
   const [roomInput, setRoomInput] = useState('')
   const [isGiftDrawerOpen, setIsGiftDrawerOpen] = useState(false)
@@ -316,6 +320,9 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
         audio.srcObject = remoteStream
         audio.muted = !isSpeakerOn
         audio.play().catch(() => {})
+        if (remoteStream.getVideoTracks().length > 0) {
+          setRemoteVideoStreams((prev) => ({ ...prev, [peerUid]: remoteStream }))
+        }
       }
 
       peerConnectionsRef.current.set(peerUid, pc)
@@ -1313,7 +1320,26 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
             </div>
           </div>
 
-          {/* 2. 8-Seat Voice Stage Grid */}
+          {/* 2. Live Video Feeds (when active) + 8-Seat Voice Stage Grid */}
+          {Object.keys(remoteVideoStreams).length > 0 && (
+            <div className="px-3 pt-2 flex gap-2 overflow-x-auto shrink-0">
+              {Object.entries(remoteVideoStreams).map(([peerUid, stream]) => (
+                <div
+                  key={peerUid}
+                  className="relative w-28 h-20 rounded-xl overflow-hidden bg-black border border-emerald-700/60 shrink-0"
+                >
+                  <video
+                    autoPlay
+                    playsInline
+                    ref={(el) => {
+                      if (el && el.srcObject !== stream) el.srcObject = stream
+                    }}
+                    className="w-full h-full object-cover"
+                  />
+                </div>
+              ))}
+            </div>
+          )}
           <div className="px-3 py-4 grid grid-cols-4 gap-3 shrink-0 bg-[radial-gradient(circle_at_top,rgba(0,223,182,0.08),transparent_70%)]">
             {seats.map((seat) => {
               const isOccupied = Boolean(seat.name)
@@ -1965,6 +1991,62 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
               title={isMicOn ? 'Mute Mic' : 'Unmute Mic'}
             >
               {isMicOn ? <Mic className="w-4 h-4" /> : <MicOff className="w-4 h-4" />}
+            </button>
+
+            <button
+              type="button"
+              onClick={async () => {
+                const nextCam = !isCameraOn
+                if (nextCam) {
+                  try {
+                    const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: true })
+                    localStreamRef.current = stream
+                    stream.getAudioTracks().forEach((t) => (t.enabled = isMicOn))
+                    setIsCameraOn(true)
+                    if (activeRoom?.id?.startsWith('ROOM-')) {
+                      const socket = getChatSocket()
+                      for (const peerUid of Array.from(stageMemberUidsRef.current)) {
+                        let pc = peerConnectionsRef.current.get(peerUid)
+                        if (!pc) {
+                          pc = new RTCPeerConnection({
+                            iceServers: [{ urls: 'stun:stun.l.google.com:19302' }],
+                          })
+                          peerConnectionsRef.current.set(peerUid, pc)
+                        }
+                        stream.getTracks().forEach((track) => {
+                          pc!.addTrack(track, stream)
+                        })
+                        const offer = await pc.createOffer()
+                        await pc.setLocalDescription(offer)
+                        socket.emit('room_audio_offer', {
+                          room_uid: activeRoom.id,
+                          from_member_uid: myRoomMemberUidRef.current || String(myId),
+                          to_member_uid: peerUid,
+                          offer,
+                        })
+                      }
+                    }
+                    showToast('Camera On')
+                  } catch {
+                    showToast('Camera permission denied')
+                    setIsCameraOn(false)
+                  }
+                } else {
+                  if (localStreamRef.current) {
+                    localStreamRef.current.getVideoTracks().forEach((t) => t.stop())
+                  }
+                  setIsCameraOn(false)
+                  showToast('Camera Off')
+                }
+              }}
+              className={`w-9 h-9 rounded-full flex items-center justify-center cursor-pointer transition-colors ${
+                isCameraOn
+                  ? 'bg-[#00dfb6] text-[#06201a]'
+                  : 'bg-[#0a2921] text-slate-300 border border-emerald-800/50'
+              }`}
+              title={isCameraOn ? 'Turn Camera Off' : 'Turn Camera On'}
+            >
+              {isCameraOn ? <Video className="w-4 h-4" /> : <VideoOff className="w-4 h-4" />}
             </button>
 
             <button
