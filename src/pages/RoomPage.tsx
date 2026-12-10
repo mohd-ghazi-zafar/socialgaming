@@ -23,6 +23,8 @@ import {
   Bell,
   Video,
   VideoOff,
+  Maximize2,
+  PictureInPicture2,
 } from 'lucide-react'
 import {
   viewAllUsers,
@@ -141,6 +143,7 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
   const [isCameraOn, setIsCameraOn] = useState(false)
   const [isSpeakerOn, setIsSpeakerOn] = useState(true)
   const [remoteVideoStreams, setRemoteVideoStreams] = useState<Record<string, MediaStream>>({})
+  const [expandedVideoPeer, setExpandedVideoPeer] = useState<string | null>(null)
   const [roomMessages, setRoomMessages] = useState<RoomChatMessage[]>([])
   const [roomInput, setRoomInput] = useState('')
   const [isGiftDrawerOpen, setIsGiftDrawerOpen] = useState(false)
@@ -1326,9 +1329,10 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
               {Object.entries(remoteVideoStreams).map(([peerUid, stream]) => (
                 <div
                   key={peerUid}
-                  className="relative w-28 h-20 rounded-xl overflow-hidden bg-black border border-emerald-700/60 shrink-0"
+                  className="relative w-32 h-24 rounded-xl overflow-hidden bg-black border border-emerald-700/60 shrink-0 group"
                 >
                   <video
+                    id={`room-video-${peerUid}`}
                     autoPlay
                     playsInline
                     ref={(el) => {
@@ -1336,8 +1340,70 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                     }}
                     className="w-full h-full object-cover"
                   />
+                  {/* Pop-out & PiP Controls */}
+                  <div className="absolute top-1 right-1 flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const vid = document.getElementById(`room-video-${peerUid}`) as HTMLVideoElement | null
+                        if (vid && document.pictureInPictureEnabled) {
+                          try {
+                            await vid.requestPictureInPicture()
+                          } catch {
+                            showToast('PiP unavailable')
+                          }
+                        } else {
+                          showToast('PiP not supported in this browser')
+                        }
+                      }}
+                      className="p-1 rounded-full bg-black/65 hover:bg-black/90 text-white cursor-pointer"
+                      title="Picture-in-Picture"
+                    >
+                      <PictureInPicture2 className="w-3 h-3" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setExpandedVideoPeer(peerUid)}
+                      className="p-1 rounded-full bg-black/65 hover:bg-black/90 text-white cursor-pointer"
+                      title="Pop Out Video"
+                    >
+                      <Maximize2 className="w-3 h-3" />
+                    </button>
+                  </div>
                 </div>
               ))}
+            </div>
+          )}
+
+          {/* Pop-Out Expanded Video Modal */}
+          {expandedVideoPeer && remoteVideoStreams[expandedVideoPeer] && (
+            <div
+              className="fixed inset-0 z-[110] bg-black/80 backdrop-blur-xs flex items-center justify-center p-4"
+              onClick={() => setExpandedVideoPeer(null)}
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="relative w-full max-w-[430px] rounded-2xl overflow-hidden bg-black border border-emerald-700/60 shadow-2xl"
+              >
+                <video
+                  autoPlay
+                  playsInline
+                  controls
+                  ref={(el) => {
+                    const s = remoteVideoStreams[expandedVideoPeer]
+                    if (el && s && el.srcObject !== s) el.srcObject = s
+                  }}
+                  className="w-full max-h-[70vh] object-contain bg-black"
+                />
+                <button
+                  type="button"
+                  onClick={() => setExpandedVideoPeer(null)}
+                  className="absolute top-2.5 right-2.5 p-1.5 rounded-full bg-black/70 hover:bg-black text-white cursor-pointer"
+                  title="Close Pop-Out"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
             </div>
           )}
           <div className="px-3 py-4 grid grid-cols-4 gap-3 shrink-0 bg-[radial-gradient(circle_at_top,rgba(0,223,182,0.08),transparent_70%)]">
