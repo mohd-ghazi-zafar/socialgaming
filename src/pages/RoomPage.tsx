@@ -293,7 +293,10 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
       if (existing) return existing
 
       const pc = new RTCPeerConnection({
-        iceServers: [{ urls: 'stun:stun.l.google.com:19302' }],
+        iceServers: [
+          { urls: 'stun:stun.l.google.com:19302' },
+          { urls: 'stun:stun1.l.google.com:19302' },
+        ],
       })
 
       if (localStreamRef.current) {
@@ -1968,7 +1971,10 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                 const nextCam = !isCameraOn
                 if (nextCam) {
                   try {
-                    const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: true })
+                    const stream = await navigator.mediaDevices.getUserMedia({
+                      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+                      video: { width: { ideal: 480 }, height: { ideal: 360 }, frameRate: { ideal: 24, max: 30 } },
+                    })
                     localStreamRef.current = stream
                     stream.getAudioTracks().forEach((t) => (t.enabled = isMicOn))
                     setIsCameraOn(true)
@@ -2009,7 +2015,12 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                           peerConnectionsRef.current.set(peerUid, pc)
                         }
                         stream.getTracks().forEach((track) => {
-                          pc!.addTrack(track, stream)
+                          const existingSender = pc!.getSenders().find((s) => s.track?.kind === track.kind)
+                          if (existingSender) {
+                            existingSender.replaceTrack(track).catch(() => {})
+                          } else {
+                            pc!.addTrack(track, stream)
+                          }
                         })
                         const offer = await pc.createOffer()
                         await pc.setLocalDescription(offer)
@@ -2072,7 +2083,9 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                 if (next) {
                   try {
                     if (!localStreamRef.current) {
-                      localStreamRef.current = await navigator.mediaDevices.getUserMedia({ audio: true })
+                      localStreamRef.current = await navigator.mediaDevices.getUserMedia({
+                        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+                      })
                     }
                     localStreamRef.current.getAudioTracks().forEach((t) => (t.enabled = true))
                     setIsMicOn(true)
@@ -2170,7 +2183,10 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                 const nextCam = !isCameraOn
                 if (nextCam) {
                   try {
-                    const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: true })
+                    const stream = await navigator.mediaDevices.getUserMedia({
+                      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+                      video: { width: { ideal: 480 }, height: { ideal: 360 }, frameRate: { ideal: 24, max: 30 } },
+                    })
                     localStreamRef.current = stream
                     stream.getAudioTracks().forEach((t) => (t.enabled = isMicOn))
                     setIsCameraOn(true)
@@ -2185,7 +2201,12 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                           peerConnectionsRef.current.set(peerUid, pc)
                         }
                         stream.getTracks().forEach((track) => {
-                          pc!.addTrack(track, stream)
+                          const existingSender = pc!.getSenders().find((s) => s.track?.kind === track.kind)
+                          if (existingSender) {
+                            existingSender.replaceTrack(track).catch(() => {})
+                          } else {
+                            pc!.addTrack(track, stream)
+                          }
                         })
                         const offer = await pc.createOffer()
                         await pc.setLocalDescription(offer)
