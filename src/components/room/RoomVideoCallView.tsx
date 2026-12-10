@@ -74,13 +74,19 @@ export const RoomVideoCallView: React.FC<RoomVideoCallViewProps> = ({
         </button>
       </div>
 
-      {/* Google Meet Participant Grid */}
-      <div className={`flex-1 p-3 overflow-y-auto grid ${gridClass} gap-2.5`}>
-        {/* Local User Tile */}
+      {/* Responsive Bento Grid */}
+      <div className="flex-1 p-3 overflow-y-auto grid grid-cols-2 auto-rows-[minmax(170px,1fr)] gap-2.5">
+        {/* Local User Bento Tile */}
         <div
-          className={`relative rounded-2xl overflow-hidden bg-[#3c4043] flex items-center justify-center min-h-[180px] ${
-            isMicOn ? 'ring-2 ring-[#8ab4f8]' : 'border border-white/10'
-          }`}
+          className={`relative rounded-3xl overflow-hidden bg-[#3c4043] flex items-center justify-center ${
+            totalCount === 1
+              ? 'col-span-2 row-span-2 min-h-[360px]'
+              : totalCount === 2
+              ? 'col-span-2 min-h-[220px]'
+              : totalCount === 3
+              ? 'col-span-2 min-h-[200px]'
+              : 'col-span-1 min-h-[170px]'
+          } ${isMicOn ? 'ring-2 ring-[#8ab4f8]' : 'border border-white/10'}`}
         >
           {isCameraOn && localStream && localStream.getVideoTracks().length > 0 ? (
             <video
@@ -119,18 +125,23 @@ export const RoomVideoCallView: React.FC<RoomVideoCallViewProps> = ({
           </div>
         </div>
 
-        {/* Remote Participants */}
+        {/* Remote Participants Bento Tiles */}
         {remoteEntries.map(([peerUid, stream]) => (
           <div
             key={peerUid}
-            className="relative rounded-2xl overflow-hidden bg-[#3c4043] border border-white/10 flex items-center justify-center min-h-[180px]"
+            className={`relative rounded-3xl overflow-hidden bg-[#3c4043] border border-white/10 flex items-center justify-center ${
+              totalCount === 2 ? 'col-span-2 min-h-[220px]' : 'col-span-1 min-h-[170px]'
+            }`}
           >
             <video
               id={`call-video-${peerUid}`}
               autoPlay
               playsInline
               ref={(el) => {
-                if (el && el.srcObject !== stream) el.srcObject = stream
+                if (el && el.srcObject !== stream) {
+                  el.srcObject = stream
+                  el.play().catch(() => {})
+                }
               }}
               className="w-full h-full object-cover"
             />

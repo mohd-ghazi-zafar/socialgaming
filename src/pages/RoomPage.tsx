@@ -1972,6 +1972,55 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                     localStreamRef.current = stream
                     stream.getAudioTracks().forEach((t) => (t.enabled = isMicOn))
                     setIsCameraOn(true)
+                    if (activeRoom.id.startsWith('ROOM-')) {
+                      const socket = getChatSocket()
+                      for (const peerUid of Array.from(stageMemberUidsRef.current)) {
+                        let pc = peerConnectionsRef.current.get(peerUid)
+                        if (!pc) {
+                          pc = new RTCPeerConnection({
+                            iceServers: [{ urls: 'stun:stun.l.google.com:19302' }],
+                          })
+                          pc.onicecandidate = (e) => {
+                            if (e.candidate) {
+                              socket.emit('room_ice_candidate', {
+                                room_uid: activeRoom.id,
+                                from_member_uid: myRoomMemberUidRef.current || String(myId),
+                                to_member_uid: peerUid,
+                                candidate: e.candidate,
+                              })
+                            }
+                          }
+                          pc.ontrack = (e) => {
+                            const [remoteStream] = e.streams
+                            if (!remoteStream) return
+                            let audio = remoteAudiosRef.current.get(peerUid)
+                            if (!audio) {
+                              audio = new Audio()
+                              audio.autoplay = true
+                              remoteAudiosRef.current.set(peerUid, audio)
+                            }
+                            audio.srcObject = remoteStream
+                            audio.muted = !isSpeakerOn
+                            audio.play().catch(() => {})
+                            if (remoteStream.getVideoTracks().length > 0) {
+                              setRemoteVideoStreams((prev) => ({ ...prev, [peerUid]: remoteStream }))
+                            }
+                          }
+                          peerConnectionsRef.current.set(peerUid, pc)
+                        }
+                        stream.getTracks().forEach((track) => {
+                          pc!.addTrack(track, stream)
+                        })
+                        const offer = await pc.createOffer()
+                        await pc.setLocalDescription(offer)
+                        socket.emit('room_audio_offer', {
+                          room_uid: activeRoom.id,
+                          from_member_uid: myRoomMemberUidRef.current || String(myId),
+                          to_member_uid: peerUid,
+                          offer,
+                        })
+                      }
+                    }
                   } catch {
                     showToast('Camera permission denied')
                   }
