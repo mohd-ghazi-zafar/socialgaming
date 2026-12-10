@@ -57,6 +57,7 @@ import {
   leaveLiveRoom,
   emitRoomMicToggle,
 } from '../services/chatSocket'
+import { RoomVideoCallView } from '../components/room/RoomVideoCallView'
 import { FlagSA, FlagEG } from '../components/common/SvgIcons'
 
 interface RoomPageProps {
@@ -144,6 +145,7 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
   const [isSpeakerOn, setIsSpeakerOn] = useState(true)
   const [remoteVideoStreams, setRemoteVideoStreams] = useState<Record<string, MediaStream>>({})
   const [expandedVideoPeer, setExpandedVideoPeer] = useState<string | null>(null)
+  const [isVideoCallPageOpen, setIsVideoCallPageOpen] = useState(false)
   const [roomMessages, setRoomMessages] = useState<RoomChatMessage[]>([])
   const [roomInput, setRoomInput] = useState('')
   const [isGiftDrawerOpen, setIsGiftDrawerOpen] = useState(false)
@@ -1275,6 +1277,15 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
               <div className="flex items-center gap-1.5 shrink-0">
                 <button
                   type="button"
+                  onClick={() => setIsVideoCallPageOpen(true)}
+                  className="px-2.5 py-1 rounded-full bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-300 border border-indigo-500/40 text-[10.5px] font-bold flex items-center gap-1 cursor-pointer transition-colors"
+                  title="Open Video Call View"
+                >
+                  <Video className="w-3 h-3" />
+                  <span>Video</span>
+                </button>
+                <button
+                  type="button"
                   onClick={() => setIsMembersModalOpen(true)}
                   className="px-2.5 py-1 rounded-full bg-[#0a2921] hover:bg-[#0e362c] text-teal-300 border border-emerald-700/50 text-[10.5px] font-bold flex items-center gap-1 cursor-pointer transition-colors"
                   title="Invite & Manage Members"
@@ -1933,6 +1944,51 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                 </div>
               </div>
             </div>
+          )}
+
+          {/* Full-Screen Video Calling Page */}
+          {isVideoCallPageOpen && (
+            <RoomVideoCallView
+              roomTitle={activeRoom.title}
+              myName={myName}
+              localStream={localStreamRef.current}
+              remoteStreams={remoteVideoStreams}
+              isMicOn={isMicOn}
+              isCameraOn={isCameraOn}
+              isSpeakerOn={isSpeakerOn}
+              onToggleMic={() => {
+                const next = !isMicOn
+                setIsMicOn(next)
+                if (localStreamRef.current) {
+                  localStreamRef.current.getAudioTracks().forEach((t) => (t.enabled = next))
+                }
+                if (activeRoom.id.startsWith('ROOM-')) emitRoomMicToggle(activeRoom.id, next)
+              }}
+              onToggleCamera={async () => {
+                const nextCam = !isCameraOn
+                if (nextCam) {
+                  try {
+                    const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: true })
+                    localStreamRef.current = stream
+                    stream.getAudioTracks().forEach((t) => (t.enabled = isMicOn))
+                    setIsCameraOn(true)
+                  } catch {
+                    showToast('Camera permission denied')
+                  }
+                } else {
+                  if (localStreamRef.current) {
+                    localStreamRef.current.getVideoTracks().forEach((t) => t.stop())
+                  }
+                  setIsCameraOn(false)
+                }
+              }}
+              onToggleSpeaker={() => setIsSpeakerOn((prev) => !prev)}
+              onBackToStage={() => setIsVideoCallPageOpen(false)}
+              onLeaveRoom={() => {
+                setIsVideoCallPageOpen(false)
+                setActiveRoom(null)
+              }}
+            />
           )}
 
           {/* 5. Bottom Control Dock */}
