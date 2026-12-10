@@ -261,9 +261,9 @@ export function emitGroupRecordingVoice(groupId: number | string, senderId: numb
 
 // ==================== LIVE ROOM SOCKET HELPERS ====================
 
-export function joinLiveRoom(roomUid: string, userId: number) {
+export function joinLiveRoom(roomUid: string, userId: number, callback?: (res: any) => void) {
   const s = getChatSocket()
-  s.emit('join_live_room', { room_uid: roomUid, user_id: userId, room_member_uid: String(userId) })
+  s.emit('join_live_room', { room_uid: roomUid, user_id: userId }, callback)
 }
 
 export function leaveLiveRoom(roomUid: string) {
