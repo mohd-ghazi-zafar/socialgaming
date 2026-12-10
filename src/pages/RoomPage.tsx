@@ -430,6 +430,21 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
     setIsSpeakerOn(true)
     setInvitedUserIds(new Set(room.memberIds || []))
 
+    // Request microphone permission upfront when entering a room
+    if (navigator?.mediaDevices?.getUserMedia && !localStreamRef.current) {
+      navigator.mediaDevices
+        .getUserMedia({ audio: true })
+        .then((stream) => {
+          localStreamRef.current = stream
+          stream.getAudioTracks().forEach((t) => {
+            t.enabled = Boolean(room.isMine)
+          })
+        })
+        .catch(() => {
+          showToast('Microphone permission denied — allow mic access for voice')
+        })
+    }
+
     const token = getAuthToken()
     if (token && room.id.startsWith('ROOM-')) {
       addRoomMemberApi(room.id, myId, token).catch(() => {})
