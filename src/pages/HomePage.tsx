@@ -1,8 +1,9 @@
 import React, { useState } from 'react'
+import { useTheme } from '../services/themeContext'
 import { TopTopHeader } from '../components/layout/TopTopHeader'
 import { CasualGamesHeader } from '../components/home/CasualGamesHeader'
 import { GameCardsGrid } from '../components/home/GameCardsGrid'
-import { FindFriendSection } from '../components/home/FindFriendSection'
+import { HomeRoomsSection } from '../components/home/HomeRoomsSection'
 import { CreateRoomModal } from '../components/rooms/CreateRoomModal'
 import type { CreateRoomConfig, GameType } from '../types/contracts'
 
@@ -49,7 +50,7 @@ export const HomePage: React.FC<HomePageProps> = ({
   }
 
   return (
-    <div className="relative w-full max-w-[471px] mx-auto select-none bg-[#031914] min-h-full">
+    <div className="relative w-full max-w-[471px] mx-auto select-none min-h-full transition-colors duration-200 bg-[var(--bg-primary)] text-[var(--text-primary)]">
       {/* 1. Authentic TopTop Header Bar with Real SVGs & Interactive Controls */}
       <TopTopHeader
         user={user}
@@ -67,10 +68,10 @@ export const HomePage: React.FC<HomePageProps> = ({
       {/* 3. Six 3D Game Cards with Arabesque Crests & SVG Art */}
       <GameCardsGrid onSelectGame={handleSelectGame} />
 
-      {/* 4. Active Friends Rooms (Find Friend List) */}
-      <FindFriendSection
+      {/* 4. User's Rooms List */}
+      <HomeRoomsSection
         onJoinRoom={(roomId) => onJoinRoomSession(roomId)}
-        onOpenMessages={onOpenMessages}
+        onCreateRoom={() => setIsCreateModalOpen(true)}
       />
 
       {/* Create Room Modal */}

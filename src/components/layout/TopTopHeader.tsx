@@ -1,5 +1,6 @@
 import React from 'react'
-import { Search } from 'lucide-react'
+import { Search, Sun, Moon } from 'lucide-react'
+import { useTheme } from '../../services/themeContext'
 import {
   CoinIcon,
   GiftBoxIcon,
@@ -26,21 +27,28 @@ export const TopTopHeader: React.FC<TopTopHeaderProps> = ({
   onSearchClick,
   onProfileClick,
 }) => {
+  const { isDark, toggleTheme } = useTheme()
   const displayName = user?.name || 'Player'
   const avatarInitial = displayName.trim().charAt(0).toUpperCase() || 'U'
 
   return (
-    <header className="relative w-full bg-[#041d18] overflow-hidden select-none">
-      {/* Decorative Night Skyline & Lanterns SVG Vector Backdrop */}
-      <div className="absolute inset-0 pointer-events-none opacity-40">
-        <LanternsHeaderBg className="w-full h-full object-cover" />
-      </div>
+    <header
+      className={`relative w-full overflow-hidden select-none transition-colors duration-200 ${
+        isDark ? 'bg-[#041B15]' : 'bg-[#EBF0F5]/95 backdrop-blur-md border-b border-white/60'
+      }`}
+    >
+      {/* Decorative Night Skyline & Lanterns SVG Vector Backdrop (Dark Mode only) */}
+      {isDark && (
+        <div className="absolute inset-0 pointer-events-none opacity-40">
+          <LanternsHeaderBg className="w-full h-full object-cover" />
+        </div>
+      )}
 
-      <div className="relative z-10 px-4 pt-3 pb-3 flex flex-col gap-2">
+      <div className="relative z-10 px-5 pt-4 pb-4 flex flex-col gap-3">
         {/* Top App Bar with Controls */}
-        <div className="flex items-center justify-between">
-          {/* Left: Avatar 'L', Coin Pill, and Gift Box */}
-          <div className="flex items-center gap-2.5">
+        <div className="flex items-center justify-between gap-3">
+          {/* Left: Avatar, Coin Pill, and Gift Box */}
+          <div className="flex items-center gap-3">
             {/* Dynamic Profile Avatar Button */}
             <button
               type="button"
@@ -65,12 +73,16 @@ export const TopTopHeader: React.FC<TopTopHeaderProps> = ({
             <button
               type="button"
               onClick={onWalletClick}
-              className="flex items-center gap-1.5 bg-[#032922]/85 border border-emerald-600/40 rounded-full py-1 px-2.5 shadow-inner cursor-pointer transition-transform active:scale-95 hover:border-emerald-500"
+              className="neu-btn flex items-center gap-1.5 rounded-full py-1 px-2.5 cursor-pointer text-[var(--text-primary)]"
               title="Wallet Balance"
             >
               <CoinIcon className="w-4 h-4" />
-              <span className="text-xs font-bold text-white tracking-wide">{coins}</span>
-              <span className="w-4 h-4 rounded-full bg-teal-400 text-[#041d18] font-black text-xs flex items-center justify-center leading-none">
+              <span className="text-xs font-bold tracking-wide">{coins}</span>
+              <span
+                className={`w-4 h-4 rounded-full font-black text-xs flex items-center justify-center leading-none ${
+                  isDark ? 'bg-teal-400 text-[#041d18]' : 'bg-[#007AFF] text-white'
+                }`}
+              >
                 +
               </span>
             </button>
@@ -86,8 +98,8 @@ export const TopTopHeader: React.FC<TopTopHeaderProps> = ({
             </button>
           </div>
 
-          {/* Right: TOP1 Leaderboard & Search */}
-          <div className="flex items-center gap-2.5">
+          {/* Right: TOP1 Leaderboard, Theme Toggle & Search */}
+          <div className="flex items-center gap-3">
             {/* TOP 1 Profile Badge */}
             <button
               type="button"
@@ -98,11 +110,23 @@ export const TopTopHeader: React.FC<TopTopHeaderProps> = ({
               <Top1RankBadge className="w-8 h-8" />
             </button>
 
+            {/* Theme Toggle Button */}
+            <button
+              type="button"
+              onClick={toggleTheme}
+              className={`neu-btn w-8 h-8 rounded-full flex items-center justify-center cursor-pointer ${
+                isDark ? 'text-amber-300' : 'text-[#1D1D1F]'
+              }`}
+              title={isDark ? 'Switch to Light Theme' : 'Switch to Dark Theme'}
+            >
+              {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+            </button>
+
             {/* Search Glass Button */}
             <button
               type="button"
               onClick={onSearchClick}
-              className="w-8 h-8 rounded-full bg-black/20 hover:bg-black/35 flex items-center justify-center text-white/90 hover:text-white transition-colors cursor-pointer active:scale-95"
+              className="neu-btn w-8 h-8 rounded-full flex items-center justify-center cursor-pointer text-[var(--text-primary)]"
               title="Search"
             >
               <Search className="w-5 h-5 stroke-[2.2]" />

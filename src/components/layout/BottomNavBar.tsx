@@ -1,5 +1,6 @@
 import React from 'react'
 import type { AppTab } from '../../types/contracts'
+import { useTheme } from '../../services/themeContext'
 import {
   GamepadNavIcon,
   AudioRoomNavIcon,
@@ -48,15 +49,16 @@ export const BottomNavBar: React.FC<BottomNavBarProps> = ({
     },
   ]
 
-  const isWhiteNav = currentTab === 'messages'
+  const { isDark } = useTheme()
+  const isWhiteNav = currentTab === 'messages' || !isDark
 
   return (
     <nav className="fixed bottom-0 left-0 right-0 z-50 flex justify-center pointer-events-auto">
       <div
-        className={`w-full max-w-[471px] ${
+        className={`w-full max-w-[471px] transition-colors duration-200 ${
           isWhiteNav
-            ? 'bg-white border-t border-slate-100 shadow-[0_-4px_16px_rgba(0,0,0,0.05)]'
-            : 'bg-[#0c2420]/95 backdrop-blur-md border-t border-emerald-900/40 shadow-2xl'
+            ? 'bg-[#EBF0F5]/95 backdrop-blur-md border-t border-white/60 shadow-[0_-6px_16px_rgba(163,177,198,0.35)]'
+            : 'bg-[#07241C]/95 backdrop-blur-md border-t border-emerald-900/40 shadow-[0_-6px_16px_rgba(0,0,0,0.6)]'
         } px-2 py-2 flex items-center justify-around`}
       >
         {tabs.map((tab) => {

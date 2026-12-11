@@ -8,6 +8,8 @@ import {
   Wallet,
   Tag,
   Crown,
+  Star,
+  Rocket,
   Gift,
   Shield,
   Gem,
@@ -201,7 +203,7 @@ export const AccountPage: React.FC<AccountPageProps> = ({
   ]
 
   return (
-    <div className="relative w-full max-w-[471px] mx-auto select-none bg-[#031914] min-h-screen text-white pb-8">
+    <div className="relative w-full max-w-[471px] mx-auto select-none bg-[var(--bg-primary)] text-[var(--text-primary)] min-h-screen pb-8 transition-colors duration-200">
       {/* Profile Header Card */}
       <div className="px-4 pt-5 pb-3">
         <div className="flex items-center justify-between">
@@ -224,7 +226,7 @@ export const AccountPage: React.FC<AccountPageProps> = ({
             {/* Name, Verified Tick & ID */}
             <div className="flex flex-col gap-0.5 min-w-0">
               <div className="flex items-center gap-1.5">
-                <span className="text-lg font-black text-white truncate max-w-[170px]">
+                <span className="text-lg font-black text-[var(--text-primary)] truncate max-w-[170px]">
                   {displayName}
                 </span>
                 {/* Blue Verified Checkmark */}
@@ -234,13 +236,13 @@ export const AccountPage: React.FC<AccountPageProps> = ({
               </div>
 
               <div className="flex items-center gap-2">
-                <span className="text-xs text-slate-400 font-mono">
+                <span className="text-xs text-[var(--text-muted)] font-mono">
                   ID:{displayId}
                 </span>
                 <button
                   type="button"
                   onClick={handleCopyId}
-                  className="text-slate-400 hover:text-white transition-colors cursor-pointer"
+                  className="text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
                   title="Copy ID"
                 >
                   {copiedId ? (
@@ -252,8 +254,9 @@ export const AccountPage: React.FC<AccountPageProps> = ({
               </div>
 
               {/* Star Rating Badges */}
-              <div className="flex items-center gap-1 text-amber-400 text-xs">
-                <span>⭐⭐</span>
+              <div className="flex items-center gap-1 text-amber-400">
+                <Star className="w-3.5 h-3.5 fill-amber-400" />
+                <Star className="w-3.5 h-3.5 fill-amber-400" />
               </div>
             </div>
           </div>
@@ -262,44 +265,44 @@ export const AccountPage: React.FC<AccountPageProps> = ({
           <button
             type="button"
             onClick={handleOpenEdit}
-            className="flex items-center gap-1 bg-[#092922] hover:bg-[#0e3b31] active:scale-95 border border-emerald-700/50 rounded-full px-3 py-1.5 text-xs font-bold text-white shadow-sm cursor-pointer transition-all shrink-0"
+            className="neu-btn flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold text-[var(--text-primary)] cursor-pointer shrink-0"
           >
-            <Edit2 className="w-3.5 h-3.5 text-emerald-300" />
+            <Edit2 className="w-3.5 h-3.5 text-[var(--accent)]" />
             <span>Edit</span>
           </button>
         </div>
 
         {/* Tribe Banner Card */}
-        <div className="mt-4 rounded-2xl bg-gradient-to-r from-blue-950 via-[#0e2738] to-indigo-950 border border-blue-800/40 p-3 shadow-lg flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-xl bg-emerald-800/80 border border-emerald-500/60 flex items-center justify-center text-xl shadow-inner">
-              🛡️
+        <div className="neu-card mt-4 rounded-2xl p-3.5 flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="neu-inset w-11 h-11 rounded-xl flex items-center justify-center text-[var(--accent)]">
+              <Shield className="w-5 h-5" />
             </div>
-            <div className="flex flex-col gap-0.5">
+            <div className="flex flex-col gap-1">
               <div className="flex items-center gap-1.5">
-                <span className="text-xs font-black text-blue-200">
+                <span className="text-xs font-black text-[var(--text-primary)]">
                   {currentUser?.clan_name || 'UADA Community Tribe'}
                 </span>
               </div>
               <div className="flex items-center gap-1.5 text-[9.5px]">
-                <span className="bg-emerald-600/70 text-white px-1.5 py-0.2 rounded-full font-bold">
+                <span className="bg-[var(--accent)] text-white px-2 py-0.5 rounded-full font-bold">
                   {currentUser?.level ? `Lv.${currentUser.level}` : 'Lv.1'}
                 </span>
-                <span className="bg-slate-700 text-slate-200 px-1.5 py-0.2 rounded-full font-bold">
+                <span className="neu-inset text-[var(--text-muted)] px-2 py-0.5 rounded-full font-bold">
                   {currentUser?.rank || 'Player'}
                 </span>
               </div>
             </div>
           </div>
 
-          <div className="text-2xl animate-bounce">
-            🚀
+          <div className="neu-inset w-9 h-9 rounded-full flex items-center justify-center text-[var(--accent)]">
+            <Rocket className="w-4 h-4" />
           </div>
         </div>
       </div>
 
       {/* Profile Menu Actions List */}
-      <div className="px-3 space-y-1.5">
+      <div className="px-3.5 space-y-2.5 mt-1">
         {menuItems.map((item) => {
           const Icon = item.icon
 
@@ -308,11 +311,11 @@ export const AccountPage: React.FC<AccountPageProps> = ({
               key={item.id}
               type="button"
               onClick={() => console.debug(`Opening ${item.label}...`)}
-              className="w-full bg-[#08231e]/80 hover:bg-[#0d2e27] active:bg-[#08231e] rounded-xl px-4 py-3 flex items-center justify-between transition-colors cursor-pointer border border-emerald-950/40 shadow-xs"
+              className="neu-card w-full active:scale-[0.99] rounded-2xl px-4 py-3.5 flex items-center justify-between cursor-pointer"
             >
               <div className="flex items-center gap-3">
                 <Icon className={`w-5 h-5 ${item.iconColor}`} />
-                <span className="text-sm font-semibold text-white/90">
+                <span className="text-sm font-semibold text-[var(--text-primary)]">
                   {item.label}
                 </span>
               </div>
@@ -345,11 +348,11 @@ export const AccountPage: React.FC<AccountPageProps> = ({
                 .catch(() => setBlockedUsers([]))
             }
           }}
-          className="w-full bg-[#08231e]/80 hover:bg-[#0d2e27] rounded-xl px-4 py-3 flex items-center justify-between transition-colors cursor-pointer border border-emerald-950/40 shadow-xs"
+          className="neu-card w-full active:scale-[0.99] rounded-2xl px-4 py-3.5 flex items-center justify-between cursor-pointer"
         >
           <div className="flex items-center gap-3">
-            <Ban className="w-5 h-5 text-rose-400" />
-            <span className="text-sm font-semibold text-white/90">Blocked Users</span>
+            <Ban className="w-5 h-5 text-rose-500" />
+            <span className="text-sm font-semibold text-[var(--text-primary)]">Blocked Users</span>
           </div>
           <ChevronRight className="w-4 h-4 text-slate-500" />
         </button>
@@ -365,11 +368,11 @@ export const AccountPage: React.FC<AccountPageProps> = ({
                 .catch(() => setMyReports([]))
             }
           }}
-          className="w-full bg-[#08231e]/80 hover:bg-[#0d2e27] rounded-xl px-4 py-3 flex items-center justify-between transition-colors cursor-pointer border border-emerald-950/40 shadow-xs"
+          className="neu-card w-full active:scale-[0.99] rounded-2xl px-4 py-3.5 flex items-center justify-between cursor-pointer"
         >
           <div className="flex items-center gap-3">
-            <Flag className="w-5 h-5 text-amber-400" />
-            <span className="text-sm font-semibold text-white/90">My Reports</span>
+            <Flag className="w-5 h-5 text-amber-500" />
+            <span className="text-sm font-semibold text-[var(--text-primary)]">My Reports</span>
           </div>
           <ChevronRight className="w-4 h-4 text-slate-500" />
         </button>
@@ -382,7 +385,7 @@ export const AccountPage: React.FC<AccountPageProps> = ({
               clearStoredAuth()
               onLogout()
             }}
-            className="w-full mt-4 bg-rose-950/40 hover:bg-rose-900/60 active:scale-98 border border-rose-800/40 rounded-xl px-4 py-3 flex items-center justify-center gap-2 text-rose-300 font-bold text-sm transition-all cursor-pointer shadow-md"
+            className="neu-card w-full mt-4 active:scale-[0.98] rounded-2xl px-4 py-3.5 flex items-center justify-center gap-2 text-rose-500 font-bold text-sm cursor-pointer"
           >
             <LogOut className="w-4 h-4" />
             <span>Sign Out / Switch Account</span>

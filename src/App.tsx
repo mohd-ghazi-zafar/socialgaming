@@ -13,6 +13,7 @@ import { SearchPage } from './pages/SearchPage'
 import { AccountPage } from './pages/AccountPage'
 import { getStoredAuth, setStoredAuth, clearStoredAuth, parseJwt } from './services/api'
 import { connectChatUser, disconnectChatSocket } from './services/chatSocket'
+import { ThemeProvider } from './services/themeContext'
 import type { AppTab, GameType, DirectoryUser } from './types/contracts'
 
 type ScreenState = 'splash' | 'main' | 'register' | 'id-login' | 'platform'
@@ -81,7 +82,8 @@ export default function App() {
   }
 
   return (
-    <DeviceSimulator>
+    <ThemeProvider>
+      <DeviceSimulator>
       {/* 1. Vector Splash Screen */}
       {currentScreen === 'splash' && (
         <SplashScreen
@@ -189,5 +191,6 @@ export default function App() {
         </AppLayout>
       )}
     </DeviceSimulator>
+    </ThemeProvider>
   )
 }

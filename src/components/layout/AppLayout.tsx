@@ -1,6 +1,7 @@
 import React from 'react'
 import type { AppTab } from '../../types/contracts'
 import { BottomNavBar } from './BottomNavBar'
+import { useTheme } from '../../services/themeContext'
 
 interface AppLayoutProps {
   currentTab: AppTab
@@ -20,13 +21,16 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   unreadMessagesCount = 3,
   children,
 }) => {
+  const { isDark } = useTheme()
   const isSearch = currentTab === 'search'
   const isWhiteBg = currentTab === 'search' || currentTab === 'messages'
 
   return (
     <div
-      className={`relative min-h-screen ${
-        isWhiteBg ? 'bg-white text-slate-900' : 'bg-[#031914] text-white'
+      className={`relative min-h-screen transition-colors duration-200 ${
+        isWhiteBg
+          ? 'bg-white text-slate-900'
+          : 'bg-[var(--bg-primary)] text-[var(--text-primary)]'
       } flex flex-col antialiased select-none font-sans overflow-x-hidden`}
     >
       {/* Main Viewport Content */}

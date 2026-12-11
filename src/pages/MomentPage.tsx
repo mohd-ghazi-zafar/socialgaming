@@ -1,9 +1,13 @@
 import React, { useState, useEffect, useRef } from 'react'
+import { useTheme } from '../services/themeContext'
 import {
   Heart,
   MessageCircle,
   UserPlus,
   Edit3,
+  Camera,
+  RotateCw,
+  Crop,
   Send,
   Check,
   Image as ImageIcon,
@@ -56,6 +60,15 @@ export const MomentPage: React.FC = () => {
 
   // Post Moment Form States (supports multiple photo uploads)
   const [isPosting, setIsPosting] = useState(false)
+  const [editingPhotoIdx, setEditingPhotoIdx] = useState<number | null>(null)
+  const [photoTransforms, setPhotoTransforms] = useState<
+    Record<
+      number,
+      { rotate: number; aspect: '1:1' | '4:5' | '16:9' | 'custom'; zoom?: number; panX?: number; panY?: number }
+    >
+  >({})
+  const dragStartRef = useRef<{ x: number; y: number; panX: number; panY: number } | null>(null)
+  const pinchStartDistRef = useRef<{ dist: number; zoom: number } | null>(null)
   const [caption, setCaption] = useState('')
   const [selectedFiles, setSelectedFiles] = useState<File[]>([])
   const [previewUrls, setPreviewUrls] = useState<string[]>([])
@@ -269,30 +282,35 @@ export const MomentPage: React.FC = () => {
 
   const currentUserId = getStoredAuth()?.user?.id
 
+  const { isDark } = useTheme()
   return (
-    <div className="relative w-full max-w-[471px] mx-auto select-none bg-[#031914] min-h-screen text-white pb-6 font-sans">
+    <div className="relative w-full max-w-[471px] mx-auto select-none bg-[var(--bg-primary)] text-[var(--text-primary)] min-h-screen pb-6 font-sans transition-colors duration-200">
       {/* Toast Alert */}
       {toastMsg && (
-        <div className="fixed top-5 left-1/2 -translate-x-1/2 z-50 bg-[#00dfb6] text-[#06201a] px-4 py-2 rounded-full font-bold text-xs shadow-xl animate-fade-in">
+        <div className="fixed top-5 left-1/2 -translate-x-1/2 z-50 bg-[var(--accent)] text-white px-4 py-2 rounded-full font-bold text-xs shadow-xl animate-fade-in">
           {toastMsg}
         </div>
       )}
 
       {/* Top Header */}
-      <div className="px-4 pt-3 pb-2 flex items-center justify-between border-b border-emerald-950/60 bg-[#06201a] sticky top-0 z-30">
+      <div
+        className={`px-5 pt-4 pb-3.5 flex items-center justify-between border-b sticky top-0 z-30 transition-colors duration-200 ${
+          isDark ? 'border-emerald-950/60 bg-[#07241C]/95' : 'border-white/60 bg-[#EBF0F5]/95 backdrop-blur-md'
+        }`}
+      >
         <div className="flex items-center gap-5 text-sm font-bold">
           <button
             type="button"
             onClick={() => setActiveSubTab('mine')}
             className={`transition-colors cursor-pointer ${
               activeSubTab === 'mine'
-                ? 'text-white font-black text-base relative'
-                : 'text-slate-400 hover:text-white'
+                ? 'text-[var(--text-primary)] font-black text-base relative'
+                : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
             }`}
           >
             Mine
             {activeSubTab === 'mine' && (
-              <span className="absolute -bottom-2.5 inset-x-0 h-0.5 bg-[#00dfb6] rounded-full" />
+              <span className="absolute -bottom-2.5 inset-x-0 h-0.5 bg-[var(--accent)] rounded-full" />
             )}
           </button>
           <button
@@ -300,13 +318,13 @@ export const MomentPage: React.FC = () => {
             onClick={() => setActiveSubTab('recommended')}
             className={`transition-colors cursor-pointer ${
               activeSubTab === 'recommended'
-                ? 'text-white font-black text-base relative'
-                : 'text-slate-400 hover:text-white'
+                ? 'text-[var(--text-primary)] font-black text-base relative'
+                : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
             }`}
           >
             Recommended
             {activeSubTab === 'recommended' && (
-              <span className="absolute -bottom-2.5 inset-x-0 h-0.5 bg-[#00dfb6] rounded-full" />
+              <span className="absolute -bottom-2.5 inset-x-0 h-0.5 bg-[var(--accent)] rounded-full" />
             )}
           </button>
         </div>
@@ -314,27 +332,280 @@ export const MomentPage: React.FC = () => {
         <button
           type="button"
           onClick={() => setIsPosting(!isPosting)}
-          className="text-[#00dfb6] hover:text-[#2dd4bf] transition-colors cursor-pointer flex items-center gap-1.5 text-xs font-bold bg-[#092b23] px-3.5 py-1.5 rounded-full border border-teal-800/40 shadow-xs"
+          className="neu-btn w-9 h-9 rounded-full flex items-center justify-center text-[var(--text-primary)] cursor-pointer transition-all"
           title="Share Moment"
         >
-          <Edit3 className="w-3.5 h-3.5" />
-          <span>Post</span>
+          <Camera className="w-4 h-4 stroke-[2.2]" />
         </button>
       </div>
 
-      {/* Write New Post Drawer */}
+      {/* Full-Screen Tip-to-Tip Instagram/X Style Composer Overlay */}
       {isPosting && (
         <form
           onSubmit={handleCreatePost}
-          className="p-3.5 bg-[#07241e] border-b border-emerald-900/50 space-y-3 animate-slide-down"
+          className="fixed inset-0 z-50 max-w-[471px] mx-auto bg-[var(--bg-primary)] text-[var(--text-primary)] flex flex-col animate-slide-down"
         >
-          <textarea
-            value={caption}
-            onChange={(e) => setCaption(e.target.value)}
-            placeholder="Share a gaming moment with the UADA community..."
-            rows={2}
-            className="w-full bg-[#051c17] border border-emerald-700/50 rounded-xl p-3 text-xs text-white placeholder-slate-400 focus:outline-none focus:border-[#00dfb6] resize-none"
-          />
+          {/* Overlay Top Bar */}
+          <div className="px-4 py-3.5 flex items-center justify-between border-b border-black/5 dark:border-white/10">
+            <button
+              type="button"
+              onClick={() => {
+                setIsPosting(false)
+                setEditingPhotoIdx(null)
+              }}
+              className="neu-btn w-8 h-8 rounded-full flex items-center justify-center text-[var(--text-primary)] cursor-pointer"
+              title="Close"
+            >
+              <X className="w-4 h-4" />
+            </button>
+            <span className="text-sm font-extrabold tracking-tight">New Moment</span>
+            <button
+              type="submit"
+              disabled={isSubmitting || (!caption.trim() && selectedFiles.length === 0)}
+              className="px-4 py-1.5 rounded-full bg-[var(--accent)] disabled:opacity-40 text-white text-xs font-black cursor-pointer transition-all active:scale-95"
+            >
+              {isSubmitting ? 'Sharing...' : 'Share'}
+            </button>
+          </div>
+
+          {/* Composer Body */}
+          <div className="flex-1 overflow-y-auto p-4 space-y-4">
+            <textarea
+              value={caption}
+              onChange={(e) => setCaption(e.target.value)}
+              placeholder="What's happening in your gaming world?"
+              rows={4}
+              className="neu-inset w-full rounded-2xl p-3.5 text-[13px] text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/40 resize-none"
+            />
+
+            {/* Traditional Full-Screen Photo Editor Modal */}
+            {editingPhotoIdx !== null && previewUrls[editingPhotoIdx] && (
+              <div className="fixed inset-0 left-1/2 -translate-x-1/2 w-full z-[70] max-w-[471px] bg-black text-white flex flex-col">
+                <div className="px-4 py-3.5 flex items-center justify-between border-b border-white/10">
+                  <button
+                    type="button"
+                    onClick={() => setEditingPhotoIdx(null)}
+                    className="text-xs font-semibold text-white/70 hover:text-white cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <span className="text-sm font-bold">Edit Photo #{editingPhotoIdx + 1}</span>
+                  <button
+                    type="button"
+                    onClick={() => setEditingPhotoIdx(null)}
+                    className="text-xs font-bold text-[#007AFF] cursor-pointer"
+                  >
+                    Done
+                  </button>
+                </div>
+
+                <div className="flex-1 flex flex-col items-center justify-center p-6 overflow-hidden gap-4">
+                  <div
+                    onPointerDown={(e) => {
+                      if (e.pointerType === 'touch') return
+                      const cur = photoTransforms[editingPhotoIdx]
+                      dragStartRef.current = {
+                        x: e.clientX,
+                        y: e.clientY,
+                        panX: cur?.panX || 0,
+                        panY: cur?.panY || 0,
+                      }
+                    }}
+                    onPointerMove={(e) => {
+                      if (!dragStartRef.current || e.pointerType === 'touch') return
+                      const dx = e.clientX - dragStartRef.current.x
+                      const dy = e.clientY - dragStartRef.current.y
+                      const nextX = dragStartRef.current.panX + dx
+                      const nextY = dragStartRef.current.panY + dy
+                      setPhotoTransforms((prev) => ({
+                        ...prev,
+                        [editingPhotoIdx]: {
+                          rotate: prev[editingPhotoIdx]?.rotate || 0,
+                          aspect: prev[editingPhotoIdx]?.aspect || '1:1',
+                          zoom: prev[editingPhotoIdx]?.zoom || 1,
+                          panX: nextX,
+                          panY: nextY,
+                        },
+                      }))
+                    }}
+                    onPointerUp={() => {
+                      dragStartRef.current = null
+                    }}
+                    onTouchStart={(e) => {
+                      if (e.touches.length === 2) {
+                        const dx = e.touches[0].clientX - e.touches[1].clientX
+                        const dy = e.touches[0].clientY - e.touches[1].clientY
+                        pinchStartDistRef.current = {
+                          dist: Math.hypot(dx, dy),
+                          zoom: photoTransforms[editingPhotoIdx]?.zoom || 1,
+                        }
+                        dragStartRef.current = null
+                      } else if (e.touches.length === 1) {
+                        const cur = photoTransforms[editingPhotoIdx]
+                        dragStartRef.current = {
+                          x: e.touches[0].clientX,
+                          y: e.touches[0].clientY,
+                          panX: cur?.panX || 0,
+                          panY: cur?.panY || 0,
+                        }
+                      }
+                    }}
+                    onTouchMove={(e) => {
+                      if (e.touches.length === 2 && pinchStartDistRef.current) {
+                        const dx = e.touches[0].clientX - e.touches[1].clientX
+                        const dy = e.touches[0].clientY - e.touches[1].clientY
+                        const dist = Math.hypot(dx, dy)
+                        const nextZoom = Math.min(
+                          3,
+                          Math.max(1, pinchStartDistRef.current.zoom * (dist / pinchStartDistRef.current.dist))
+                        )
+                        setPhotoTransforms((prev) => ({
+                          ...prev,
+                          [editingPhotoIdx]: {
+                            rotate: prev[editingPhotoIdx]?.rotate || 0,
+                            aspect: prev[editingPhotoIdx]?.aspect || '1:1',
+                            panX: prev[editingPhotoIdx]?.panX || 0,
+                            panY: prev[editingPhotoIdx]?.panY || 0,
+                            zoom: nextZoom,
+                          },
+                        }))
+                      } else if (e.touches.length === 1 && dragStartRef.current) {
+                        const dx = e.touches[0].clientX - dragStartRef.current.x
+                        const dy = e.touches[0].clientY - dragStartRef.current.y
+                        const nextX = dragStartRef.current.panX + dx
+                        const nextY = dragStartRef.current.panY + dy
+                        setPhotoTransforms((prev) => ({
+                          ...prev,
+                          [editingPhotoIdx]: {
+                            rotate: prev[editingPhotoIdx]?.rotate || 0,
+                            aspect: prev[editingPhotoIdx]?.aspect || '1:1',
+                            zoom: prev[editingPhotoIdx]?.zoom || 1,
+                            panX: nextX,
+                            panY: nextY,
+                          },
+                        }))
+                      }
+                    }}
+                    onTouchEnd={() => {
+                      dragStartRef.current = null
+                      pinchStartDistRef.current = null
+                    }}
+                    className={`relative w-full max-w-[340px] touch-none cursor-grab active:cursor-grabbing ${
+                      photoTransforms[editingPhotoIdx]?.aspect === '4:5'
+                        ? 'aspect-[4/5]'
+                        : photoTransforms[editingPhotoIdx]?.aspect === '16:9'
+                        ? 'aspect-video'
+                        : photoTransforms[editingPhotoIdx]?.aspect === 'custom'
+                        ? 'aspect-[3/4]'
+                        : 'aspect-square'
+                    } rounded-xl overflow-hidden bg-black flex items-center justify-center border border-white/25`}
+                  >
+                    <img
+                      src={previewUrls[editingPhotoIdx]}
+                      alt={`Edit ${editingPhotoIdx + 1}`}
+                      draggable={false}
+                      style={{
+                        transform: `translate(${photoTransforms[editingPhotoIdx]?.panX || 0}px, ${
+                          photoTransforms[editingPhotoIdx]?.panY || 0
+                        }px) rotate(${photoTransforms[editingPhotoIdx]?.rotate || 0}deg) scale(${
+                          photoTransforms[editingPhotoIdx]?.zoom || 1
+                        })`,
+                      }}
+                      className={`w-full h-full select-none ${
+                        photoTransforms[editingPhotoIdx]?.aspect === 'custom'
+                          ? 'object-contain'
+                          : 'object-cover'
+                      }`}
+                    />
+
+                    {/* Rule-of-Thirds 3x3 Crop Grid Overlay */}
+                    <div className="absolute inset-0 pointer-events-none grid grid-cols-3 grid-rows-3">
+                      {Array.from({ length: 9 }).map((_, cellIdx) => (
+                        <div
+                          key={cellIdx}
+                          className="border border-white/25"
+                        />
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Custom Zoom / Crop Slider */}
+                  {photoTransforms[editingPhotoIdx]?.aspect === 'custom' && (
+                    <div className="w-full max-w-[300px] flex items-center gap-3 text-xs text-white/80">
+                      <span className="font-semibold">Zoom</span>
+                      <input
+                        type="range"
+                        min={1}
+                        max={2}
+                        step={0.05}
+                        value={photoTransforms[editingPhotoIdx]?.zoom || 1}
+                        onChange={(e) => {
+                          const z = parseFloat(e.target.value)
+                          setPhotoTransforms((prev) => ({
+                            ...prev,
+                            [editingPhotoIdx]: {
+                              rotate: prev[editingPhotoIdx]?.rotate || 0,
+                              aspect: 'custom',
+                              zoom: z,
+                            },
+                          }))
+                        }}
+                        className="flex-1 accent-[#007AFF] cursor-pointer"
+                      />
+                      <span className="w-9 text-right font-mono">
+                        {(photoTransforms[editingPhotoIdx]?.zoom || 1).toFixed(1)}x
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                <div className="px-5 pt-4 pb-20 border-t border-white/10 flex items-center justify-between gap-3 bg-black">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    {(['1:1', '4:5', '16:9', 'custom'] as const).map((ratio) => {
+                      const current = photoTransforms[editingPhotoIdx]?.aspect || '1:1'
+                      return (
+                        <button
+                          key={ratio}
+                          type="button"
+                          onClick={() =>
+                            setPhotoTransforms((prev) => ({
+                              ...prev,
+                              [editingPhotoIdx]: {
+                                rotate: prev[editingPhotoIdx]?.rotate || 0,
+                                aspect: ratio,
+                              },
+                            }))
+                          }
+                          className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-all ${
+                            current === ratio
+                              ? 'bg-[#007AFF] text-white'
+                              : 'bg-white/10 text-white/70 hover:text-white'
+                          }`}
+                        >
+                          {ratio}
+                        </button>
+                      )
+                    })}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPhotoTransforms((prev) => ({
+                        ...prev,
+                        [editingPhotoIdx]: {
+                          aspect: prev[editingPhotoIdx]?.aspect || '1:1',
+                          rotate: ((prev[editingPhotoIdx]?.rotate || 0) + 90) % 360,
+                        },
+                      }))
+                    }
+                    className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-bold text-white cursor-pointer"
+                  >
+                    <RotateCw className="w-4 h-4" />
+                    <span>Rotate</span>
+                  </button>
+                </div>
+              </div>
+            )}
 
           {/* Multi-Photo Grid Preview if Selected */}
           {previewUrls.length > 0 && (
@@ -343,23 +614,40 @@ export const MomentPage: React.FC = () => {
                 {previewUrls.map((url, idx) => (
                   <div
                     key={idx}
-                    className="relative aspect-square rounded-xl overflow-hidden border border-emerald-700/60 shadow-md group bg-black/40"
+                    onClick={() => setEditingPhotoIdx(idx)}
+                    className={`relative ${
+                      photoTransforms[idx]?.aspect === '4:5'
+                        ? 'aspect-[4/5]'
+                        : photoTransforms[idx]?.aspect === '16:9'
+                        ? 'aspect-video'
+                        : 'aspect-square'
+                    } rounded-xl overflow-hidden shadow-md group bg-black/40 cursor-pointer transition-all ${
+                      editingPhotoIdx === idx
+                        ? 'ring-2 ring-[var(--accent)] scale-[0.98]'
+                        : 'border border-black/10 dark:border-white/10'
+                    }`}
                   >
                     <img
                       src={url}
                       alt={`Preview ${idx + 1}`}
-                      className="w-full h-full object-cover"
+                      style={{
+                        transform: `rotate(${photoTransforms[idx]?.rotate || 0}deg)`,
+                      }}
+                      className="w-full h-full object-cover transition-transform duration-200"
                     />
 
                     {/* Photo index badge */}
-                    <span className="absolute bottom-1 left-1 bg-black/70 text-[#00dfb6] text-[10px] font-black px-1.5 py-0.5 rounded-md">
+                    <span className="absolute bottom-1.5 left-1.5 bg-black/50 backdrop-blur-md text-white text-[10px] font-semibold w-5 h-5 rounded-full flex items-center justify-center">
                       {idx + 1}
                     </span>
 
                     {/* Delete photo button */}
                     <button
                       type="button"
-                      onClick={() => handleRemovePhoto(idx)}
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        handleRemovePhoto(idx)
+                      }}
                       className="absolute top-1 right-1 bg-black/80 hover:bg-rose-600 text-white rounded-full p-1 transition-colors cursor-pointer shadow-sm"
                       title="Remove photo"
                     >
@@ -373,7 +661,7 @@ export const MomentPage: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="aspect-square rounded-xl border border-dashed border-emerald-700/60 hover:border-[#00dfb6] bg-[#051c17]/60 hover:bg-[#092b23] flex flex-col items-center justify-center gap-1 text-slate-400 hover:text-[#00dfb6] transition-all cursor-pointer"
+                    className="neu-inset aspect-square rounded-xl border border-dashed border-[var(--text-muted)]/40 hover:border-[var(--accent)] flex flex-col items-center justify-center gap-1 text-[var(--text-muted)] hover:text-[var(--accent)] transition-all cursor-pointer"
                   >
                     <Plus className="w-5 h-5" />
                     <span className="text-[10px] font-bold">Add more</span>
@@ -464,6 +752,7 @@ export const MomentPage: React.FC = () => {
               </button>
             </div>
           </div>
+          </div>
         </form>
       )}
 
@@ -499,15 +788,44 @@ export const MomentPage: React.FC = () => {
         </div>
       )}
 
-      {/* Empty State */}
+      {/* Sample Post Preview when Feed is Empty */}
       {!isLoading && moments.length === 0 && (
-        <div className="py-20 text-center text-xs text-slate-400 px-6">
-          <p className="text-sm font-bold text-slate-300 mb-1">No moments yet</p>
-          <p>
-            {activeSubTab === 'mine'
-              ? 'You have not shared any moments yet. Tap "Post" above to share one!'
-              : 'Be the first to share a gaming moment or tournament victory!'}
-          </p>
+        <div className="p-3 space-y-3">
+          <div className="neu-card rounded-2xl p-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="w-10 h-10 rounded-full bg-gradient-to-tr from-[#007AFF] to-teal-400 flex items-center justify-center font-bold text-white ring-1 ring-[var(--accent)] shadow-xs">
+                  G
+                </div>
+                <div className="flex flex-col">
+                  <span className="text-[13px] font-bold text-[var(--text-primary)]">
+                    Ghazi Zafar
+                  </span>
+                  <span className="text-[10px] text-[var(--text-muted)] font-mono">
+                    Sample Post • Just now
+                  </span>
+                </div>
+              </div>
+              <span className="neu-inset text-[10px] font-bold text-[var(--accent)] px-2.5 py-1 rounded-full">
+                Ludo Winner
+              </span>
+            </div>
+
+            <p className="text-[13px] text-[var(--text-primary)] leading-relaxed">
+              Just won a 4-player Ludo match in the voice room! Who wants to challenge next? 🎲🔥
+            </p>
+
+            <div className="flex items-center gap-4 pt-1 text-xs font-semibold text-[var(--text-muted)]">
+              <span className="flex items-center gap-1.5">
+                <Heart className="w-4 h-4 text-rose-500 fill-rose-500" />
+                <span>24</span>
+              </span>
+              <span className="flex items-center gap-1.5">
+                <MessageCircle className="w-4 h-4" />
+                <span>6</span>
+              </span>
+            </div>
+          </div>
         </div>
       )}
 
@@ -529,12 +847,12 @@ export const MomentPage: React.FC = () => {
             return (
               <div
                 key={post.id}
-                className="bg-[#08231e]/90 border border-emerald-800/30 rounded-2xl p-3.5 shadow-md space-y-3 relative"
+                className="neu-card rounded-2xl p-4 space-y-3 relative"
               >
                 {/* Post Header */}
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2.5">
-                    <div className="w-10 h-10 rounded-full bg-gradient-to-tr from-cyan-800 to-indigo-950 flex items-center justify-center font-bold text-white ring-1 ring-[#00dfb6] overflow-hidden shadow-xs">
+                    <div className="w-10 h-10 rounded-full bg-gradient-to-tr from-cyan-800 to-indigo-950 flex items-center justify-center font-bold text-white ring-1 ring-[var(--accent)] overflow-hidden shadow-xs">
                       {avatarUrl ? (
                         <img src={avatarUrl} alt="" className="w-full h-full object-cover" />
                       ) : (
@@ -542,8 +860,8 @@ export const MomentPage: React.FC = () => {
                       )}
                     </div>
                     <div className="flex flex-col">
-                      <span className="text-[13px] font-bold text-white">{post.user_name}</span>
-                      <span className="text-[10px] text-teal-400/80 font-mono">
+                      <span className="text-[13px] font-bold text-[var(--text-primary)]">{post.user_name}</span>
+                      <span className="text-[10px] text-[var(--text-muted)] font-mono">
                         {post.user_uid}
                       </span>
                     </div>

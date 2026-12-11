@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react'
+import { useTheme } from '../services/themeContext'
 import {
   Flame,
   PartyPopper,
@@ -730,19 +731,24 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
     return true
   })
 
+  const { isDark } = useTheme()
   return (
-    <div className="relative w-full max-w-[471px] mx-auto select-none bg-[#031914] min-h-screen text-white pb-6">
+    <div className="relative w-full max-w-[471px] mx-auto select-none bg-[var(--bg-primary)] text-[var(--text-primary)] min-h-screen pb-6 transition-colors duration-200">
       {/* Toast Alert */}
       {toastMsg && (
-        <div className="fixed top-5 left-1/2 -translate-x-1/2 z-[100] bg-[#00dfb6] text-[#06201a] px-4 py-2 rounded-full font-bold text-xs shadow-xl animate-fade-in">
+        <div className="fixed top-5 left-1/2 -translate-x-1/2 z-[100] bg-[var(--accent)] text-white px-4 py-2 rounded-full font-bold text-xs shadow-xl animate-fade-in">
           {toastMsg}
         </div>
       )}
 
       {/* Top Bar with Tabs and Quick Actions */}
-      <div className="px-3.5 pt-3 pb-2.5 flex items-center justify-between gap-2 border-b border-emerald-950/60 bg-[#06201a]">
+      <div
+        className={`px-5 pt-4 pb-3.5 flex items-center justify-between gap-3 border-b transition-colors duration-200 ${
+          isDark ? 'border-emerald-950/60 bg-[#07241C]/95' : 'border-white/60 bg-[#EBF0F5]/95 backdrop-blur-md'
+        }`}
+      >
         {/* Main Tabs */}
-        <div className="flex items-center gap-3.5 text-xs sm:text-sm font-bold shrink-0">
+        <div className="flex items-center gap-4 text-xs sm:text-sm font-bold shrink-0">
           {(['Mine', 'Explore', 'Country'] as const).map((tab) => {
             const isActive = mainTab === tab
             return (
@@ -751,12 +757,14 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                 type="button"
                 onClick={() => setMainTab(tab)}
                 className={`relative pb-1 transition-colors cursor-pointer whitespace-nowrap ${
-                  isActive ? 'text-white font-black text-sm sm:text-base' : 'text-slate-400 hover:text-white'
+                  isActive
+                    ? 'text-[var(--text-primary)] font-black text-sm sm:text-base'
+                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                 }`}
               >
                 {tab}
                 {isActive && (
-                  <span className="absolute -bottom-1.5 inset-x-0 h-0.5 bg-teal-400 rounded-full" />
+                  <span className="absolute -bottom-1.5 inset-x-0 h-0.5 bg-[var(--accent)] rounded-full" />
                 )}
               </button>
             )
@@ -764,14 +772,14 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
         </div>
 
         {/* Right Action Icons: Room Requests, Create Room, News, Party, Search */}
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-2.5 shrink-0">
           {(() => {
             const invitedCount = rooms.filter((r) => !r.isMine).length
             return (
               <button
                 type="button"
                 onClick={() => setIsRoomRequestsOpen(true)}
-                className="relative text-slate-300 hover:text-white transition-colors cursor-pointer p-1"
+                className="neu-btn relative text-[var(--text-muted)] hover:text-[var(--text-primary)] rounded-full p-1.5 cursor-pointer"
                 title="Room Requests & Invites"
               >
                 <Bell className="w-4 h-4" />
@@ -786,41 +794,25 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
 
           <button
             type="button"
-            onClick={() => setIsCreateModalOpen(true)}
-            className="flex items-center gap-1 bg-[#00dfb6] hover:bg-[#00c59e] active:scale-95 text-[#06201a] px-2.5 py-1 rounded-full text-[11px] font-black shadow-sm cursor-pointer transition-all"
-            title="Create Voice/Game Room"
-          >
-            <Plus className="w-3.5 h-3.5 stroke-[3]" />
-            <span>Create</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => showToast('🔥 Weekly PK Tournament is Live!')}
-            className="flex items-center gap-1 text-xs text-amber-400 font-extrabold cursor-pointer hover:scale-105 transition-transform"
-            title="News"
-          >
-            <Flame className="w-4 h-4 text-orange-500 animate-bounce" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setIsGiftsShowcaseOpen(true)}
-            className="text-fuchsia-400 hover:text-fuchsia-300 transition-colors cursor-pointer"
-            title="Party & Gifts"
-          >
-            <PartyPopper className="w-4 h-4" />
-          </button>
-
-          <button
-            type="button"
             onClick={onOpenSearch}
-            className="text-slate-300 hover:text-white transition-colors cursor-pointer"
+            className="neu-btn w-8 h-8 rounded-full flex items-center justify-center text-[var(--text-primary)] cursor-pointer"
             title="Search Rooms"
           >
-            <Search className="w-5 h-5" />
+            <Search className="w-4 h-4 stroke-[2.2]" />
           </button>
         </div>
+      </div>
+
+      {/* Floating Circular Create Room Button (bottom-right inside 471px frame) */}
+      <div className="fixed bottom-24 left-1/2 -translate-x-1/2 w-full max-w-[471px] z-40 flex justify-end px-4 pointer-events-none">
+        <button
+          type="button"
+          onClick={() => setIsCreateModalOpen(true)}
+          className="pointer-events-auto w-14 h-14 rounded-full flex items-center justify-center bg-[var(--accent)] hover:opacity-95 active:scale-95 text-white shadow-[0_8px_20px_rgba(0,122,255,0.35)] cursor-pointer transition-all"
+          title="Create Voice/Game Room"
+        >
+          <Plus className="w-6 h-6 stroke-[3]" />
+        </button>
       </div>
 
       {/* Event Banner (Live from /api/banner/all-banners with fallback) */}
@@ -906,7 +898,7 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
               <div
                 key={room.id}
                 onClick={() => handleEnterRoom(room)}
-                className="relative bg-[#07221c] hover:bg-[#0b2f27] active:scale-[0.99] transition-all border border-emerald-800/30 rounded-2xl p-3 flex items-center justify-between cursor-pointer shadow-lg overflow-hidden"
+                className="neu-card relative active:scale-[0.99] rounded-2xl p-3 flex items-center justify-between cursor-pointer overflow-hidden"
               >
                 {/* Hourly Top Ribbon */}
                 {room.isHourlyTop && (
@@ -942,13 +934,13 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                   <div className="flex flex-col min-w-0">
                     <div className="flex items-center gap-1.5">
                       {FlagIcon && <FlagIcon className="w-4 h-3 rounded-[2px] shrink-0" />}
-                      <span className="text-sm font-extrabold text-white truncate max-w-[180px]">
+                      <span className="text-sm font-extrabold text-[var(--text-primary)] truncate max-w-[165px]">
                         {room.title}
                       </span>
                     </div>
 
                     {room.subtitle && (
-                      <span className="text-[10.5px] text-slate-400 truncate mt-0.5">
+                      <span className="text-[10.5px] text-[var(--text-muted)] truncate mt-0.5">
                         {room.subtitle}
                       </span>
                     )}
@@ -960,14 +952,7 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                           PK
                         </span>
                       )}
-                      {room.tierBadge && (
-                        <span
-                          className={`${room.tierColor} text-[9px] font-black px-1.5 py-0.5 rounded-md shadow-xs`}
-                        >
-                          {room.tierBadge}
-                        </span>
-                      )}
-                      <span className="bg-emerald-900/60 text-teal-300 text-[9px] font-bold px-1.5 py-0.5 rounded-md border border-teal-500/20">
+                      <span className="neu-inset text-[var(--text-muted)] text-[9px] font-bold px-2 py-0.5 rounded-md">
                         {room.levelTag}
                       </span>
                     </div>
@@ -976,11 +961,11 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
 
                 {/* Right: Listener Count + Join Button */}
                 <div className="flex flex-col items-end gap-1.5 shrink-0 ml-2">
-                  <div className="flex items-center gap-1 text-teal-400 font-bold text-xs bg-emerald-950/70 px-2 py-0.5 rounded-full border border-emerald-800/40">
+                  <div className="neu-inset flex items-center gap-1 text-[var(--accent)] font-bold text-xs px-2.5 py-0.5 rounded-full">
                     <Volume2 className="w-3 h-3 animate-pulse" />
                     <span>{room.listenersCount}</span>
                   </div>
-                  <span className="px-3 py-1 rounded-full bg-[#00dfb6] text-[#06201a] text-[10.5px] font-black shadow-xs">
+                  <span className="px-3.5 py-1 rounded-full bg-emerald-500 text-white text-[10.5px] font-black shadow-xs">
                     Join
                   </span>
                 </div>

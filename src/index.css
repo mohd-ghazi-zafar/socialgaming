@@ -4,16 +4,69 @@
   box-sizing: border-box;
 }
 
+:root {
+  --bg-primary: #EBF0F5;
+  --bg-surface: #EBF0F5;
+  --text-primary: #1D1D1F;
+  --text-muted: #6E6E73;
+  --accent: #007AFF;
+  --neu-shadow-out: 6px 6px 14px rgba(163, 177, 198, 0.55), -6px -6px 14px rgba(255, 255, 255, 0.88);
+  --neu-shadow-sm: 4px 4px 9px rgba(163, 177, 198, 0.5), -4px -4px 9px rgba(255, 255, 255, 0.85);
+  --neu-shadow-in: inset 3px 3px 7px rgba(163, 177, 198, 0.5), inset -3px -3px 7px rgba(255, 255, 255, 0.85);
+}
+
+[data-theme="dark"] {
+  --bg-primary: #041B15;
+  --bg-surface: #07241C;
+  --text-primary: #F8FAFC;
+  --text-muted: #94A3B8;
+  --accent: #2DD4BF;
+  --neu-shadow-out: 6px 6px 14px rgba(1, 10, 8, 0.75), -5px -5px 12px rgba(16, 62, 50, 0.45);
+  --neu-shadow-sm: 4px 4px 8px rgba(1, 10, 8, 0.7), -3px -3px 8px rgba(16, 62, 50, 0.4);
+  --neu-shadow-in: inset 4px 4px 8px rgba(1, 10, 8, 0.75), inset -3px -3px 8px rgba(16, 62, 50, 0.4);
+}
+
 html, body {
   margin: 0;
   padding: 0;
   width: 100%;
   min-height: 100%;
-  background-color: #061914;
-  color: #ffffff;
+  background-color: var(--bg-primary);
+  color: var(--text-primary);
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  transition: background-color 0.25s ease, color 0.25s ease;
+}
+
+/* Neumorphic 60:30:10 Surface Utilities */
+.neu-card {
+  background: var(--bg-surface);
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  box-shadow: var(--neu-shadow-out);
+  transition: transform 0.18s ease, box-shadow 0.18s ease, background-color 0.25s ease;
+}
+
+[data-theme="dark"] .neu-card,
+[data-theme="dark"] .neu-btn {
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+.neu-btn {
+  background: var(--bg-surface);
+  border: 1px solid rgba(255, 255, 255, 0.75);
+  box-shadow: var(--neu-shadow-sm);
+  transition: transform 0.15s ease, box-shadow 0.15s ease, background-color 0.25s ease;
+}
+
+.neu-btn:active {
+  box-shadow: var(--neu-shadow-in);
+  transform: scale(0.97);
+}
+
+.neu-inset {
+  background: var(--bg-surface);
+  box-shadow: var(--neu-shadow-in);
 }
 
 #root {
