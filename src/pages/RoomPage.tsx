@@ -19,6 +19,7 @@ import {
   Sparkles,
   Gamepad2,
   Swords,
+  Power,
   Shield,
   MessageSquare,
   Bell,
@@ -1204,7 +1205,7 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
       {/* FULL-SCREEN ACTIVE VOICE & GAME ROOM INTERFACE               */}
       {/* ============================================================ */}
       {activeRoom && (
-        <div className="fixed inset-0 z-[90] w-full max-w-[471px] mx-auto bg-gradient-to-b from-[#041f19] via-[#031511] to-[#020e0b] text-white flex flex-col h-full overflow-hidden animate-slide-up">
+        <div className="fixed inset-0 z-[90] w-full max-w-[471px] mx-auto bg-[var(--bg-primary)] text-[var(--text-primary)] flex flex-col h-full overflow-hidden animate-slide-up transition-colors duration-200">
           {/* Floating Gift Animation */}
           {floatingGift && (
             <div className="fixed inset-0 pointer-events-none z-[110] flex flex-col items-center justify-center animate-bounce">
@@ -1216,28 +1217,25 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
           )}
 
           {/* 1. Room Header (2-row clean layout, no overlapping) */}
-          <div className="px-3.5 py-2.5 flex flex-col gap-2 border-b border-emerald-900/50 bg-[#06241d]/95 backdrop-blur-md shrink-0">
-            {/* Row 1: Back, Title + Tier, Leave */}
+          <div
+            className={`px-4 py-3.5 flex flex-col gap-3 border-b backdrop-blur-md shrink-0 transition-colors duration-200 ${
+              isDark ? 'border-emerald-900/50 bg-[#07241C]/95' : 'border-black/5 bg-[#EBF0F5]/95'
+            }`}
+          >
+            {/* Row 1: Back, Centered Title, iOS Power Leave Button */}
             <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0 flex-1">
-                <button
-                  type="button"
-                  onClick={() => setActiveRoom(null)}
-                  className="p-1.5 rounded-full bg-emerald-950/80 text-slate-200 hover:text-white cursor-pointer shrink-0"
-                  title="Minimize / Back"
-                >
-                  <ChevronLeft className="w-5 h-5 stroke-[2.5]" />
-                </button>
+              <button
+                type="button"
+                onClick={() => setActiveRoom(null)}
+                className="neu-btn w-9 h-9 rounded-full flex items-center justify-center text-[var(--text-primary)] cursor-pointer shrink-0"
+                title="Minimize / Back"
+              >
+                <ChevronLeft className="w-5 h-5 stroke-[2.5]" />
+              </button>
 
-                <span className="text-sm font-black truncate">{activeRoom.title}</span>
-                {activeRoom.tierBadge && (
-                  <span
-                    className={`${activeRoom.tierColor} text-[9px] font-black px-1.5 py-0.5 rounded-md shrink-0`}
-                  >
-                    {activeRoom.tierBadge}
-                  </span>
-                )}
-              </div>
+              <span className="flex-1 text-center text-[15px] font-black text-[var(--text-primary)] truncate px-2">
+                {activeRoom.title}
+              </span>
 
               <button
                 type="button"
@@ -1249,76 +1247,11 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                   setActiveRoom(null)
                   showToast('Left room')
                 }}
-                className="px-3 py-1 rounded-full bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/30 text-[11px] font-bold cursor-pointer transition-colors shrink-0"
+                className="neu-btn w-9 h-9 rounded-full flex items-center justify-center text-rose-500 cursor-pointer shrink-0"
+                title="Leave Room"
               >
-                Leave
+                <Power className="w-4 h-4 stroke-[2.5]" />
               </button>
-            </div>
-
-            {/* Row 2: Listener Count + Room Action Controls */}
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] text-teal-400 font-semibold flex items-center gap-1 truncate">
-                <Users className="w-3 h-3 shrink-0" />
-                <span>{activeRoom.listenersCount} listening</span>
-              </span>
-
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setIsVideoCallPageOpen(true)}
-                  className="px-2.5 py-1 rounded-full bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-300 border border-indigo-500/40 text-[10.5px] font-bold flex items-center gap-1 cursor-pointer transition-colors"
-                  title="Open Video Call View"
-                >
-                  <Video className="w-3 h-3" />
-                  <span>Video</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setIsMembersModalOpen(true)}
-                  className="px-2.5 py-1 rounded-full bg-[#0a2921] hover:bg-[#0e362c] text-teal-300 border border-emerald-700/50 text-[10.5px] font-bold flex items-center gap-1 cursor-pointer transition-colors"
-                  title="Invite & Manage Members"
-                >
-                  <Users className="w-3 h-3" />
-                  <span>Invite</span>
-                </button>
-                {activeRoom.isMine && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const token = getAuthToken()
-                        if (token && activeRoom.id.startsWith('ROOM-')) {
-                          addRoomSeatsApi(activeRoom.id, 2, token).catch(() => {})
-                        }
-                        setSeats((prev) => [
-                          ...prev,
-                          { seatNumber: prev.length + 1 },
-                          { seatNumber: prev.length + 2 },
-                        ])
-                        showToast('Added 2 seats +🎙️')
-                      }}
-                      className="px-2.5 py-1 rounded-full bg-emerald-500/20 hover:bg-emerald-500/30 text-teal-300 border border-teal-500/30 text-[10.5px] font-bold cursor-pointer transition-colors"
-                    >
-                      +2 Seats
-                    </button>
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        const token = getAuthToken()
-                        if (token && activeRoom.id.startsWith('ROOM-')) {
-                          await deleteRoomApi(activeRoom.id, token).catch(() => {})
-                        }
-                        setRooms((prev) => prev.filter((r) => r.id !== activeRoom.id))
-                        setActiveRoom(null)
-                        showToast('Room deleted')
-                      }}
-                      className="px-2.5 py-1 rounded-full bg-rose-600/25 hover:bg-rose-600/40 text-rose-200 border border-rose-500/40 text-[10.5px] font-bold cursor-pointer transition-colors"
-                    >
-                      Delete
-                    </button>
-                  </>
-                )}
-              </div>
             </div>
           </div>
 
@@ -1405,15 +1338,34 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
               </div>
             </div>
           )}
-          <div className="px-3 py-4 grid grid-cols-4 gap-3 shrink-0 bg-[radial-gradient(circle_at_top,rgba(0,223,182,0.08),transparent_70%)]">
+          {/* 2 + 4 + 4 Neumorphic Stage Container */}
+          <div className="neu-card relative mx-3 mt-2 rounded-3xl p-3.5 grid grid-cols-4 gap-3 shrink-0">
+            {/* Top-right Invite Button inside Stage */}
+            <button
+              type="button"
+              onClick={() => setIsMembersModalOpen(true)}
+              className="neu-btn absolute top-3 right-3 px-2.5 py-1 rounded-full text-[10.5px] font-bold text-[var(--accent)] flex items-center gap-1 cursor-pointer z-10"
+              title="Invite & Manage Members"
+            >
+              <Users className="w-3 h-3" />
+              <span>Invite</span>
+            </button>
             {seats.map((seat) => {
               const isOccupied = Boolean(seat.name)
+              const posClass =
+                seat.seatNumber === 1
+                  ? 'col-start-2'
+                  : seat.seatNumber === 2
+                  ? 'col-start-3'
+                  : seat.seatNumber === 3
+                  ? 'col-start-1'
+                  : ''
               return (
                 <button
                   key={seat.seatNumber}
                   type="button"
                   onClick={() => handleSeatClick(seat)}
-                  className="flex flex-col items-center gap-1.5 cursor-pointer group focus:outline-none"
+                  className={`${posClass} flex flex-col items-center gap-1.5 cursor-pointer group focus:outline-none`}
                 >
                   <div
                     className={`relative w-14 h-14 rounded-full flex items-center justify-center transition-all ${
@@ -1773,23 +1725,23 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
             >
               <div
                 onClick={(e) => e.stopPropagation()}
-                className="bg-[#07221c] border border-emerald-800/60 rounded-3xl p-4 w-full max-w-[440px] max-h-[75vh] flex flex-col shadow-2xl text-white animate-slide-up"
+                className="bg-[var(--bg-primary)] text-[var(--text-primary)] border border-black/10 dark:border-white/10 rounded-3xl p-4 w-full max-w-[440px] max-h-[75vh] flex flex-col shadow-2xl animate-slide-up"
               >
-                <div className="flex items-center justify-between pb-2.5 border-b border-emerald-900/50 shrink-0">
+                <div className="flex items-center justify-between pb-3 border-b border-black/5 dark:border-white/10 shrink-0">
                   <h3 className="text-sm font-black flex items-center gap-2">
-                    <Users className="w-4 h-4 text-[#00dfb6]" />
+                    <Users className="w-4 h-4 text-[var(--accent)]" />
                     <span>Invite & Manage Members</span>
                   </h3>
                   <button
                     type="button"
                     onClick={() => setIsMembersModalOpen(false)}
-                    className="text-slate-400 hover:text-white cursor-pointer"
+                    className="neu-btn w-8 h-8 rounded-full flex items-center justify-center text-[var(--text-primary)] cursor-pointer"
                   >
                     <X className="w-4 h-4" />
                   </button>
                 </div>
 
-                <div className="flex-1 overflow-y-auto py-2 space-y-2">
+                <div className="flex-1 overflow-y-auto no-scrollbar py-3 space-y-2.5 px-0.5">
                   {allUsersList
                     .filter((u) => Number(u.id) !== Number(myId))
                     .map((u) => {
@@ -1798,10 +1750,10 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                       return (
                         <div
                           key={uid}
-                          className="flex items-center justify-between p-2.5 rounded-2xl bg-[#031914] border border-emerald-900/40"
+                          className="neu-card flex items-center justify-between p-3 rounded-2xl"
                         >
                           <div className="flex items-center gap-2.5 min-w-0">
-                            <div className="w-9 h-9 rounded-full bg-emerald-900/60 flex items-center justify-center text-xs font-black shrink-0 overflow-hidden">
+                            <div className="neu-inset w-9 h-9 rounded-full flex items-center justify-center text-xs font-black text-[var(--text-primary)] shrink-0 overflow-hidden">
                               {u.profile_image ? (
                                 <img
                                   src={normalizeImageUrl(u.profile_image) || ''}
@@ -1813,8 +1765,8 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                               )}
                             </div>
                             <div className="flex flex-col min-w-0">
-                              <span className="text-xs font-bold text-white truncate">{u.name}</span>
-                              <span className="text-[10px] text-slate-400">ID: {u.user_uid || uid}</span>
+                              <span className="text-xs font-bold text-[var(--text-primary)] truncate">{u.name}</span>
+                              <span className="text-[10px] text-[var(--text-muted)]">ID: {u.user_uid || uid}</span>
                             </div>
                           </div>
 
