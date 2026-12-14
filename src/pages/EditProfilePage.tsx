@@ -274,6 +274,45 @@ export const EditProfilePage: React.FC<EditProfilePageProps> = ({
           </div>
         </div>
 
+        {/* Preset Avatars Grid (24 Avatars) */}
+        <div className="py-3.5">
+          <div className="flex items-center justify-between mb-2.5">
+            <span className="text-xs font-bold text-gray-500 uppercase tracking-wider">
+              Choose Preset Avatar
+            </span>
+            <span className="text-[11px] text-gray-400">24 styles</span>
+          </div>
+          <div className="grid grid-cols-6 gap-2">
+            {Array.from({ length: 24 }, (_, idx) => {
+              const avatarUrl = `/avatars/avatar-${idx + 1}.png`
+              const isSelected = profile.profile_image === avatarUrl
+              return (
+                <button
+                  key={avatarUrl}
+                  type="button"
+                  onClick={() => {
+                    const updatedProfile = { ...profile, profile_image: avatarUrl }
+                    setProfile(updatedProfile)
+                    const mergedUser = { ...user, profile_image: avatarUrl }
+                    onSaveUser?.(mergedUser)
+                    showToast('Avatar updated!')
+                  }}
+                  className={`relative aspect-square rounded-full overflow-hidden cursor-pointer transition-transform active:scale-90 ${
+                    isSelected ? 'ring-2 ring-[#007AFF] ring-offset-2' : 'hover:scale-105'
+                  }`}
+                >
+                  <img
+                    src={avatarUrl}
+                    alt={`Avatar ${idx + 1}`}
+                    className="w-full h-full object-cover"
+                    loading="lazy"
+                  />
+                </button>
+              )
+            })}
+          </div>
+        </div>
+
         {/* 2. Nickname */}
         <div
           onClick={() => handleOpenField('nickname')}
