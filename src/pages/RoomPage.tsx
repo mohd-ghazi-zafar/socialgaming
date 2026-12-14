@@ -1463,7 +1463,25 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
           {/* 3. Quick Game / PK Action Strip removed */}
 
           {/* 4. Contained Live Room Chat Box */}
-          <div className="neu-card mx-3 my-2 rounded-3xl flex-1 overflow-hidden flex flex-col ring-1 ring-slate-900/25 dark:ring-white/25">
+          <div className="neu-card relative mx-3 my-2 rounded-3xl flex-1 overflow-hidden flex flex-col ring-1 ring-slate-900/25 dark:ring-white/25">
+            {roomMessages.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (activeRoom?.id) {
+                    try {
+                      localStorage.removeItem(`uada_room_msgs_${activeRoom.id}`)
+                    } catch {}
+                  }
+                  setRoomMessages([])
+                  showToast('Chat history cleared')
+                }}
+                className="neu-btn absolute top-2.5 right-2.5 z-10 px-2.5 py-1 rounded-full text-[10px] font-bold text-[var(--text-muted)] hover:text-rose-500 cursor-pointer"
+                title="Clear Chat History"
+              >
+                Clear
+              </button>
+            )}
             <div className="flex-1 overflow-y-auto no-scrollbar px-3.5 py-3 space-y-2.5">
               {/* Pinned Room Message Banner */}
               {(() => {
