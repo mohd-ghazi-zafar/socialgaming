@@ -155,6 +155,8 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
   const [selectedSeatForMod, setSelectedSeatForMod] = useState<SeatMember | null>(null)
   const [isMembersModalOpen, setIsMembersModalOpen] = useState(false)
   const [memberSearch, setMemberSearch] = useState('')
+  const [activeMsgMenu, setActiveMsgMenu] = useState<string | null>(null)
+  const msgHoldTimerRef = useRef<number | null>(null)
   const [allUsersList, setAllUsersList] = useState<any[]>([])
   const [invitedUserIds, setInvitedUserIds] = useState<Set<number>>(new Set())
   const [liveBanner, setLiveBanner] = useState<any | null>(null)
@@ -215,9 +217,9 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
             setRoomMessages(mapped)
           }
         })
-        .catch(() => {})
+        .catch(() => { })
 
-      viewRoomAudioStageApi(roomUid, token).catch(() => {})
+      viewRoomAudioStageApi(roomUid, token).catch(() => { })
     }
 
     const socket = getChatSocket()
@@ -330,7 +332,7 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
         }
         audio.srcObject = remoteStream
         audio.muted = !isSpeakerOn
-        audio.play().catch(() => {})
+        audio.play().catch(() => { })
         if (remoteStream.getVideoTracks().length > 0) {
           setRemoteVideoStreams((prev) => ({ ...prev, [peerUid]: remoteStream }))
         }
@@ -374,7 +376,7 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
         if (pc && data.candidate) {
           await pc.addIceCandidate(new RTCIceCandidate(data.candidate))
         }
-      } catch {}
+      } catch { }
     }
 
     socket.on('new_room_message', handleNewRoomMsg)
@@ -476,11 +478,25 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
       if (!t) return
       viewMyRoomsApi(t)
         .then((res) => setRooms(mapRooms(res)))
-        .catch(() => {})
+        .catch(() => { })
     }, 6000)
 
     return () => clearInterval(roomPoll)
   }, [myId])
+
+  useEffect(() => {
+    if (rooms.length === 0) return
+    try {
+      const targetUid = sessionStorage.getItem('open_room_uid')
+      if (targetUid) {
+        const match = rooms.find((r) => r.id === targetUid)
+        if (match) {
+          sessionStorage.removeItem('open_room_uid')
+          handleEnterRoom(match)
+        }
+      }
+    } catch { }
+  }, [rooms])
 
   // Enter a Room & initialize 8-seat stage + welcome chat + backend member/seat sync
   const handleEnterRoom = (room: DynamicVoiceRoom) => {
@@ -491,7 +507,7 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
 
     const token = getAuthToken()
     if (token && room.id.startsWith('ROOM-')) {
-      addRoomMemberApi(room.id, myId, token).catch(() => {})
+      addRoomMemberApi(room.id, myId, token).catch(() => { })
       viewAvailableRoomSeatsApi(room.id, token)
         .then((res) => {
           const lockedSet = new Set<number>(res?.data?.locked_seats || [])
@@ -504,7 +520,7 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
             }))
           )
         })
-        .catch(() => {})
+        .catch(() => { })
     }
 
     const otherMemberIds = (room.memberIds || []).filter((id) => Number(id) !== Number(myId))
@@ -745,9 +761,8 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
 
       {/* Top Bar with Tabs and Quick Actions */}
       <div
-        className={`px-5 pt-4 pb-3.5 flex items-center justify-between gap-3 border-b transition-colors duration-200 ${
-          isDark ? 'border-emerald-950/60 bg-[#07241C]/95' : 'border-white/60 bg-[#EBF0F5]/95 backdrop-blur-md'
-        }`}
+        className={`px-5 pt-4 pb-3.5 flex items-center justify-between gap-3 border-b transition-colors duration-200 ${isDark ? 'border-emerald-950/60 bg-[#07241C]/95' : 'border-white/60 bg-[#EBF0F5]/95 backdrop-blur-md'
+          }`}
       >
         {/* Main Tabs */}
         <div className="flex items-center gap-4 text-xs sm:text-sm font-bold shrink-0">
@@ -758,11 +773,10 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                 key={tab}
                 type="button"
                 onClick={() => setMainTab(tab)}
-                className={`relative pb-1 transition-colors cursor-pointer whitespace-nowrap ${
-                  isActive
+                className={`relative pb-1 transition-colors cursor-pointer whitespace-nowrap ${isActive
                     ? 'text-[var(--text-primary)] font-black text-sm sm:text-base'
                     : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                }`}
+                  }`}
               >
                 {tab}
                 {isActive && (
@@ -1036,7 +1050,7 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                           onClick={() => {
                             const token = getAuthToken()
                             if (token && r.id.startsWith('ROOM-')) {
-                              removeRoomMemberApi(r.id, myId, token).catch(() => {})
+                              removeRoomMemberApi(r.id, myId, token).catch(() => { })
                             }
                             setRooms((prev) => prev.filter((item) => item.id !== r.id))
                             showToast('Declined room invite')
@@ -1219,9 +1233,8 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
 
           {/* 1. Room Header (2-row clean layout, no overlapping) */}
           <div
-            className={`px-4 py-3.5 flex flex-col gap-3 border-b backdrop-blur-md shrink-0 transition-colors duration-200 ${
-              isDark ? 'border-emerald-900/50 bg-[#07241C]/95' : 'border-black/5 bg-[#EBF0F5]/95'
-            }`}
+            className={`px-4 py-3.5 flex flex-col gap-3 border-b backdrop-blur-md shrink-0 transition-colors duration-200 ${isDark ? 'border-emerald-900/50 bg-[#07241C]/95' : 'border-black/5 bg-[#EBF0F5]/95'
+              }`}
           >
             {/* Row 1: Back, Centered Title, iOS Power Leave Button */}
             <div className="flex items-center justify-between gap-2">
@@ -1243,7 +1256,7 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                 onClick={() => {
                   const token = getAuthToken()
                   if (token && activeRoom.id.startsWith('ROOM-')) {
-                    removeRoomMemberApi(activeRoom.id, myId, token).catch(() => {})
+                    removeRoomMemberApi(activeRoom.id, myId, token).catch(() => { })
                   }
                   setActiveRoom(null)
                   showToast('Left room')
@@ -1357,10 +1370,10 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                 seat.seatNumber === 1
                   ? 'col-start-2'
                   : seat.seatNumber === 2
-                  ? 'col-start-3'
-                  : seat.seatNumber === 3
-                  ? 'col-start-1'
-                  : ''
+                    ? 'col-start-3'
+                    : seat.seatNumber === 3
+                      ? 'col-start-1'
+                      : ''
               return (
                 <button
                   key={seat.seatNumber}
@@ -1369,13 +1382,12 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                   className={`${posClass} flex flex-col items-center gap-1.5 cursor-pointer group focus:outline-none`}
                 >
                   <div
-                    className={`relative w-14 h-14 rounded-full flex items-center justify-center transition-all ${
-                      isOccupied
+                    className={`relative w-14 h-14 rounded-full flex items-center justify-center transition-all ${isOccupied
                         ? seat.isSpeaking && !seat.isMuted
                           ? 'ring-2 ring-[#00dfb6] shadow-[0_0_15px_rgba(0,223,182,0.45)] bg-[#0c3128]'
                           : 'ring-1 ring-emerald-700/60 bg-[#0a2921]'
                         : 'border border-dashed border-emerald-700/60 bg-[#07201a]/70 group-hover:border-[#00dfb6]/70'
-                    }`}
+                      }`}
                   >
                     {isOccupied ? (
                       seat.avatarImage ? (
@@ -1405,9 +1417,8 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                     {/* Mic Mute Badge */}
                     {isOccupied && (
                       <span
-                        className={`absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full flex items-center justify-center border border-[#041f19] ${
-                          seat.isMuted ? 'bg-rose-500 text-white' : 'bg-[#00dfb6] text-[#06201a]'
-                        }`}
+                        className={`absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full flex items-center justify-center border border-[#041f19] ${seat.isMuted ? 'bg-rose-500 text-white' : 'bg-[#00dfb6] text-[#06201a]'
+                          }`}
                       >
                         {seat.isMuted ? (
                           <MicOff className="w-2.5 h-2.5" />
@@ -1431,132 +1442,180 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
           {/* 4. Contained Live Room Chat Box */}
           <div className="neu-card mx-3 my-2 rounded-3xl flex-1 overflow-hidden flex flex-col ring-1 ring-slate-900/25 dark:ring-white/25">
             <div className="flex-1 overflow-y-auto no-scrollbar px-3.5 py-3 space-y-2.5">
-            {/* Pinned Room Message Banner */}
-            {(() => {
-              const pinned = roomMessages.find((m) => m.isPinned)
-              if (!pinned) return null
-              return (
-                <div className="sticky top-0 z-10 px-3 py-1.5 rounded-xl bg-[#072921]/90 backdrop-blur-md border border-amber-400/40 flex items-center justify-between gap-2 text-[11px] shadow-md">
-                  <span className="text-amber-300 font-bold truncate">
-                    📌 {pinned.sender}: {pinned.text}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const token = getAuthToken()
-                      if (token && activeRoom.id.startsWith('ROOM-')) {
-                        pinRoomMessageApi(activeRoom.id, pinned.id, token).catch(() => {})
-                      }
-                      setRoomMessages((prev) =>
-                        prev.map((m) => (m.id === pinned.id ? { ...m, isPinned: false } : m))
-                      )
-                    }}
-                    className="text-amber-200 hover:text-white font-bold shrink-0 cursor-pointer"
-                  >
-                    Unpin
-                  </button>
-                </div>
-              )
-            })()}
+              {/* Pinned Room Message Banner */}
+              {(() => {
+                const pinned = roomMessages.find((m) => m.isPinned)
+                if (!pinned) return null
+                return (
+                  <div className="sticky top-0 z-10 px-3 py-1.5 rounded-xl bg-[#072921]/90 backdrop-blur-md border border-amber-400/40 flex items-center justify-between gap-2 text-[11px] shadow-md">
+                    <span className="text-amber-300 font-bold truncate">
+                      📌 {pinned.sender}: {pinned.text}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const token = getAuthToken()
+                        if (token && activeRoom.id.startsWith('ROOM-')) {
+                          pinRoomMessageApi(activeRoom.id, pinned.id, token).catch(() => { })
+                        }
+                        setRoomMessages((prev) =>
+                          prev.map((m) => (m.id === pinned.id ? { ...m, isPinned: false } : m))
+                        )
+                      }}
+                      className="text-amber-200 hover:text-white font-bold shrink-0 cursor-pointer"
+                    >
+                      Unpin
+                    </button>
+                  </div>
+                )
+              })()}
 
-            {roomMessages.map((msg) => {
-              const isMe = msg.sender === myName
-              return (
-                <div
-                  key={msg.id}
-                  className={`text-xs px-3 py-2 max-w-[85%] shadow-xs ${
-                    msg.type === 'system'
-                      ? 'mx-auto text-center rounded-full bg-black/[0.04] dark:bg-white/[0.06] text-[var(--text-muted)] text-[11px] px-3.5 py-1'
-                      : msg.type === 'gift'
-                      ? 'mx-auto rounded-2xl bg-gradient-to-r from-amber-500/15 to-rose-500/15 border border-amber-400/30 text-amber-600 dark:text-amber-200 font-semibold'
-                      : isMe
-                      ? 'ml-auto rounded-2xl rounded-tr-sm bg-[#D9FDD3] dark:bg-[#005C4B] text-[#111B21] dark:text-white'
-                      : 'mr-auto rounded-2xl rounded-tl-sm bg-white dark:bg-[#202C33] text-[#111B21] dark:text-white'
-                  }`}
-                >
-                {msg.type === 'system' ? (
-                  <span className="flex items-center gap-1.5">
-                    <Sparkles className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
-                    <span>{msg.text}</span>
-                  </span>
-                ) : (
-                  <div className="space-y-1">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0 flex-1">
-                        <span className="font-black text-[var(--accent)] mr-1.5">{msg.sender}:</span>
-                        <span className="break-words text-[var(--text-primary)]">{msg.text}</span>
-                      </div>
-                      {msg.type === 'chat' && (
-                        <div className="flex items-center gap-1.5 shrink-0 text-[10px]">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const token = getAuthToken()
-                              if (token && activeRoom.id.startsWith('ROOM-')) {
-                                reactToRoomMessageApi(activeRoom.id, msg.id, '🔥', token).catch(() => {})
-                              }
-                              setRoomMessages((prev) =>
-                                prev.map((m) =>
-                                  m.id === msg.id
-                                    ? { ...m, reactions: { ...(m.reactions || {}), me: '🔥' } }
-                                    : m
-                                )
-                              )
-                            }}
-                            className="px-1.5 py-0.5 rounded-full bg-emerald-950/80 hover:bg-emerald-900 text-amber-300 cursor-pointer"
-                            title="React 🔥"
-                          >
-                            🔥
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const token = getAuthToken()
-                              if (token && activeRoom.id.startsWith('ROOM-')) {
-                                pinRoomMessageApi(activeRoom.id, msg.id, token).catch(() => {})
-                              }
-                              setRoomMessages((prev) =>
-                                prev.map((m) =>
-                                  m.id === msg.id ? { ...m, isPinned: !m.isPinned } : m
-                                )
-                              )
-                              showToast(msg.isPinned ? 'Unpinned' : 'Pinned 📌')
-                            }}
-                            className="px-1.5 py-0.5 rounded-full bg-emerald-950/80 hover:bg-emerald-900 text-slate-300 cursor-pointer"
-                            title="Pin"
-                          >
-                            📌
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const token = getAuthToken()
-                              if (token && activeRoom.id.startsWith('ROOM-')) {
-                                removeRoomMessageApi(activeRoom.id, msg.id, token).catch(() => {})
-                              }
-                              setRoomMessages((prev) => prev.filter((m) => m.id !== msg.id))
-                            }}
-                            className="px-1.5 py-0.5 rounded-full bg-rose-950/70 hover:bg-rose-900 text-rose-300 cursor-pointer"
-                            title="Delete"
-                          >
-                            ✕
-                          </button>
+              {roomMessages.map((msg) => {
+                const isMe = msg.sender === myName
+                const isMenuOpen = activeMsgMenu === msg.id
+                const startHold = () => {
+                  if (msg.type !== 'chat') return
+                  if (msgHoldTimerRef.current) window.clearTimeout(msgHoldTimerRef.current)
+                  msgHoldTimerRef.current = window.setTimeout(() => {
+                    setActiveMsgMenu(msg.id)
+                  }, 380)
+                }
+                const cancelHold = () => {
+                  if (msgHoldTimerRef.current) {
+                    window.clearTimeout(msgHoldTimerRef.current)
+                    msgHoldTimerRef.current = null
+                  }
+                }
+                return (
+                  <div
+                    key={msg.id}
+                    onPointerDown={startHold}
+                    onPointerUp={cancelHold}
+                    onPointerLeave={cancelHold}
+                    onTouchStart={startHold}
+                    onTouchEnd={cancelHold}
+                    onTouchMove={cancelHold}
+                    onContextMenu={(e) => {
+                      if (msg.type === 'chat') {
+                        e.preventDefault()
+                        setActiveMsgMenu(msg.id)
+                      }
+                    }}
+                    className={`relative text-xs px-3 py-2 max-w-[85%] shadow-xs select-none transition-transform duration-200 ease-[cubic-bezier(0.34,1.56,0.64,1)] ${msg.type === 'chat' ? 'active:scale-95 cursor-pointer' : ''
+                      } ${isMenuOpen ? 'scale-[1.03] ring-2 ring-[var(--accent)]/60 z-20' : ''} ${msg.type === 'system'
+                        ? 'mx-auto text-center rounded-full bg-black/[0.04] dark:bg-white/[0.06] text-[var(--text-muted)] text-[11px] px-3.5 py-1'
+                        : msg.type === 'gift'
+                          ? 'mx-auto rounded-2xl bg-gradient-to-r from-amber-500/15 to-rose-500/15 border border-amber-400/30 text-amber-600 dark:text-amber-200 font-semibold'
+                          : isMe
+                            ? 'ml-auto rounded-2xl rounded-tr-sm bg-[#1D1D1F] text-white'
+                            : isDark
+                              ? 'mr-auto rounded-2xl rounded-tl-sm bg-[#1C1C1E] text-white border border-white/10'
+                              : 'mr-auto rounded-2xl rounded-tl-sm bg-white text-[#1D1D1F] border border-black/5'
+                      }`}
+                  >
+                    {msg.type === 'system' ? (
+                      <span className="flex items-center gap-1.5">
+                        <Sparkles className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
+                        <span>{msg.text}</span>
+                      </span>
+                    ) : (
+                      <div className="space-y-1">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0 flex-1">
+                            <span
+                              className={`font-black mr-1.5 ${isMe ? 'text-sky-300' : 'text-[var(--accent)]'
+                                }`}
+                            >
+                              {msg.sender}:
+                            </span>
+                            <span className="break-words">{msg.text}</span>
+                          </div>
+                          {isMenuOpen && msg.type === 'chat' && (
+                            <div
+                              onClick={(e) => e.stopPropagation()}
+                              className={`neu-card absolute -top-11 ${isMe ? 'right-0' : 'left-0'
+                                } z-30 flex items-center gap-1.5 px-2.5 py-1.5 rounded-full shadow-xl animate-fade-in`}
+                            >
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const token = getAuthToken()
+                                  if (token && activeRoom.id.startsWith('ROOM-')) {
+                                    reactToRoomMessageApi(activeRoom.id, msg.id, '🔥', token).catch(() => { })
+                                  }
+                                  setRoomMessages((prev) =>
+                                    prev.map((m) =>
+                                      m.id === msg.id
+                                        ? { ...m, reactions: { ...(m.reactions || {}), me: '🔥' } }
+                                        : m
+                                    )
+                                  )
+                                  setActiveMsgMenu(null)
+                                }}
+                                className="px-2 py-0.5 rounded-full hover:bg-black/10 dark:hover:bg-white/10 text-xs cursor-pointer"
+                                title="React 🔥"
+                              >
+                                🔥
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const token = getAuthToken()
+                                  if (token && activeRoom.id.startsWith('ROOM-')) {
+                                    pinRoomMessageApi(activeRoom.id, msg.id, token).catch(() => { })
+                                  }
+                                  setRoomMessages((prev) =>
+                                    prev.map((m) =>
+                                      m.id === msg.id ? { ...m, isPinned: !m.isPinned } : m
+                                    )
+                                  )
+                                  showToast(msg.isPinned ? 'Unpinned' : 'Pinned 📌')
+                                  setActiveMsgMenu(null)
+                                }}
+                                className="px-2 py-0.5 rounded-full hover:bg-black/10 dark:hover:bg-white/10 text-[11px] font-bold text-[var(--text-primary)] cursor-pointer"
+                                title="Pin"
+                              >
+                                {msg.isPinned ? 'Unpin' : 'Pin'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const token = getAuthToken()
+                                  if (token && activeRoom.id.startsWith('ROOM-')) {
+                                    removeRoomMessageApi(activeRoom.id, msg.id, token).catch(() => { })
+                                  }
+                                  setRoomMessages((prev) => prev.filter((m) => m.id !== msg.id))
+                                  setActiveMsgMenu(null)
+                                }}
+                                className="px-2 py-0.5 rounded-full hover:bg-rose-500/15 text-[11px] font-bold text-rose-500 cursor-pointer"
+                                title="Delete"
+                              >
+                                Delete
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setActiveMsgMenu(null)}
+                                className="px-1.5 py-0.5 text-[10px] text-[var(--text-muted)] cursor-pointer"
+                                title="Close"
+                              >
+                                ✕
+                              </button>
+                            </div>
+                          )}
                         </div>
-                      )}
-                    </div>
-                    {msg.reactions && Object.keys(msg.reactions).length > 0 && (
-                      <div className="flex items-center gap-1 text-[10px]">
-                        <span className="px-1.5 py-0.2 rounded-full bg-black/10 dark:bg-white/10">
-                          {Object.values(msg.reactions).join(' ')}
-                        </span>
+                        {msg.reactions && Object.keys(msg.reactions).length > 0 && (
+                          <div className="flex items-center gap-1 text-[10px]">
+                            <span className="px-1.5 py-0.2 rounded-full bg-black/10 dark:bg-white/10">
+                              {Object.values(msg.reactions).join(' ')}
+                            </span>
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>
-                )}
-              </div>
-              )
-            })}
-            <div ref={chatEndRef} />
+                )
+              })}
+              <div ref={chatEndRef} />
             </div>
           </div>
 
@@ -1622,7 +1681,7 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                     onClick={() => {
                       const token = getAuthToken()
                       if (token && activeRoom?.id) {
-                        lockRoomSeatApi(activeRoom.id, selectedSeatForMod.seatNumber, token).catch(() => {})
+                        lockRoomSeatApi(activeRoom.id, selectedSeatForMod.seatNumber, token).catch(() => { })
                       }
                       setSeats((prev) =>
                         prev.map((s) =>
@@ -1645,7 +1704,7 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                     onClick={() => {
                       const token = getAuthToken()
                       if (token && activeRoom?.id) {
-                        muteRoomSeatApi(activeRoom.id, selectedSeatForMod.seatNumber, token).catch(() => {})
+                        muteRoomSeatApi(activeRoom.id, selectedSeatForMod.seatNumber, token).catch(() => { })
                       }
                       setSeats((prev) =>
                         prev.map((s) =>
@@ -1670,7 +1729,7 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                         onClick={() => {
                           const token = getAuthToken()
                           if (token && activeRoom?.id && selectedSeatForMod.userId) {
-                            muteRoomMemberApi(activeRoom.id, selectedSeatForMod.userId, token).catch(() => {})
+                            muteRoomMemberApi(activeRoom.id, selectedSeatForMod.userId, token).catch(() => { })
                           }
                           showToast(`Muted ${selectedSeatForMod.name}`)
                           setSelectedSeatForMod(null)
@@ -1686,7 +1745,7 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                         onClick={() => {
                           const token = getAuthToken()
                           if (token && activeRoom?.id && selectedSeatForMod.userId) {
-                            assignRoomGroupLeaderApi(activeRoom.id, selectedSeatForMod.userId, token).catch(() => {})
+                            assignRoomGroupLeaderApi(activeRoom.id, selectedSeatForMod.userId, token).catch(() => { })
                           }
                           showToast(`${selectedSeatForMod.name} promoted to Group Leader 👑`)
                           setSelectedSeatForMod(null)
@@ -1702,7 +1761,7 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                         onClick={() => {
                           const token = getAuthToken()
                           if (token && activeRoom?.id && selectedSeatForMod.userId) {
-                            kickMemberFromSeatApi(activeRoom.id, selectedSeatForMod.userId, token).catch(() => {})
+                            kickMemberFromSeatApi(activeRoom.id, selectedSeatForMod.userId, token).catch(() => { })
                           }
                           setSeats((prev) =>
                             prev.map((s) =>
@@ -1820,7 +1879,7 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                                       onClick={() => {
                                         const token = getAuthToken()
                                         if (token && activeRoom.id.startsWith('ROOM-')) {
-                                          muteRoomMemberApi(activeRoom.id, uid, token).catch(() => {})
+                                          muteRoomMemberApi(activeRoom.id, uid, token).catch(() => { })
                                         }
                                         showToast(`Muted ${u.name}`)
                                       }}
@@ -1833,7 +1892,7 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                                       onClick={() => {
                                         const token = getAuthToken()
                                         if (token && activeRoom.id.startsWith('ROOM-')) {
-                                          assignRoomGroupLeaderApi(activeRoom.id, uid, token).catch(() => {})
+                                          assignRoomGroupLeaderApi(activeRoom.id, uid, token).catch(() => { })
                                         }
                                         showToast(`${u.name} is now Group Leader 👑`)
                                       }}
@@ -1848,7 +1907,7 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                                   onClick={() => {
                                     const token = getAuthToken()
                                     if (token && activeRoom.id.startsWith('ROOM-')) {
-                                      removeRoomMemberApi(activeRoom.id, uid, token).catch(() => {})
+                                      removeRoomMemberApi(activeRoom.id, uid, token).catch(() => { })
                                     }
                                     setInvitedUserIds((prev) => {
                                       const next = new Set(prev)
@@ -2107,7 +2166,7 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                             }
                             audio.srcObject = remoteStream
                             audio.muted = !isSpeakerOn
-                            audio.play().catch(() => {})
+                            audio.play().catch(() => { })
                           }
                           peerConnectionsRef.current.set(peerUid, pc)
                         }
@@ -2144,11 +2203,10 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                   showToast('Microphone Muted')
                 }
               }}
-              className={`w-9 h-9 rounded-full flex items-center justify-center cursor-pointer transition-colors ${
-                isMicOn
+              className={`w-9 h-9 rounded-full flex items-center justify-center cursor-pointer transition-colors ${isMicOn
                   ? 'bg-[#00dfb6] text-[#06201a]'
                   : 'bg-[#0a2921] text-slate-300 border border-emerald-800/50'
-              }`}
+                }`}
               title={isMicOn ? 'Mute Mic' : 'Unmute Mic'}
             >
               {isMicOn ? <Mic className="w-4 h-4" /> : <MicOff className="w-4 h-4" />}

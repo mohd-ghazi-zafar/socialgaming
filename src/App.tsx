@@ -68,8 +68,13 @@ export default function App() {
     console.debug(`Matching with authoritative queue for ${game.toUpperCase()}... Connected!`)
   }
 
-  const handleJoinRoomSession = (_roomId: string, _pin?: string) => {
-    // Handled inside RoomPage
+  const handleJoinRoomSession = (roomId: string, _pin?: string) => {
+    if (roomId) {
+      try {
+        sessionStorage.setItem('open_room_uid', roomId)
+      } catch {}
+    }
+    setCurrentTab('room')
   }
 
   const handleStartMessageWithUser = (user: any) => {
