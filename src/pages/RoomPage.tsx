@@ -1130,6 +1130,19 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
               />
             </div>
 
+            <div className="space-y-1.5">
+              <label className="text-xs font-bold text-[var(--text-muted)] flex items-center gap-1.5">
+                <Lock className="w-3.5 h-3.5" />
+                <span>Password (Optional)</span>
+              </label>
+              <input
+                type="password"
+                maxLength={6}
+                placeholder="Leave empty for open room"
+                className="neu-inset w-full rounded-xl px-3.5 py-2.5 text-xs text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/40"
+              />
+            </div>
+
             <button
               type="submit"
               className="w-full py-3 rounded-full bg-[var(--accent)] hover:opacity-95 active:scale-95 text-white font-black text-xs shadow-lg transition-all cursor-pointer"

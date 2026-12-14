@@ -33,7 +33,7 @@ export const HomePage: React.FC<HomePageProps> = ({
     const token = getAuthToken()
     if (token) {
       try {
-        const res = await createRoomApi(config.title, token)
+        const res = await createRoomApi({ room_name: config.title }, token)
         const roomUid = (res as any)?.room?.room_uid || (res as any)?.data?.room_uid || (res as any)?.room_uid
         if (roomUid) {
           onJoinRoomSession(roomUid, config.pin)
