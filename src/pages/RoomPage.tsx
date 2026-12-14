@@ -214,7 +214,11 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                 ? new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
                 : 'Now',
             }))
-            setRoomMessages(mapped)
+            setRoomMessages((prev) => {
+              const existingIds = new Set(prev.map((m) => m.id))
+              const newOnes = mapped.filter((m: any) => !existingIds.has(m.id))
+              return [...newOnes, ...prev]
+            })
           }
         })
         .catch(() => { })
