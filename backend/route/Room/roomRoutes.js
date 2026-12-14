@@ -79,6 +79,10 @@
 
 // module.exports = router;
 
+
+
+
+
 // routes/room/roomRoutes.js
 const express = require("express");
 const router = express.Router();
@@ -86,47 +90,53 @@ const { verifyToken } = require("../../middleware/jwtauthication"); // adjust pa
 
 const {
   createNewRoom,
-
   removeRoom,
   addMemberToRoom,
   removeMemberFromRoom,
   viewMyRooms,
   viewAvailableSeats,
   addRoomSeats,
-  takeRoomSeat,
   lockRoomSeat,
-  unlockRoomSeat,
   muteRoomMember,
-  unmuteRoomMember,
   muteRoomSeat,
-  unmuteRoomSeat,
   assignGroupLeader,
   kickMemberFromSeat,
+  createRoomPassword,
+  fetchRoomPassword,
 } = require("../../controller/Room/roomControllers");
 
-// ROOM CRUD
-router.post("/create", verifyToken, createNewRoom);
+// ======================================
+// ROOM CRUD ROUTES
+// ======================================
+router.post("/create", verifyToken, createNewRoom); // 1. Create room
 
-router.get("/my-rooms", verifyToken, viewMyRooms);
-router.get("/my-rooms/:user_id", verifyToken, viewMyRooms);
-router.delete("/delete/:room_uid", verifyToken, removeRoom);
+router.get("/my-rooms", verifyToken, viewMyRooms); // 7a. Get logged-in user's rooms
+router.get("/my-rooms/:user_id", verifyToken, viewMyRooms); // 7b. Get rooms by user_id
+router.delete("/delete/:room_uid", verifyToken, removeRoom); // 4. Delete room
 
-// ROOM MEMBERS
-router.post("/:room_uid/members", verifyToken, addMemberToRoom);
-router.delete("/:room_uid/members", verifyToken, removeMemberFromRoom);
-router.delete("/:room_uid/members/:userId", verifyToken, removeMemberFromRoom);
-router.patch("/:room_uid/group-leader", verifyToken, assignGroupLeader);
-router.patch("/:room_uid/mute-member", verifyToken, muteRoomMember);
-router.patch("/:room_uid/unmute-member", verifyToken, unmuteRoomMember);
+// ======================================
+// ROOM PASSWORD ROUTES
+// ======================================
+router.put("/:room_uid/password", verifyToken, createRoomPassword); // Generate 6-digit room password
+router.get("/:room_uid/password", verifyToken, fetchRoomPassword); // Fetch room password
 
-// SEAT MANAGEMENT
-router.get("/:room_uid/seats/available", verifyToken, viewAvailableSeats);
-router.post("/:room_uid/seats", verifyToken, addRoomSeats);
-router.patch("/:room_uid/seats/take", verifyToken, takeRoomSeat);
-router.patch("/:room_uid/seats/lock", verifyToken, lockRoomSeat);
-router.patch("/:room_uid/seats/unlock", verifyToken, unlockRoomSeat);
-router.patch("/:room_uid/seats/mute", verifyToken, muteRoomSeat);
-router.patch("/:room_uid/seats/unmute", verifyToken, unmuteRoomSeat);
-router.patch("/:room_uid/seats/kick", verifyToken, kickMemberFromSeat);
+// ======================================
+// ROOM MEMBER ROUTES
+// ======================================
+router.post("/:room_uid/members", verifyToken, addMemberToRoom); // 5. Add member
+router.delete("/:room_uid/members", verifyToken, removeMemberFromRoom); // 6a. Remove member (user_id in body)
+router.delete("/:room_uid/members/:userId", verifyToken, removeMemberFromRoom); // 6b. Remove member (userId in params)
+router.patch("/:room_uid/group-leader", verifyToken, assignGroupLeader); // 13. Make group leader (special_members)
+router.patch("/:room_uid/mute-member", verifyToken, muteRoomMember); // 11. Mute member (leader / special_members)
+
+// ======================================
+// SEAT MANAGEMENT ROUTES
+// ======================================
+router.get("/:room_uid/seats/available", verifyToken, viewAvailableSeats); // 8. Get all available seats
+router.post("/:room_uid/seats", verifyToken, addRoomSeats); // 9. Add seats (special_members)
+router.patch("/:room_uid/seats/lock", verifyToken, lockRoomSeat); // 10. Lock seat (group_leader)
+router.patch("/:room_uid/seats/mute", verifyToken, muteRoomSeat); // 12. Mute seat (leader / special_members)
+router.patch("/:room_uid/seats/kick", verifyToken, kickMemberFromSeat); // 14. Kick member from seat (leader / special_members)
 
 module.exports = router;
+
