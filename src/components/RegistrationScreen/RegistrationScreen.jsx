@@ -23,6 +23,7 @@ export default function RegistrationScreen({ onBack, onComplete }) {
   const [gender, setGender] = useState('male') // 'male' | 'female'
   const [birthYear, setBirthYear] = useState('2000')
   const [avatarPreview, setAvatarPreview] = useState(null)
+  const [showAvatarPicker, setShowAvatarPicker] = useState(false)
   const [avatarFile, setAvatarFile] = useState(null)
 
   // Step 2: Phone number
@@ -218,49 +219,72 @@ export default function RegistrationScreen({ onBack, onComplete }) {
               </label>
             </div>
 
-            {/* Preset Avatars Selector */}
-            <div style={{ margin: '0 auto 16px', maxWidth: '320px' }}>
-              <div
+            {/* Select your avatar > toggle + grid (Step 1 only) */}
+            <div style={{ textAlign: 'center', marginBottom: '14px' }}>
+              <button
+                type="button"
+                onClick={() => setShowAvatarPicker((prev) => !prev)}
                 style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(6, 1fr)',
-                  gap: '8px',
+                  background: 'none',
+                  border: 'none',
+                  color: '#007AFF',
+                  fontSize: '13px',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  padding: '4px 8px',
                 }}
               >
-                {[
-                  'glasses-boy', 'bearded-guy', 'pink-singer', 'bow-girl', 'police-officer', 'cap-boy',
-                  'smiling-girl', 'pigtails-girl', 'green-shirt-boy', 'mustache-guy', 'pink-hijab-girl', 'blue-bandana-girl',
-                  'curly-boy', 'mohawk-beard-guy', 'teal-hijab-girl', 'red-hair-girl', 'winking-sheikh', 'red-keffiyeh-man',
-                  'niqab-girl', 'orange-hijab-girl', 'white-turban-man', 'sunglasses-sheikh', 'blue-headband-girl', 'floral-hijab-girl',
-                ].map((name) => {
-                  const avatarUrl = `/avatars/${name}.webp`
-                  const isSelected = avatarPreview === avatarUrl
-                  return (
-                    <button
-                      key={avatarUrl}
-                      type="button"
-                      onClick={() => setAvatarPreview(avatarUrl)}
-                      title={name.replace(/-/g, ' ')}
-                      style={{
-                        aspectRatio: '1 / 1',
-                        borderRadius: '9999px',
-                        overflow: 'hidden',
-                        padding: 0,
-                        border: isSelected ? '2.5px solid #007AFF' : '2px solid transparent',
-                        cursor: 'pointer',
-                        background: 'transparent',
-                      }}
-                    >
-                      <img
-                        src={avatarUrl}
-                        alt={name.replace(/-/g, ' ')}
-                        style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
-                        loading="lazy"
-                      />
-                    </button>
-                  )
-                })}
-              </div>
+                {showAvatarPicker ? 'Hide avatars ▾' : 'Select your avatar ›'}
+              </button>
+
+              {showAvatarPicker && (
+                <div style={{ margin: '10px auto 0', maxWidth: '320px' }}>
+                  <div
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(6, 1fr)',
+                      gap: '8px',
+                    }}
+                  >
+                    {[
+                      'glasses-boy', 'bearded-guy', 'pink-singer', 'bow-girl', 'police-officer', 'cap-boy',
+                      'smiling-girl', 'pigtails-girl', 'green-shirt-boy', 'mustache-guy', 'pink-hijab-girl', 'blue-bandana-girl',
+                      'curly-boy', 'mohawk-beard-guy', 'teal-hijab-girl', 'red-hair-girl', 'winking-sheikh', 'red-keffiyeh-man',
+                      'niqab-girl', 'orange-hijab-girl', 'white-turban-man', 'sunglasses-sheikh', 'blue-headband-girl', 'floral-hijab-girl',
+                    ].map((name) => {
+                      const avatarUrl = `/avatars/${name}.webp`
+                      const isSelected = avatarPreview === avatarUrl
+                      return (
+                        <button
+                          key={avatarUrl}
+                          type="button"
+                          onClick={() => {
+                            setAvatarPreview(avatarUrl)
+                            setShowAvatarPicker(false)
+                          }}
+                          title={name.replace(/-/g, ' ')}
+                          style={{
+                            aspectRatio: '1 / 1',
+                            borderRadius: '9999px',
+                            overflow: 'hidden',
+                            padding: 0,
+                            border: isSelected ? '2.5px solid #007AFF' : '2px solid transparent',
+                            cursor: 'pointer',
+                            background: 'transparent',
+                          }}
+                        >
+                          <img
+                            src={avatarUrl}
+                            alt={name.replace(/-/g, ' ')}
+                            style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                            loading="lazy"
+                          />
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
 
             {errorMsg && (
@@ -368,51 +392,6 @@ export default function RegistrationScreen({ onBack, onComplete }) {
             </div>
 
             <h2 className="phone-step-title">Enter your phone number</h2>
-
-            {/* Preset Avatars Selector */}
-            <div style={{ margin: '0 auto 16px', maxWidth: '320px' }}>
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(6, 1fr)',
-                  gap: '8px',
-                }}
-              >
-                {[
-                  'glasses-boy', 'bearded-guy', 'pink-singer', 'bow-girl', 'police-officer', 'cap-boy',
-                  'smiling-girl', 'pigtails-girl', 'green-shirt-boy', 'mustache-guy', 'pink-hijab-girl', 'blue-bandana-girl',
-                  'curly-boy', 'mohawk-beard-guy', 'teal-hijab-girl', 'red-hair-girl', 'winking-sheikh', 'red-keffiyeh-man',
-                  'niqab-girl', 'orange-hijab-girl', 'white-turban-man', 'sunglasses-sheikh', 'blue-headband-girl', 'floral-hijab-girl',
-                ].map((name) => {
-                  const avatarUrl = `/avatars/${name}.webp`
-                  const isSelected = avatarPreview === avatarUrl
-                  return (
-                    <button
-                      key={avatarUrl}
-                      type="button"
-                      onClick={() => setAvatarPreview(avatarUrl)}
-                      title={name.replace(/-/g, ' ')}
-                      style={{
-                        aspectRatio: '1 / 1',
-                        borderRadius: '9999px',
-                        overflow: 'hidden',
-                        padding: 0,
-                        border: isSelected ? '2.5px solid #007AFF' : '2px solid transparent',
-                        cursor: 'pointer',
-                        background: 'transparent',
-                      }}
-                    >
-                      <img
-                        src={avatarUrl}
-                        alt={name.replace(/-/g, ' ')}
-                        style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
-                        loading="lazy"
-                      />
-                    </button>
-                  )
-                })}
-              </div>
-            </div>
 
             {errorMsg && (
               <div className="reg-error-banner">
@@ -532,51 +511,6 @@ export default function RegistrationScreen({ onBack, onComplete }) {
                 </button>
               </div>
             )}
-
-            {/* Preset Avatars Selector */}
-            <div style={{ margin: '0 auto 16px', maxWidth: '320px' }}>
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(6, 1fr)',
-                  gap: '8px',
-                }}
-              >
-                {[
-                  'glasses-boy', 'bearded-guy', 'pink-singer', 'bow-girl', 'police-officer', 'cap-boy',
-                  'smiling-girl', 'pigtails-girl', 'green-shirt-boy', 'mustache-guy', 'pink-hijab-girl', 'blue-bandana-girl',
-                  'curly-boy', 'mohawk-beard-guy', 'teal-hijab-girl', 'red-hair-girl', 'winking-sheikh', 'red-keffiyeh-man',
-                  'niqab-girl', 'orange-hijab-girl', 'white-turban-man', 'sunglasses-sheikh', 'blue-headband-girl', 'floral-hijab-girl',
-                ].map((name) => {
-                  const avatarUrl = `/avatars/${name}.webp`
-                  const isSelected = avatarPreview === avatarUrl
-                  return (
-                    <button
-                      key={avatarUrl}
-                      type="button"
-                      onClick={() => setAvatarPreview(avatarUrl)}
-                      title={name.replace(/-/g, ' ')}
-                      style={{
-                        aspectRatio: '1 / 1',
-                        borderRadius: '9999px',
-                        overflow: 'hidden',
-                        padding: 0,
-                        border: isSelected ? '2.5px solid #007AFF' : '2px solid transparent',
-                        cursor: 'pointer',
-                        background: 'transparent',
-                      }}
-                    >
-                      <img
-                        src={avatarUrl}
-                        alt={name.replace(/-/g, ' ')}
-                        style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
-                        loading="lazy"
-                      />
-                    </button>
-                  )
-                })}
-              </div>
-            </div>
 
             {errorMsg && (
               <div className="reg-error-banner">
