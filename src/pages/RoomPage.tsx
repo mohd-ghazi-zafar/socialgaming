@@ -1405,12 +1405,13 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                   className={`${posClass} flex flex-col items-center gap-1.5 cursor-pointer group focus:outline-none`}
                 >
                   <div
-                    className={`relative w-14 h-14 rounded-full flex items-center justify-center transition-all ${isOccupied
+                    className={`relative w-14 h-14 rounded-full flex items-center justify-center transition-all ${
+                      isOccupied
                         ? seat.isSpeaking && !seat.isMuted
-                          ? 'ring-2 ring-[#00dfb6] shadow-[0_0_15px_rgba(0,223,182,0.45)] bg-[#0c3128]'
-                          : 'ring-1 ring-emerald-700/60 bg-[#0a2921]'
-                        : 'border border-dashed border-emerald-700/60 bg-[#07201a]/70 group-hover:border-[#00dfb6]/70'
-                      }`}
+                          ? 'ring-2 ring-[var(--accent)] shadow-[0_0_16px_rgba(0,122,255,0.4)] bg-[#1D1D1F] text-white'
+                          : 'ring-1 ring-black/15 dark:ring-white/20 bg-[#1D1D1F] text-white'
+                        : 'neu-inset border border-dashed border-[var(--text-muted)]/35 group-hover:border-[var(--accent)]'
+                    }`}
                   >
                     {isOccupied ? (
                       seat.avatarImage ? (
