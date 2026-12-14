@@ -502,6 +502,13 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
     } catch { }
   }, [rooms])
 
+  useEffect(() => {
+    if (!activeRoom?.id || roomMessages.length === 0) return
+    try {
+      localStorage.setItem(`uada_room_msgs_${activeRoom.id}`, JSON.stringify(roomMessages.slice(-100)))
+    } catch {}
+  }, [roomMessages, activeRoom?.id])
+
   // Enter a Room & initialize 8-seat stage + welcome chat + backend member/seat sync
   const handleEnterRoom = (room: DynamicVoiceRoom) => {
     setActiveRoom(room)
@@ -558,15 +565,27 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
     })
 
     setSeats(initialSeats)
-    setRoomMessages([
-      {
-        id: `sys-1`,
-        sender: 'System',
-        text: `${myName} joined ${room.title}.`,
-        type: 'system',
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      },
-    ])
+    let savedMsgs: RoomChatMessage[] = []
+    try {
+      const raw = localStorage.getItem(`uada_room_msgs_${room.id}`)
+      if (raw) {
+        const parsed = JSON.parse(raw)
+        if (Array.isArray(parsed)) savedMsgs = parsed
+      }
+    } catch {}
+    if (savedMsgs.length > 0) {
+      setRoomMessages(savedMsgs)
+    } else {
+      setRoomMessages([
+        {
+          id: `sys-1`,
+          sender: 'System',
+          text: `${myName} joined ${room.title}.`,
+          type: 'system',
+          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        },
+      ])
+    }
 
     if (onJoinRoom) {
       onJoinRoom(room.id)
@@ -2131,7 +2150,9 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                     setIsMicOn(true)
                     setSeats((prev) =>
                       prev.map((s) =>
-                        Number(s.userId) === Number(myId) || (s.isHost && activeRoom?.isMine)
+                        Number(s.userId) === Number(myId) ||
+                        s.name === myName ||
+                        (s.isHost && activeRoom?.isMine)
                           ? { ...s, isMuted: false, isSpeaking: true }
                           : s
                       )
