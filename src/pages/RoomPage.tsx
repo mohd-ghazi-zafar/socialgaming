@@ -1377,16 +1377,31 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
           )}
           {/* 2 + 4 + 4 Neumorphic Stage Container */}
           <div className="neu-card relative mx-3 mt-2 rounded-3xl p-3.5 grid grid-cols-4 gap-3 shrink-0 ring-1 ring-slate-900/25 dark:ring-white/25">
-            {/* Top-right Invite Button inside Stage */}
-            <button
-              type="button"
-              onClick={() => setIsMembersModalOpen(true)}
-              className="neu-btn absolute top-3 right-3 px-2.5 py-1 rounded-full text-[10.5px] font-bold text-[var(--accent)] flex items-center gap-1 cursor-pointer z-10"
-              title="Invite & Manage Members"
-            >
-              <Users className="w-3 h-3" />
-              <span>Invite</span>
-            </button>
+            {/* Top-right Room Controls inside Stage */}
+            <div className="absolute top-3 right-3 z-10 flex items-center gap-1.5">
+              {activeRoom.isMine && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const pin = String(Math.floor(100000 + Math.random() * 900000))
+                    showToast(`Room PIN: ${pin} 🔒`)
+                  }}
+                  className="neu-btn w-7 h-7 rounded-full flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--accent)] cursor-pointer"
+                  title="Generate Room Password"
+                >
+                  <Lock className="w-3.5 h-3.5" />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setIsMembersModalOpen(true)}
+                className="neu-btn px-2.5 py-1 rounded-full text-[10.5px] font-bold text-[var(--accent)] flex items-center gap-1 cursor-pointer"
+                title="Invite & Manage Members"
+              >
+                <Users className="w-3 h-3" />
+                <span>Invite</span>
+              </button>
+            </div>
             {seats.map((seat) => {
               const isOccupied = Boolean(seat.name)
               const posClass =

@@ -136,15 +136,6 @@ export const AccountPage: React.FC<AccountPageProps> = ({
 
   const menuItems: MenuItem[] = [
     {
-      id: 'viewed-me',
-      icon: Eye,
-      iconColor: 'text-cyan-400',
-      label: 'Viewed me',
-      badgeText: '1',
-      badgeColor: 'bg-rose-500 text-white font-extrabold',
-      isUnread: true,
-    },
-    {
       id: 'my-moments',
       icon: Zap,
       iconColor: 'text-pink-400',
