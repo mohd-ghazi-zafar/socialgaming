@@ -283,8 +283,13 @@ export const EditProfilePage: React.FC<EditProfilePageProps> = ({
             <span className="text-[11px] text-gray-400">24 styles</span>
           </div>
           <div className="grid grid-cols-6 gap-2">
-            {Array.from({ length: 24 }, (_, idx) => {
-              const avatarUrl = `/avatars/avatar-${idx + 1}.png`
+            {[
+              'glasses-boy', 'bearded-guy', 'pink-singer', 'bow-girl', 'police-officer', 'cap-boy',
+              'smiling-girl', 'pigtails-girl', 'green-shirt-boy', 'mustache-guy', 'pink-hijab-girl', 'blue-bandana-girl',
+              'curly-boy', 'mohawk-beard-guy', 'teal-hijab-girl', 'red-hair-girl', 'winking-sheikh', 'red-keffiyeh-man',
+              'niqab-girl', 'orange-hijab-girl', 'white-turban-man', 'sunglasses-sheikh', 'blue-headband-girl', 'floral-hijab-girl',
+            ].map((name) => {
+              const avatarUrl = `/avatars/${name}.webp`
               const isSelected = profile.profile_image === avatarUrl
               return (
                 <button
@@ -297,13 +302,14 @@ export const EditProfilePage: React.FC<EditProfilePageProps> = ({
                     onSaveUser?.(mergedUser)
                     showToast('Avatar updated!')
                   }}
+                  title={name.replace(/-/g, ' ')}
                   className={`relative aspect-square rounded-full overflow-hidden cursor-pointer transition-transform active:scale-90 ${
                     isSelected ? 'ring-2 ring-[#007AFF] ring-offset-2' : 'hover:scale-105'
                   }`}
                 >
                   <img
                     src={avatarUrl}
-                    alt={`Avatar ${idx + 1}`}
+                    alt={name.replace(/-/g, ' ')}
                     className="w-full h-full object-cover"
                     loading="lazy"
                   />
