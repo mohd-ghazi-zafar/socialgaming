@@ -157,6 +157,8 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
   const [memberSearch, setMemberSearch] = useState('')
   const [activeMsgMenu, setActiveMsgMenu] = useState<string | null>(null)
   const msgHoldTimerRef = useRef<number | null>(null)
+  const [managingRoom, setManagingRoom] = useState<DynamicVoiceRoom | null>(null)
+  const roomHoldTimerRef = useRef<number | null>(null)
   const [allUsersList, setAllUsersList] = useState<any[]>([])
   const [invitedUserIds, setInvitedUserIds] = useState<Set<number>>(new Set())
   const [liveBanner, setLiveBanner] = useState<any | null>(null)
@@ -842,6 +844,92 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
         </div>
       </div>
 
+      {/* Long-Press Manage Room Bottom Sheet */}
+      {managingRoom && (
+        <div
+          className="fixed inset-0 z-[100] bg-black/60 backdrop-blur-xs flex items-end justify-center p-3 animate-fade-in"
+          onClick={() => setManagingRoom(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-[440px] bg-[var(--bg-primary)] text-[var(--text-primary)] border border-black/10 dark:border-white/10 rounded-3xl p-4 space-y-2.5 shadow-2xl animate-slide-up"
+          >
+            <div className="w-10 h-1 rounded-full bg-[var(--text-muted)]/30 mx-auto mb-1" />
+            <div className="flex items-center justify-between px-1 pb-2 border-b border-black/5 dark:border-white/10">
+              <div>
+                <h3 className="text-sm font-black">{managingRoom.title}</h3>
+                <p className="text-[11px] text-[var(--text-muted)] font-mono">{managingRoom.id}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setManagingRoom(null)}
+                className="neu-btn w-8 h-8 rounded-full flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                const r = managingRoom
+                setManagingRoom(null)
+                handleEnterRoom(r)
+              }}
+              className="neu-card w-full rounded-2xl px-4 py-3 text-left text-xs font-bold text-[var(--text-primary)] cursor-pointer"
+            >
+              Enter Room
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                navigator.clipboard?.writeText(managingRoom.id).catch(() => {})
+                showToast(`Copied ${managingRoom.id}`)
+                setManagingRoom(null)
+              }}
+              className="neu-card w-full rounded-2xl px-4 py-3 text-left text-xs font-bold text-[var(--text-primary)] cursor-pointer"
+            >
+              Copy Room ID
+            </button>
+
+            {!managingRoom.isMine ? (
+              <button
+                type="button"
+                onClick={async () => {
+                  const token = getAuthToken()
+                  if (token && managingRoom.id.startsWith('ROOM-')) {
+                    await removeRoomMemberApi(managingRoom.id, myId, token).catch(() => {})
+                  }
+                  setRooms((prev) => prev.filter((r) => r.id !== managingRoom.id))
+                  showToast('Left room')
+                  setManagingRoom(null)
+                }}
+                className="neu-card w-full rounded-2xl px-4 py-3 text-left text-xs font-bold text-rose-500 cursor-pointer"
+              >
+                Leave Room
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={async () => {
+                  const token = getAuthToken()
+                  if (token && managingRoom.id.startsWith('ROOM-')) {
+                    await deleteRoomApi(managingRoom.id, token).catch(() => {})
+                  }
+                  setRooms((prev) => prev.filter((r) => r.id !== managingRoom.id))
+                  showToast('Room deleted')
+                  setManagingRoom(null)
+                }}
+                className="neu-card w-full rounded-2xl px-4 py-3 text-left text-xs font-bold text-rose-500 cursor-pointer"
+              >
+                Delete Room
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Floating Circular Create Room Button (bottom-right inside 471px frame) */}
       <div className="fixed bottom-24 left-1/2 -translate-x-1/2 w-full max-w-[471px] z-40 flex justify-end px-4 pointer-events-none">
         <button
@@ -937,7 +1025,29 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
               <div
                 key={room.id}
                 onClick={() => handleEnterRoom(room)}
-                className="neu-card relative active:scale-[0.99] rounded-2xl p-3 flex items-center justify-between cursor-pointer overflow-hidden"
+                onPointerDown={() => {
+                  if (roomHoldTimerRef.current) window.clearTimeout(roomHoldTimerRef.current)
+                  roomHoldTimerRef.current = window.setTimeout(() => {
+                    setManagingRoom(room)
+                  }, 400)
+                }}
+                onPointerUp={() => {
+                  if (roomHoldTimerRef.current) {
+                    window.clearTimeout(roomHoldTimerRef.current)
+                    roomHoldTimerRef.current = null
+                  }
+                }}
+                onPointerLeave={() => {
+                  if (roomHoldTimerRef.current) {
+                    window.clearTimeout(roomHoldTimerRef.current)
+                    roomHoldTimerRef.current = null
+                  }
+                }}
+                onContextMenu={(e) => {
+                  e.preventDefault()
+                  setManagingRoom(room)
+                }}
+                className="neu-card relative active:scale-[0.98] transition-transform duration-200 ease-[cubic-bezier(0.34,1.56,0.64,1)] rounded-2xl p-3 flex items-center justify-between cursor-pointer overflow-hidden select-none"
               >
                 {/* Hourly Top Ribbon */}
                 {room.isHourlyTop && (
@@ -1730,22 +1840,53 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
             >
               <div
                 onClick={(e) => e.stopPropagation()}
-                className="bg-[#07221c] border border-emerald-800/60 rounded-3xl p-4 w-full max-w-[440px] shadow-2xl space-y-2.5 text-white animate-slide-up"
+                className="bg-[var(--bg-primary)] text-[var(--text-primary)] border border-black/10 dark:border-white/10 rounded-3xl p-4 w-full max-w-[440px] shadow-2xl space-y-3 animate-slide-up"
               >
-                <div className="flex items-center justify-between pb-1 border-b border-emerald-900/50">
+                <div className="flex items-center justify-between pb-2 border-b border-black/5 dark:border-white/10">
                   <span className="text-sm font-black">
                     Seat #{selectedSeatForMod.seatNumber} {selectedSeatForMod.name ? `• ${selectedSeatForMod.name}` : '(Empty)'}
                   </span>
                   <button
                     type="button"
                     onClick={() => setSelectedSeatForMod(null)}
-                    className="text-slate-400 hover:text-white cursor-pointer"
+                    className="neu-btn w-8 h-8 rounded-full flex items-center justify-center text-[var(--text-primary)] cursor-pointer"
                   >
                     <X className="w-4 h-4" />
                   </button>
                 </div>
 
                 <div className="grid grid-cols-2 gap-2 text-xs font-bold">
+                  {!selectedSeatForMod.name && !selectedSeatForMod.isLocked && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const targetNum = selectedSeatForMod.seatNumber
+                        setSeats((prev) =>
+                          prev.map((s) => {
+                            if (s.userId === myId && myId !== 0) return { seatNumber: s.seatNumber }
+                            if (s.seatNumber === targetNum) {
+                              return {
+                                seatNumber: targetNum,
+                                userId: myId,
+                                name: myName,
+                                avatarInitial: myName.charAt(0).toUpperCase(),
+                                isHost: activeRoom?.isMine,
+                                isMuted: !isMicOn,
+                                isSpeaking: isMicOn,
+                              }
+                            }
+                            return s
+                          })
+                        )
+                        showToast(`Moved to Seat #${targetNum}`)
+                        setSelectedSeatForMod(null)
+                      }}
+                      className="col-span-2 py-2.5 rounded-xl bg-[var(--accent)] text-white flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <Mic className="w-3.5 h-3.5" />
+                      <span>Take Seat #{selectedSeatForMod.seatNumber}</span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => {
@@ -1763,9 +1904,9 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                       showToast(selectedSeatForMod.isLocked ? 'Seat unlocked 🔓' : 'Seat locked 🔒')
                       setSelectedSeatForMod(null)
                     }}
-                    className="py-2.5 px-3 rounded-xl bg-[#0a2921] hover:bg-[#0e362c] border border-emerald-800/50 flex items-center justify-center gap-1.5 cursor-pointer"
+                    className="neu-btn py-2.5 px-3 rounded-xl text-[var(--text-primary)] flex items-center justify-center gap-1.5 cursor-pointer"
                   >
-                    <Lock className="w-3.5 h-3.5 text-amber-400" />
+                    <Lock className="w-3.5 h-3.5 text-amber-500" />
                     <span>{selectedSeatForMod.isLocked ? 'Unlock Seat' : 'Lock Seat'}</span>
                   </button>
 
@@ -1786,9 +1927,9 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                       showToast(selectedSeatForMod.isMuted ? 'Seat unmuted 🎙️' : 'Seat muted 🔇')
                       setSelectedSeatForMod(null)
                     }}
-                    className="py-2.5 px-3 rounded-xl bg-[#0a2921] hover:bg-[#0e362c] border border-emerald-800/50 flex items-center justify-center gap-1.5 cursor-pointer"
+                    className="neu-btn py-2.5 px-3 rounded-xl text-[var(--text-primary)] flex items-center justify-center gap-1.5 cursor-pointer"
                   >
-                    <MicOff className="w-3.5 h-3.5 text-teal-400" />
+                    <MicOff className="w-3.5 h-3.5 text-[var(--accent)]" />
                     <span>{selectedSeatForMod.isMuted ? 'Unmute Seat' : 'Mute Seat'}</span>
                   </button>
 
