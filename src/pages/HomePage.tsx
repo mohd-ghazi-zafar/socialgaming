@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
 import { useTheme } from '../services/themeContext'
+import { createRoomApi, getAuthToken } from '../services/api'
 import { TopTopHeader } from '../components/layout/TopTopHeader'
 import { CasualGamesHeader } from '../components/home/CasualGamesHeader'
 import { GameCardsGrid } from '../components/home/GameCardsGrid'
@@ -28,7 +29,18 @@ export const HomePage: React.FC<HomePageProps> = ({
 }) => {
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false)
 
-  const handleCreateRoom = (config: CreateRoomConfig) => {
+  const handleCreateRoom = async (config: CreateRoomConfig) => {
+    const token = getAuthToken()
+    if (token) {
+      try {
+        const res = await createRoomApi(config.title, token)
+        const roomUid = (res as any)?.room?.room_uid || (res as any)?.data?.room_uid || (res as any)?.room_uid
+        if (roomUid) {
+          onJoinRoomSession(roomUid, config.pin)
+          return
+        }
+      } catch {}
+    }
     onJoinRoomSession(`room-${Date.now().toString().slice(-4)}`, config.pin)
   }
 
