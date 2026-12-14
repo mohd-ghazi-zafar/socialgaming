@@ -41,6 +41,7 @@ export const EditProfilePage: React.FC<EditProfilePageProps> = ({
   const [isSaving, setIsSaving] = useState(false)
   const [toastMsg, setToastMsg] = useState('')
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const [showAvatarPicker, setShowAvatarPicker] = useState(false)
 
   const showToast = (msg: string) => {
     setToastMsg(msg)
@@ -255,7 +256,7 @@ export const EditProfilePage: React.FC<EditProfilePageProps> = ({
       <div className="flex-1 divide-y divide-gray-100 bg-white px-4">
         {/* 1. Avatar */}
         <div
-          onClick={() => fileInputRef.current?.click()}
+          onClick={() => setShowAvatarPicker((prev) => !prev)}
           className="py-3.5 flex items-center justify-between cursor-pointer hover:bg-gray-50/60 transition-colors"
         >
           <span className="text-[15px] font-medium text-gray-800">Avatar</span>
@@ -274,13 +275,20 @@ export const EditProfilePage: React.FC<EditProfilePageProps> = ({
           </div>
         </div>
 
-        {/* Preset Avatars Grid (24 Avatars) */}
+        {/* Preset Avatars Grid (collapsed inside Avatar > row) */}
+        {showAvatarPicker && (
         <div className="py-3.5">
           <div className="flex items-center justify-between mb-2.5">
             <span className="text-xs font-bold text-gray-500 uppercase tracking-wider">
               Choose Preset Avatar
             </span>
-            <span className="text-[11px] text-gray-400">24 styles</span>
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="text-xs font-semibold text-[#007AFF] cursor-pointer"
+            >
+              Upload Photo
+            </button>
           </div>
           <div className="grid grid-cols-6 gap-2">
             {[
@@ -300,6 +308,7 @@ export const EditProfilePage: React.FC<EditProfilePageProps> = ({
                     setProfile(updatedProfile)
                     const mergedUser = { ...user, profile_image: avatarUrl }
                     onSaveUser?.(mergedUser)
+                    setShowAvatarPicker(false)
                     showToast('Avatar updated!')
                   }}
                   title={name.replace(/-/g, ' ')}
@@ -318,6 +327,7 @@ export const EditProfilePage: React.FC<EditProfilePageProps> = ({
             })}
           </div>
         </div>
+        )}
 
         {/* 2. Nickname */}
         <div
