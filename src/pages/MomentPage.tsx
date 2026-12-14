@@ -287,7 +287,7 @@ export const MomentPage: React.FC = () => {
     <div className="relative w-full max-w-[471px] mx-auto select-none bg-[var(--bg-primary)] text-[var(--text-primary)] min-h-screen pb-6 font-sans transition-colors duration-200">
       {/* Toast Alert */}
       {toastMsg && (
-        <div className="fixed top-5 left-1/2 -translate-x-1/2 z-50 bg-[var(--accent)] text-white px-4 py-2 rounded-full font-bold text-xs shadow-xl animate-fade-in">
+        <div className="fixed top-5 left-1/2 -translate-x-1/2 z-[100] bg-[var(--accent)] text-white px-4 py-2 rounded-full font-bold text-xs shadow-xl animate-fade-in">
           {toastMsg}
         </div>
       )}

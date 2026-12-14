@@ -1102,37 +1102,37 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
           <form
             onSubmit={handleCreateRoom}
             onClick={(e) => e.stopPropagation()}
-            className="bg-[#07221c] border border-emerald-800/50 rounded-3xl p-5 max-w-sm w-full shadow-2xl space-y-4 text-white"
+            className="bg-[var(--bg-primary)] text-[var(--text-primary)] border border-black/10 dark:border-white/10 rounded-3xl p-5 max-w-sm w-full shadow-2xl space-y-4"
           >
             <div className="flex items-center justify-between">
               <h3 className="text-base font-black flex items-center gap-2">
-                <Mic className="w-5 h-5 text-[#00dfb6]" />
+                <Mic className="w-5 h-5 text-[var(--accent)]" />
                 <span>Create Voice / Game Room</span>
               </h3>
               <button
                 type="button"
                 onClick={() => setIsCreateModalOpen(false)}
-                className="text-slate-400 hover:text-white cursor-pointer"
+                className="neu-btn w-8 h-8 rounded-full flex items-center justify-center text-[var(--text-primary)] cursor-pointer"
               >
-                <X className="w-5 h-5" />
+                <X className="w-4 h-4" />
               </button>
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-xs font-bold text-slate-300">Room Title</label>
+              <label className="text-xs font-bold text-[var(--text-muted)]">Room Title</label>
               <input
                 type="text"
                 value={newRoomTitle}
                 onChange={(e) => setNewRoomTitle(e.target.value)}
                 placeholder="e.g. Ludo Champions Lounge"
-                className="w-full bg-[#031914] border border-emerald-800/60 rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-[#00dfb6]"
+                className="neu-inset w-full rounded-xl px-3.5 py-2.5 text-xs text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/40"
                 required
               />
             </div>
 
             <button
               type="submit"
-              className="w-full py-3 rounded-full bg-[#00dfb6] hover:bg-[#00c59e] active:scale-95 text-[#06201a] font-black text-xs shadow-lg transition-all cursor-pointer"
+              className="w-full py-3 rounded-full bg-[var(--accent)] hover:opacity-95 active:scale-95 text-white font-black text-xs shadow-lg transition-all cursor-pointer"
             >
               Launch Room Now
             </button>
