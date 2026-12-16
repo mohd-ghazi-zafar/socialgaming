@@ -535,6 +535,39 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
     const token = getAuthToken()
     if (token && room.id.startsWith('ROOM-')) {
       addRoomMemberApi(room.id, myId, token).catch(() => { })
+      viewRoomAudioStageApi(room.id, token)
+        .then((res: any) => {
+          const stageSeats = res?.seats || res?.data?.seats || res?.stage?.seats || []
+          if (Array.isArray(stageSeats) && stageSeats.length > 0) {
+            setSeats((prev) =>
+              prev.map((s) => {
+                const match = stageSeats.find(
+                  (st: any) => Number(st.seat_number || st.seat_no) === s.seatNumber
+                )
+                if (match && (match.user_id || match.user_name || match.name)) {
+                  const uid = Number(match.user_id || 0)
+                  const name = match.user_name || match.name || `User ${uid}`
+                  return {
+                    seatNumber: s.seatNumber,
+                    userId: uid || undefined,
+                    name,
+                    avatarInitial: name.charAt(0).toUpperCase(),
+                    avatarImage: normalizeImageUrl(match.profile_image),
+                    isHost: uid === Number(room.hostId) || Boolean(match.is_host),
+                    isLocked: Boolean(match.is_locked),
+                    isMuted: match.is_muted !== undefined ? Boolean(match.is_muted) : true,
+                    isSpeaking: false,
+                  }
+                }
+                return {
+                  seatNumber: s.seatNumber,
+                  isLocked: Boolean(match?.is_locked),
+                }
+              })
+            )
+          }
+        })
+        .catch(() => { })
       viewAvailableRoomSeatsApi(room.id, token)
         .then((res) => {
           const lockedSet = new Set<number>(res?.data?.locked_seats || [])
@@ -2383,6 +2416,8 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
             <div className="neu-inset flex-1 flex items-center gap-2 rounded-full px-3.5 py-2">
               <MessageSquare className="w-4 h-4 text-[var(--text-muted)] shrink-0" />
               <input
+                id="room-chat-input"
+                name="roomChatMessage"
                 type="text"
                 value={roomInput}
                 onChange={(e) => setRoomInput(e.target.value)}
