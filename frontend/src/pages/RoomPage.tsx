@@ -1907,7 +1907,13 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                         const targetNum = selectedSeatForMod.seatNumber
                         setSeats((prev) =>
                           prev.map((s) => {
-                            if (s.userId === myId && myId !== 0) return { seatNumber: s.seatNumber }
+                            if (
+                              (s.userId === myId && myId !== 0) ||
+                              s.name === myName ||
+                              (s.isHost && activeRoom?.isMine)
+                            ) {
+                              return { seatNumber: s.seatNumber }
+                            }
                             if (s.seatNumber === targetNum) {
                               return {
                                 seatNumber: targetNum,
