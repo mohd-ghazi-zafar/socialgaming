@@ -1113,6 +1113,10 @@ export const addRoomSeatsApi = (roomUid, seatsToAdd, token) => {
   return post(`${ROOM_BASE_URL}/${id(roomUid)}/seats`, token, { seats_to_add: seatsToAdd });
 };
 
+export const takeRoomSeatApi = (roomUid, seatNumber, token) => {
+  return patchRoom(`${ROOM_BASE_URL}/${id(roomUid)}/seats/take`, { seat_number: seatNumber }, token);
+};
+
 export const lockRoomSeatApi = (roomUid, seatNo, token) => {
   return patchRoom(`${ROOM_BASE_URL}/${id(roomUid)}/seats/lock`, { seat_no: seatNo }, token);
 };

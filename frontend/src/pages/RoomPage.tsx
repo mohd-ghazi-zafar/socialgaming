@@ -43,6 +43,7 @@ import {
   viewAvailableRoomSeatsApi,
   addRoomSeatsApi,
   lockRoomSeatApi,
+  takeRoomSeatApi,
   muteRoomSeatApi,
   kickMemberFromSeatApi,
   getAllBannersApi,
@@ -1923,6 +1924,10 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                       type="button"
                       onClick={() => {
                         const targetNum = selectedSeatForMod.seatNumber
+                        const token = getAuthToken()
+                        if (token && activeRoom?.id?.startsWith('ROOM-')) {
+                          takeRoomSeatApi(activeRoom.id, targetNum, token).catch(() => {})
+                        }
                         setSeats((prev) =>
                           prev.map((s) => {
                             if (
