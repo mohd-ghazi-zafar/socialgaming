@@ -697,6 +697,10 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
     }
 
     // Move or sit down
+    const token = getAuthToken()
+    if (token && activeRoom?.id?.startsWith('ROOM-')) {
+      takeRoomSeatApi(activeRoom.id, seat.seatNumber, token).catch(() => {})
+    }
     setSeats((prev) =>
       prev.map((s) => {
         if (alreadySeated && s.seatNumber === alreadySeated.seatNumber) {
