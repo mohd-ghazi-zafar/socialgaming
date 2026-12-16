@@ -83,6 +83,66 @@
 
 
 
+// // routes/room/roomRoutes.js
+// const express = require("express");
+// const router = express.Router();
+// const { verifyToken } = require("../../middleware/jwtauthication"); // adjust path if needed
+
+// const {
+//   createNewRoom,
+//   takeSeatController,
+//   removeRoom,
+//   addMemberToRoom,
+//   removeMemberFromRoom,
+//   viewMyRooms,
+//   viewAvailableSeats,
+//   addRoomSeats,
+//   lockRoomSeat,
+//   muteRoomMember,
+//   muteRoomSeat,
+//   assignGroupLeader,
+//   kickMemberFromSeat,
+//   createRoomPassword,
+//   fetchRoomPassword,
+// } = require("../../controller/Room/roomControllers");
+
+// // ======================================
+// // ROOM CRUD ROUTES
+// // ======================================
+// router.post("/create", verifyToken, createNewRoom); // 1. Create room
+
+// router.get("/my-rooms", verifyToken, viewMyRooms); // 7a. Get logged-in user's rooms
+// router.get("/my-rooms/:user_id", verifyToken, viewMyRooms); // 7b. Get rooms by user_id
+// router.delete("/delete/:room_uid", verifyToken, removeRoom); // 4. Delete room
+
+// // ======================================
+// // ROOM PASSWORD ROUTES
+// // ======================================
+// router.put("/:room_uid/password", verifyToken, createRoomPassword); // Generate 6-digit room password
+// router.get("/:room_uid/password", verifyToken, fetchRoomPassword); // Fetch room password
+
+// // ======================================
+// // ROOM MEMBER ROUTES
+// // ======================================
+// router.post("/:room_uid/members", verifyToken, addMemberToRoom); // 5. Add member
+// router.delete("/:room_uid/members", verifyToken, removeMemberFromRoom); // 6a. Remove member (user_id in body)
+// router.delete("/:room_uid/members/:userId", verifyToken, removeMemberFromRoom); // 6b. Remove member (userId in params)
+// router.patch("/:room_uid/group-leader", verifyToken, assignGroupLeader); // 13. Make group leader (special_members)
+// router.patch("/:room_uid/mute-member", verifyToken, muteRoomMember); // 11. Mute member (leader / special_members)
+
+// // ======================================
+// // SEAT MANAGEMENT ROUTES
+// // ======================================
+// router.get("/:room_uid/seats/available", verifyToken, viewAvailableSeats); // 8. Get all available seats
+// router.post("/:room_uid/seats", verifyToken, addRoomSeats); // 9. Add seats (special_members)
+// router.patch("/:room_uid/seats/lock", verifyToken, lockRoomSeat); // 10. Lock seat (group_leader)
+// router.patch("/:room_uid/seats/mute", verifyToken, muteRoomSeat); // 12. Mute seat (leader / special_members)
+// router.patch("/:room_uid/seats/kick", verifyToken, kickMemberFromSeat); // 14. Kick member from seat (leader / special_members)
+// router.patch("/:room_uid/seats/take", verifyToken, takeSeatController);
+// module.exports = router;
+
+
+
 // routes/room/roomRoutes.js
 const express = require("express");
 const router = express.Router();
@@ -90,6 +150,7 @@ const { verifyToken } = require("../../middleware/jwtauthication"); // adjust pa
 
 const {
   createNewRoom,
+  takeRoomSeat,
   removeRoom,
   addMemberToRoom,
   removeMemberFromRoom,
@@ -109,7 +170,6 @@ const {
 // ROOM CRUD ROUTES
 // ======================================
 router.post("/create", verifyToken, createNewRoom); // 1. Create room
-
 router.get("/my-rooms", verifyToken, viewMyRooms); // 7a. Get logged-in user's rooms
 router.get("/my-rooms/:user_id", verifyToken, viewMyRooms); // 7b. Get rooms by user_id
 router.delete("/delete/:room_uid", verifyToken, removeRoom); // 4. Delete room
@@ -137,6 +197,6 @@ router.post("/:room_uid/seats", verifyToken, addRoomSeats); // 9. Add seats (spe
 router.patch("/:room_uid/seats/lock", verifyToken, lockRoomSeat); // 10. Lock seat (group_leader)
 router.patch("/:room_uid/seats/mute", verifyToken, muteRoomSeat); // 12. Mute seat (leader / special_members)
 router.patch("/:room_uid/seats/kick", verifyToken, kickMemberFromSeat); // 14. Kick member from seat (leader / special_members)
+router.patch("/:room_uid/seats/take", verifyToken, takeRoomSeat); // 15. Take seat
 
 module.exports = router;
-

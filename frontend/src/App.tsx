@@ -14,12 +14,15 @@ import { AccountPage } from './pages/AccountPage'
 import { getStoredAuth, setStoredAuth, clearStoredAuth, parseJwt } from './services/api'
 import { connectChatUser, disconnectChatSocket } from './services/chatSocket'
 import { ThemeProvider } from './services/themeContext'
+import { GameCenter } from './games/GameCenter'
+import type { ServerGame } from './games/types'
 import type { AppTab, GameType, DirectoryUser } from './types/contracts'
 
 type ScreenState = 'splash' | 'main' | 'register' | 'id-login' | 'platform'
 
 export default function App() {
   const [currentScreen, setCurrentScreen] = useState<ScreenState>('splash')
+  const [gameCenter, setGameCenter] = useState<ServerGame | null | undefined>(undefined)
   const [currentTab, setCurrentTab] = useState<AppTab>('home')
   const [authUser, setAuthUser] = useState<any>(null)
   const [coins, setCoins] = useState(25400)
@@ -65,7 +68,13 @@ export default function App() {
   }
 
   const handleQuickMatchLaunch = (game: GameType) => {
-    console.debug(`Matching with authoritative queue for ${game.toUpperCase()}... Connected!`)
+    const map: Record<string, ServerGame> = {
+      ludo: 'ludo',
+      chess: 'chess',
+      domino: 'domino',
+      jackaroo: 'jakaro',
+    }
+    setGameCenter(map[game] ?? null)
   }
 
   const handleJoinRoomSession = (roomId: string, _pin?: string) => {
@@ -134,8 +143,16 @@ export default function App() {
         />
       )}
 
+      {/* 6. Games Overlay */}
+      {currentScreen === 'platform' && gameCenter !== undefined && (
+        <GameCenter
+          initialGame={gameCenter}
+          onClose={() => setGameCenter(undefined)}
+        />
+      )}
+
       {/* 5. Phase-02 Platform Shell (Navbar + 5-Tab Navigation + 5 Typed Pages) */}
-      {currentScreen === 'platform' && (
+      {currentScreen === 'platform' && gameCenter === undefined && (
         <AppLayout
           currentTab={currentTab}
           onTabChange={setCurrentTab}
