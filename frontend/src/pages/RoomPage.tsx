@@ -1386,7 +1386,12 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
             <div className="flex items-center justify-between gap-2">
               <button
                 type="button"
-                onClick={() => setActiveRoom(null)}
+                onClick={() => {
+                  try {
+                    sessionStorage.removeItem('open_room_uid')
+                  } catch {}
+                  setActiveRoom(null)
+                }}
                 className="neu-btn w-9 h-9 rounded-full flex items-center justify-center text-[var(--text-primary)] cursor-pointer shrink-0"
                 title="Minimize / Back"
               >
