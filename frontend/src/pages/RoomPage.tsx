@@ -505,6 +505,19 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
   }, [rooms])
 
   useEffect(() => {
+    if (!activeRoom?.id) return
+    setSeats((prev) =>
+      prev.map((s) =>
+        (Number(s.userId) === Number(myId) && myId !== 0) ||
+        s.name === myName ||
+        (s.isHost && activeRoom?.isMine)
+          ? { ...s, isMuted: !isMicOn, isSpeaking: isMicOn }
+          : s
+      )
+    )
+  }, [isMicOn, activeRoom?.id])
+
+  useEffect(() => {
     if (!activeRoom?.id || roomMessages.length === 0) return
     try {
       localStorage.setItem(`uada_room_msgs_${activeRoom.id}`, JSON.stringify(roomMessages.slice(-100)))
