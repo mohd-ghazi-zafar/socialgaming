@@ -506,6 +506,50 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
   }, [rooms])
 
   useEffect(() => {
+    if (!activeRoom?.id || !activeRoom.id.startsWith('ROOM-')) return
+    const token = getAuthToken()
+    if (!token) return
+    const syncStage = () => {
+      viewRoomAudioStageApi(activeRoom.id, token)
+        .then((res: any) => {
+          const stageSeats = res?.seats || res?.data?.seats || res?.stage?.seats || []
+          if (!Array.isArray(stageSeats) || stageSeats.length === 0) return
+          setSeats((prev) =>
+            prev.map((s) => {
+              const match = stageSeats.find(
+                (st: any) => Number(st.seat_number || st.seat_no) === s.seatNumber
+              )
+              if (match && (match.user_id || match.user_name || match.name)) {
+                const uid = Number(match.user_id || 0)
+                const name = match.user_name || match.name || `User ${uid}`
+                return {
+                  seatNumber: s.seatNumber,
+                  userId: uid || undefined,
+                  name,
+                  avatarInitial: name.charAt(0).toUpperCase(),
+                  avatarImage: normalizeImageUrl(match.profile_image),
+                  isHost: uid === Number(activeRoom.hostId) || Boolean(match.is_host),
+                  isLocked: Boolean(match.is_locked),
+                  isMuted:
+                    uid === Number(myId) && myId !== 0
+                      ? !isMicOn
+                      : match.is_muted !== undefined
+                      ? Boolean(match.is_muted)
+                      : true,
+                  isSpeaking: uid === Number(myId) && myId !== 0 ? isMicOn : Boolean(s.isSpeaking),
+                }
+              }
+              return { seatNumber: s.seatNumber, isLocked: Boolean(match?.is_locked) }
+            })
+          )
+        })
+        .catch(() => {})
+    }
+    const timer = window.setInterval(syncStage, 3000)
+    return () => window.clearInterval(timer)
+  }, [activeRoom?.id, myId, isMicOn])
+
+  useEffect(() => {
     if (!activeRoom?.id) return
     setSeats((prev) =>
       prev.map((s) =>
