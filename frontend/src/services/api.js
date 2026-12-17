@@ -1113,15 +1113,8 @@ export const addRoomSeatsApi = (roomUid, seatsToAdd, token) => {
   return post(`${ROOM_BASE_URL}/${id(roomUid)}/seats`, token, { seats_to_add: seatsToAdd });
 };
 
-// export const takeRoomSeatApi = (roomUid, seatNumber, token) => {
-//   return patchRoom(`${ROOM_BASE_URL}/${id(roomUid)}/seats/take`, { seat_number: seatNumber, seat_no: seatNumber }, token);
-// };
 export const takeRoomSeatApi = (roomUid, seatNumber, token) => {
-  return patchRoom(
-    `${ROOM_BASE_URL}/${id(roomUid)}/seats/take`,
-    { seat_number: seatNumber },
-    token
-  );
+  return patchRoom(`${ROOM_BASE_URL}/${id(roomUid)}/seats/take`, { seat_number: seatNumber, seat_no: seatNumber }, token);
 };
 
 export const lockRoomSeatApi = (roomUid, seatNo, token) => {
