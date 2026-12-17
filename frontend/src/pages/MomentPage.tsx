@@ -178,7 +178,7 @@ export const MomentPage: React.FC = () => {
         setUploadProgress({ current: i + 1, total })
         const file = selectedFiles[i]
         const formData = new FormData()
-        formData.append('image', file)
+        formData.append('images', file)
 
         if (caption.trim()) {
           const postCaption = total > 1 ? `${caption.trim()} (${i + 1}/${total})` : caption.trim()
