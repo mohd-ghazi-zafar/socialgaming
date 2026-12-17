@@ -36,16 +36,23 @@ export const CommentDrawer: React.FC<CommentDrawerProps> = ({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/80 backdrop-blur-sm animate-in fade-in duration-150">
-      <div className="w-full sm:max-w-md h-[70vh] sm:h-[600px] flex flex-col rounded-t-3xl sm:rounded-2xl border border-slate-800 bg-slate-900 shadow-2xl animate-in slide-in-from-bottom-6 duration-200">
+    <div
+      className="fixed inset-0 z-[95] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-xs animate-in fade-in duration-150"
+      onClick={onClose}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-[471px] h-[72vh] flex flex-col rounded-t-3xl sm:rounded-3xl border border-black/10 dark:border-white/10 bg-[var(--bg-primary)] text-[var(--text-primary)] shadow-2xl animate-in slide-in-from-bottom-6 duration-200"
+      >
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-slate-800 px-4 py-3 shrink-0">
-          <span className="text-sm font-bold text-white">
+        <div className="flex items-center justify-between border-b border-black/5 dark:border-white/10 px-4 py-3.5 shrink-0">
+          <span className="text-sm font-black text-[var(--text-primary)]">
             Comments ({comments.length})
           </span>
           <button
+            type="button"
             onClick={onClose}
-            className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-800 hover:text-white"
+            className="neu-btn flex h-8 w-8 items-center justify-center rounded-full text-[var(--text-primary)] cursor-pointer"
           >
             <X className="h-4 w-4" />
           </button>
@@ -100,7 +107,7 @@ export const CommentDrawer: React.FC<CommentDrawerProps> = ({
         {/* Bottom Input Field */}
         <form
           onSubmit={handleSend}
-          className="border-t border-slate-800 p-3 bg-slate-950/80 flex items-center gap-2 shrink-0"
+          className="border-t border-black/5 dark:border-white/10 p-3 bg-[var(--bg-primary)] flex items-center gap-2 shrink-0"
         >
           <input
             type="text"
@@ -108,12 +115,12 @@ export const CommentDrawer: React.FC<CommentDrawerProps> = ({
             onChange={(e) => setInputText(e.target.value)}
             placeholder="Add a comment..."
             maxLength={200}
-            className="flex-1 rounded-full border border-slate-700 bg-slate-900 px-3.5 py-2 text-xs text-white placeholder-slate-500 focus:border-purple-500 focus:outline-none"
+            className="neu-inset flex-1 rounded-full px-3.5 py-2 text-xs text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/40"
           />
           <button
             type="submit"
             disabled={!inputText.trim() || isSubmitting}
-            className="flex h-8 w-8 items-center justify-center rounded-full bg-purple-600 text-white disabled:opacity-40 hover:bg-purple-500 transition-colors"
+            className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--accent)] text-white disabled:opacity-40 cursor-pointer transition-opacity"
           >
             <Send className="h-3.5 w-3.5" />
           </button>
