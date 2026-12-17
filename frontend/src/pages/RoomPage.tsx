@@ -160,6 +160,7 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
   const msgHoldTimerRef = useRef<number | null>(null)
   const [managingRoom, setManagingRoom] = useState<DynamicVoiceRoom | null>(null)
   const roomHoldTimerRef = useRef<number | null>(null)
+  const [roomDebugError, setRoomDebugError] = useState<string | null>(null)
   const [allUsersList, setAllUsersList] = useState<any[]>([])
   const [invitedUserIds, setInvitedUserIds] = useState<Set<number>>(new Set())
   const [liveBanner, setLiveBanner] = useState<any | null>(null)
@@ -543,7 +544,9 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
             })
           )
         })
-        .catch(() => {})
+        .catch((err: any) => {
+          setRoomDebugError(`Stage sync error: ${err?.message || 'Unknown error'}`)
+        })
     }
     const timer = window.setInterval(syncStage, 3000)
     return () => window.clearInterval(timer)
@@ -776,7 +779,9 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
     // Move or sit down
     const token = getAuthToken()
     if (token && activeRoom?.id?.startsWith('ROOM-')) {
-      takeRoomSeatApi(activeRoom.id, seat.seatNumber, token).catch(() => {})
+      takeRoomSeatApi(activeRoom.id, seat.seatNumber, token).catch((err: any) => {
+        setRoomDebugError(`Take seat #${seat.seatNumber} failed: ${err?.message || 'Unknown error'}`)
+      })
     }
     setSeats((prev) =>
       prev.map((s) => {
@@ -1472,6 +1477,19 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
             </div>
           )}
 
+          {/* Floating Error Capture Pill */}
+          {roomDebugError && (
+            <button
+              type="button"
+              onClick={() => setRoomDebugError(null)}
+              className="fixed top-16 left-1/2 -translate-x-1/2 z-[120] max-w-[90%] px-3.5 py-1.5 rounded-full bg-rose-600 text-white text-[11px] font-bold shadow-xl flex items-center gap-2 cursor-pointer"
+              title="Tap to dismiss"
+            >
+              <span className="truncate">{roomDebugError}</span>
+              <span className="opacity-80">✕</span>
+            </button>
+          )}
+
           {/* 1. Room Header (2-row clean layout, no overlapping) */}
           <div
             className={`px-4 py-3.5 flex flex-col gap-3 border-b backdrop-blur-md shrink-0 transition-colors duration-200 ${isDark ? 'border-emerald-900/50 bg-[#07241C]/95' : 'border-black/5 bg-[#EBF0F5]/95'
@@ -2007,7 +2025,9 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                         const targetNum = selectedSeatForMod.seatNumber
                         const token = getAuthToken()
                         if (token && activeRoom?.id?.startsWith('ROOM-')) {
-                          takeRoomSeatApi(activeRoom.id, targetNum, token).catch(() => {})
+                          takeRoomSeatApi(activeRoom.id, targetNum, token).catch((err: any) => {
+                            setRoomDebugError(`Take seat #${targetNum} failed: ${err?.message || 'Unknown error'}`)
+                          })
                         }
                         setSeats((prev) =>
                           prev.map((s) => {
