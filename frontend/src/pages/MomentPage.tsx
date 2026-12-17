@@ -706,48 +706,6 @@ export const MomentPage: React.FC = () => {
               multiple
               className="hidden"
             />
-
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setIsPosting(false)
-                  handleClearPhotos()
-                }}
-                className="text-xs text-slate-400 hover:text-white px-3 py-1.5 cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={isSubmitting || selectedFiles.length === 0}
-                className={`px-4 py-1.5 font-bold text-xs rounded-xl shadow-md cursor-pointer flex items-center gap-1.5 transition-all ${
-                  selectedFiles.length > 0 && !isSubmitting
-                    ? 'bg-[#00dfb6] hover:bg-[#2dd4bf] text-[#06201a] active:scale-95'
-                    : 'bg-slate-700 text-slate-400 cursor-not-allowed'
-                }`}
-              >
-                {isSubmitting ? (
-                  <>
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    <span>
-                      {uploadProgress
-                        ? `Posting ${uploadProgress.current}/${uploadProgress.total}...`
-                        : 'Posting...'}
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <Send className="w-3 h-3" />
-                    <span>
-                      {selectedFiles.length > 1
-                        ? `Share (${selectedFiles.length})`
-                        : 'Share'}
-                    </span>
-                  </>
-                )}
-              </button>
-            </div>
           </div>
           </div>
         </form>
