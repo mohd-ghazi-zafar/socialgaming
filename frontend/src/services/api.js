@@ -1086,7 +1086,7 @@ async function patchRoom(url, payload, token) {
     method: 'PATCH',
     headers: {
       'Content-Type': 'application/json',
-      ...authHeader(token),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
     body: JSON.stringify(payload || {}),
   });
