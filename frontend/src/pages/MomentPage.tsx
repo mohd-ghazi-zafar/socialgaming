@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react'
 import { useTheme } from '../services/themeContext'
+import { CommentDrawer } from '../components/social/CommentDrawer'
 import {
   Heart,
   MessageCircle,
@@ -60,6 +61,7 @@ export const MomentPage: React.FC = () => {
 
   // Post Moment Form States (supports multiple photo uploads)
   const [isPosting, setIsPosting] = useState(false)
+  const [activeCommentPostId, setActiveCommentPostId] = useState<string | null>(null)
   const [editingPhotoIdx, setEditingPhotoIdx] = useState<number | null>(null)
   const [photoTransforms, setPhotoTransforms] = useState<
     Record<
@@ -285,12 +287,7 @@ export const MomentPage: React.FC = () => {
   const { isDark } = useTheme()
   return (
     <div className="relative w-full max-w-[471px] mx-auto select-none bg-[var(--bg-primary)] text-[var(--text-primary)] min-h-screen pb-6 font-sans transition-colors duration-200">
-      {/* Toast Alert */}
-      {toastMsg && (
-        <div className="fixed top-5 left-1/2 -translate-x-1/2 z-[100] bg-[var(--accent)] text-white px-4 py-2 rounded-full font-bold text-xs shadow-xl animate-fade-in">
-          {toastMsg}
-        </div>
-      )}
+      {/* Toast Alert removed for clean Instagram-style UI */}
 
       {/* Top Header */}
       <div
@@ -914,7 +911,7 @@ export const MomentPage: React.FC = () => {
 
                 {/* Post Caption */}
                 {post.caption && (
-                  <p className="text-xs text-slate-100 leading-relaxed font-medium">
+                  <p className="text-xs text-[var(--text-primary)] leading-relaxed font-medium">
                     {post.caption}
                   </p>
                 )}
@@ -968,8 +965,8 @@ export const MomentPage: React.FC = () => {
                     {/* Comments Button */}
                     <button
                       type="button"
-                      onClick={() => showToast('Comments section opening...')}
-                      className="flex items-center gap-1 hover:text-white transition-colors cursor-pointer"
+                      onClick={() => setActiveCommentPostId(String(post.id))}
+                      className="flex items-center gap-1 hover:text-[var(--text-primary)] transition-colors cursor-pointer"
                     >
                       <MessageCircle className="w-4 h-4" />
                       <span>
@@ -985,6 +982,15 @@ export const MomentPage: React.FC = () => {
           })}
         </div>
       )}
+
+      {/* Comments Drawer */}
+      <CommentDrawer
+        isOpen={Boolean(activeCommentPostId)}
+        onClose={() => setActiveCommentPostId(null)}
+        postId={activeCommentPostId || ''}
+        comments={[]}
+        onAddComment={() => {}}
+      />
     </div>
   )
 }
