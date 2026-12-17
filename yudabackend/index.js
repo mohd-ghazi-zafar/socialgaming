@@ -76,6 +76,7 @@ const app = require("./app");
 const initChatSocket = require("./utils/ChatSocket");
 const initRoomSocket = require("./utils/LiveChatSocket");
 const initGameSocket = require("./games/GameSocket");
+const initGameChatSocket = require("./utils/LiveGameChatSocket");
 
 const server = http.createServer(app);
 
@@ -94,6 +95,7 @@ initChatSocket(io);
 initRoomSocket(io);
 // Real-time multiplayer games: Ludo, Chess, Domino, Jakaro
 initGameSocket(io);
+initGameChatSocket(io);
 const PORT = process.env.PORT || 9700;
 
 server.listen(PORT, () => {
