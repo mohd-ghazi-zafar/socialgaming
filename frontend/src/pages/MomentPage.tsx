@@ -832,7 +832,11 @@ export const MomentPage: React.FC = () => {
           {moments.map((post) => {
             const isOwner = Number(post.user_id) === Number(currentUserId)
             const avatarUrl = normalizeImageUrl(post.user_profile_image)
-            const postImgUrl = normalizeImageUrl(post.image_url)
+            const rawImg =
+              post.image_url ||
+              (Array.isArray(post.images) ? post.images[0] : post.images) ||
+              post.image
+            const postImgUrl = normalizeImageUrl(rawImg)
             const initial = post.user_name ? post.user_name.trim().charAt(0).toUpperCase() : 'U'
             const formattedTime = post.created_at
               ? new Date(post.created_at).toLocaleDateString([], {
