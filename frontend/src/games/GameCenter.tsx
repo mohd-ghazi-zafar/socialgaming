@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowLeft, Coins, Copy, Check, Users, Zap, Lock, KeyRound, ChevronDown, Loader2, Bot, Share2 } from 'lucide-react'
+import { ArrowLeft, Coins, Copy, Check, Users, Zap, Lock, KeyRound, ChevronDown, Loader2, Bot, Share2, MessageCircle, Send, X } from 'lucide-react'
+import { getAuthToken, getGameMessagesApi, sendGameMessageApi, clearGameChatApi } from '../services/api'
 import {
   createTable,
   ensureGameAuth,
@@ -65,6 +66,9 @@ export const GameCenter: React.FC<GameCenterProps> = ({ initialGame, coins = 0, 
   const [confirmLeave, setConfirmLeave] = useState(false)
   const [codeOpen, setCodeOpen] = useState(false)
   const [codeInput, setCodeInput] = useState('')
+  const [isGameChatOpen, setIsGameChatOpen] = useState(false)
+  const [gameChatMsgs, setGameChatMsgs] = useState<Array<{ id: string; sender: string; text: string }>>([])
+  const [gameChatInput, setGameChatInput] = useState('')
   const [rulesOpen, setRulesOpen] = useState(false)
   const [counts, setCounts] = useState<Record<string, number>>({})
   const [copied, setCopied] = useState(false)
@@ -514,6 +518,116 @@ export const GameCenter: React.FC<GameCenterProps> = ({ initialGame, coins = 0, 
               Join Room
             </button>
             {error && <p className="mt-3 text-center text-xs font-bold text-rose-300">{error}</p>}
+          </div>
+        </div>
+      )}
+
+      {/* Floating In-Game Chat Button */}
+      {table?.tableId && (
+        <button
+          type="button"
+          onClick={() => {
+            setIsGameChatOpen(true)
+            const token = getAuthToken()
+            if (token) {
+              getGameMessagesApi(table.tableId, token)
+                .then((res: any) => {
+                  const list = res?.messages || res?.data || []
+                  if (Array.isArray(list)) {
+                    setGameChatMsgs(
+                      list.map((m: any, i: number) => ({
+                        id: String(m.id || i),
+                        sender: m.sender_name || m.user_name || 'Player',
+                        text: m.content || m.message || '',
+                      }))
+                    )
+                  }
+                })
+                .catch(() => {})
+            }
+          }}
+          className="fixed bottom-5 right-5 z-40 w-12 h-12 rounded-full bg-[#007AFF] text-white shadow-xl flex items-center justify-center cursor-pointer active:scale-95"
+          title="In-Game Chat"
+        >
+          <MessageCircle className="w-5 h-5" />
+        </button>
+      )}
+
+      {/* In-Game Chat Drawer */}
+      {isGameChatOpen && table?.tableId && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 flex items-end justify-center p-3"
+          onClick={() => setIsGameChatOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-[440px] h-[60vh] bg-[#0F172A] text-white rounded-3xl p-4 flex flex-col border border-white/10 shadow-2xl"
+          >
+            <div className="flex items-center justify-between pb-2.5 border-b border-white/10">
+              <span className="text-sm font-black">In-Game Chat</span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const token = getAuthToken()
+                    if (token) clearGameChatApi(table.tableId, token).catch(() => {})
+                    setGameChatMsgs([])
+                  }}
+                  className="text-[11px] font-bold text-white/60 hover:text-rose-400 cursor-pointer"
+                >
+                  Clear
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsGameChatOpen(false)}
+                  className="w-7 h-7 rounded-full bg-white/10 flex items-center justify-center cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="flex-1 overflow-y-auto py-3 space-y-2 no-scrollbar">
+              {gameChatMsgs.length === 0 ? (
+                <p className="text-center text-xs text-white/40 mt-10">No messages yet.</p>
+              ) : (
+                gameChatMsgs.map((m) => (
+                  <div key={m.id} className="text-xs bg-white/5 rounded-xl px-3 py-2">
+                    <span className="font-bold text-sky-400 mr-1.5">{m.sender}:</span>
+                    <span>{m.text}</span>
+                  </div>
+                ))
+              )}
+            </div>
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault()
+                const clean = gameChatInput.trim()
+                if (!clean) return
+                const token = getAuthToken()
+                if (token) {
+                  sendGameMessageApi(table.tableId, { content: clean, message_type: 'text' }, token).catch(() => {})
+                }
+                setGameChatMsgs((prev) => [...prev, { id: String(Date.now()), sender: 'You', text: clean }])
+                setGameChatInput('')
+              }}
+              className="pt-2 border-t border-white/10 flex items-center gap-2"
+            >
+              <input
+                type="text"
+                value={gameChatInput}
+                onChange={(e) => setGameChatInput(e.target.value)}
+                placeholder="Say something..."
+                className="flex-1 bg-white/10 rounded-full px-3.5 py-2 text-xs text-white placeholder-white/40 focus:outline-none"
+              />
+              <button
+                type="submit"
+                className="w-8 h-8 rounded-full bg-[#007AFF] text-white flex items-center justify-center cursor-pointer"
+              >
+                <Send className="w-3.5 h-3.5" />
+              </button>
+            </form>
           </div>
         </div>
       )}

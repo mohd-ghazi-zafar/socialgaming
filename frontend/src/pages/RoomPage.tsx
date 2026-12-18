@@ -513,12 +513,20 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
     const syncStage = () => {
       viewRoomAudioStageApi(activeRoom.id, token)
         .then((res: any) => {
-          const stageSeats = res?.seats || res?.data?.seats || res?.stage?.seats || []
+          const stageSeats =
+            res?.members ||
+            res?.stage?.members ||
+            res?.data?.members ||
+            res?.seats ||
+            res?.data?.seats ||
+            res?.stage?.seats ||
+            []
           if (!Array.isArray(stageSeats) || stageSeats.length === 0) return
+          const lockedArr: number[] = res?.room?.locked_seats || res?.stage?.locked_seats || []
           setSeats((prev) =>
             prev.map((s) => {
               const match = stageSeats.find(
-                (st: any) => Number(st.seat_number || st.seat_no) === s.seatNumber
+                (st: any) => Number(st.seat_no || st.seat_number) === s.seatNumber
               )
               if (match && (match.user_id || match.user_name || match.name)) {
                 const uid = Number(match.user_id || 0)
@@ -529,18 +537,18 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                   name,
                   avatarInitial: name.charAt(0).toUpperCase(),
                   avatarImage: normalizeImageUrl(match.profile_image),
-                  isHost: uid === Number(activeRoom.hostId) || Boolean(match.is_host),
-                  isLocked: Boolean(match.is_locked),
+                  isHost: uid === Number(activeRoom.hostId) || match.group_role === 'group_leader' || Boolean(match.is_host),
+                  isLocked: lockedArr.includes(s.seatNumber) || Boolean(match.is_locked),
                   isMuted:
                     uid === Number(myId) && myId !== 0
                       ? !isMicOn
-                      : match.is_muted !== undefined
-                      ? Boolean(match.is_muted)
+                      : match.mic_allowed !== undefined
+                      ? !match.mic_allowed
                       : true,
                   isSpeaking: uid === Number(myId) && myId !== 0 ? isMicOn : Boolean(s.isSpeaking),
                 }
               }
-              return { seatNumber: s.seatNumber, isLocked: Boolean(match?.is_locked) }
+              return { seatNumber: s.seatNumber, isLocked: lockedArr.includes(s.seatNumber) || Boolean(match?.is_locked) }
             })
           )
         })

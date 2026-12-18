@@ -19,7 +19,25 @@ const uploadMoment = require("../middleware/uploadsmoment");
 const { verifyToken } = require("../middleware/jwtauthication");
 
 // Post a new moment (form-data key: "images" for multiple files up to 5, "caption" for text)
-router.post("/moments", verifyToken, uploadMoment.array("images", 6), postMoment);
+// router.post("/moments", verifyToken, uploadMoment.array("images", 6), postMoment);
+
+// changes by kashigffff
+
+router.post(
+    "/moments",
+    verifyToken,
+    uploadMoment.fields([
+        { name: "images", maxCount: 6 },
+        { name: "image", maxCount: 6 },
+        { name: "media", maxCount: 6 }
+    ]),
+    postMoment
+);
+
+
+// changes by kashif 
+
+
 
 // Get all moments feed
 router.get("/moments", verifyToken, viewAllMoments);

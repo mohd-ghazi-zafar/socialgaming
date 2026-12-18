@@ -278,7 +278,22 @@ const postMoment = async (req, res) => {
         const { caption } = req.body;
 
         // Supports both uploadMoment.array("images", 5) and .single("image")
-        const files = req.files?.length ? req.files : req.file ? [req.file] : [];
+        // const files = req.files?.length ? req.files : req.file ? [req.file] : [];
+
+
+// changes by kashif 
+
+const files = Array.isArray(req.files)
+    ? req.files
+    : [
+        ...(req.files?.images || []),
+        ...(req.files?.image || []),
+        ...(req.files?.media || [])
+    ];
+
+    // changes by kashiffffff
+
+
 
         if (files.length === 0) {
             return res.status(400).json({

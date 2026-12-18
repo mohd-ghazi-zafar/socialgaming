@@ -1173,6 +1173,34 @@ export const removeRoomMessageApi = (roomUid, messageId, token) => {
   return del(`${ROOM_LIVE_BASE_URL}/${id(roomUid)}/message/${id(messageId)}`, token);
 };
 
+// ==================== GAME LIVE CHAT ====================
+
+const GAME_LIVE_BASE_URL = `${BASE_URL}/api/gamelive`;
+
+export const getGameMessagesApi = (gameUid, token) => {
+  return get(`${GAME_LIVE_BASE_URL}/${id(gameUid)}/messages`, token);
+};
+
+export const sendGameMessageApi = (gameUid, payloadOrFormData, token) => {
+  return post(`${GAME_LIVE_BASE_URL}/${id(gameUid)}/send`, token, payloadOrFormData);
+};
+
+export const reactToGameMessageApi = (gameUid, messageId, emoji, token) => {
+  return put(`${GAME_LIVE_BASE_URL}/${id(gameUid)}/message/${id(messageId)}/react`, token, { emoji });
+};
+
+export const pinGameMessageApi = (gameUid, messageId, token) => {
+  return put(`${GAME_LIVE_BASE_URL}/${id(gameUid)}/message/${id(messageId)}/pin`, token);
+};
+
+export const removeGameMessageApi = (gameUid, messageId, token) => {
+  return del(`${GAME_LIVE_BASE_URL}/${id(gameUid)}/message/${id(messageId)}`, token);
+};
+
+export const clearGameChatApi = (gameUid, token) => {
+  return del(`${GAME_LIVE_BASE_URL}/${id(gameUid)}/clear`, token);
+};
+
 // ============================================================
 // END OF API CLIENT
 // ============================================================
