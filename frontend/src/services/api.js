@@ -1175,7 +1175,7 @@ export const removeRoomMessageApi = (roomUid, messageId, token) => {
 
 // ==================== GAME LIVE CHAT ====================
 
-const GAME_LIVE_BASE_URL = `${BASE_URL}/api/gamelive`;
+const GAME_LIVE_BASE_URL = ROOM_LIVE_BASE_URL.replace('/roomlive', '/gamelive');
 
 export const getGameMessagesApi = (gameUid, token) => {
   return get(`${GAME_LIVE_BASE_URL}/${id(gameUid)}/messages`, token);
