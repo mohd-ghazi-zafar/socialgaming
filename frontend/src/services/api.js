@@ -1203,8 +1203,6 @@ export const clearGameChatApi = (gameUid, token) => {
 
 // ==================== MOMENT COMMENTS ====================
 
-const MOMENT_BASE_URL = ROOM_LIVE_BASE_URL.replace('/roomlive', '/momentroute');
-
 export const getMomentCommentsApi = (momentId, token) => {
   return get(`${MOMENT_BASE_URL}/moments/${id(momentId)}/comments`, token);
 };
