@@ -2028,7 +2028,7 @@ export const MessagesPage: React.FC = () => {
     <div className="relative w-full max-w-[471px] mx-auto select-none bg-white min-h-screen text-slate-900 pb-6 flex flex-col font-sans">
       {/* Toast Alert */}
       {toastMsg && (
-        <div className="fixed top-5 left-1/2 -translate-x-1/2 z-50 bg-[#00dfb6] text-[#06201a] px-4 py-2 rounded-full font-bold text-xs shadow-xl animate-fade-in">
+        <div className="fixed top-5 left-1/2 -translate-x-1/2 z-[100] bg-[#1D1D1F]/90 text-white backdrop-blur-md px-4 py-2 rounded-full font-medium text-xs shadow-lg animate-fade-in">
           {toastMsg}
         </div>
       )}

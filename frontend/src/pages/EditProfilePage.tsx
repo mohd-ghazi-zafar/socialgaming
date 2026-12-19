@@ -215,7 +215,7 @@ export const EditProfilePage: React.FC<EditProfilePageProps> = ({
     <div className="fixed inset-0 z-[80] w-full max-w-[471px] mx-auto min-h-screen bg-white text-[#111827] flex flex-col font-sans select-none overflow-x-hidden overflow-y-auto">
       {/* Toast Alert */}
       {toastMsg && (
-        <div className="fixed top-5 left-1/2 -translate-x-1/2 z-50 bg-[#111827] text-white px-4 py-2 rounded-full font-bold text-xs shadow-xl animate-fade-in">
+        <div className="fixed top-5 left-1/2 -translate-x-1/2 z-[100] bg-[#1D1D1F]/90 text-white backdrop-blur-md px-4 py-2 rounded-full font-medium text-xs shadow-lg animate-fade-in">
           {toastMsg}
         </div>
       )}
