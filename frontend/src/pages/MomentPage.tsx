@@ -865,11 +865,11 @@ export const MomentPage: React.FC = () => {
 
                 {/* Post Image */}
                 {postImgUrl && (
-                  <div className="w-full max-h-80 rounded-xl overflow-hidden bg-black/40 border border-emerald-950/60 shadow-inner">
+                  <div className="w-full rounded-xl overflow-hidden bg-black/5 dark:bg-black/30">
                     <img
                       src={postImgUrl}
                       alt={post.caption || 'Moment photo'}
-                      className="w-full h-full object-cover"
+                      className="w-full h-auto max-h-[480px] object-contain mx-auto"
                       loading="lazy"
                     />
                   </div>
