@@ -2265,12 +2265,16 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                       showToast(wasLocked ? 'Seat unlocked' : 'Seat locked')
                       setSelectedSeatForMod(null)
                     }}
-                    className="flex flex-col items-center justify-center gap-2 py-3.5 px-2 rounded-2xl bg-black/[0.035] dark:bg-white/[0.06] hover:bg-black/[0.06] dark:hover:bg-white/[0.1] active:scale-[0.97] transition-all cursor-pointer"
+                    className={`flex flex-col items-center justify-center gap-2 py-3.5 px-2 rounded-2xl border active:scale-[0.97] transition-all cursor-pointer ${
+                      isDark
+                        ? 'bg-white/[0.06] border-white/10 hover:bg-white/[0.1]'
+                        : 'bg-white border-slate-200/90 shadow-xs hover:bg-slate-50'
+                    }`}
                   >
-                    <span className="w-10 h-10 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center">
-                      <Lock className="w-[18px] h-[18px]" />
+                    <span className="w-10 h-10 rounded-full bg-amber-100 text-amber-600 flex items-center justify-center">
+                      <Lock className="w-[18px] h-[18px] stroke-[2.25]" />
                     </span>
-                    <span className="text-[11.5px] font-semibold leading-tight text-center">
+                    <span className="text-[11.5px] font-semibold leading-tight text-center text-[var(--text-primary)]">
                       {selectedSeatForMod.isLocked ? 'Unlock' : 'Lock'}
                     </span>
                   </button>
@@ -2298,22 +2302,26 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                         showToast(wasMuted ? 'Seat unmuted' : 'Seat muted')
                         setSelectedSeatForMod(null)
                       }}
-                      className="flex flex-col items-center justify-center gap-2 py-3.5 px-2 rounded-2xl bg-black/[0.035] dark:bg-white/[0.06] hover:bg-black/[0.06] dark:hover:bg-white/[0.1] active:scale-[0.97] transition-all cursor-pointer"
+                      className={`flex flex-col items-center justify-center gap-2 py-3.5 px-2 rounded-2xl border active:scale-[0.97] transition-all cursor-pointer ${
+                        isDark
+                          ? 'bg-white/[0.06] border-white/10 hover:bg-white/[0.1]'
+                          : 'bg-white border-slate-200/90 shadow-xs hover:bg-slate-50'
+                      }`}
                     >
                       <span
                         className={`w-10 h-10 rounded-full flex items-center justify-center ${
                           selectedSeatForMod.isMuted
-                            ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
-                            : 'bg-slate-500/15 text-slate-600 dark:text-slate-300'
+                            ? 'bg-emerald-100 text-emerald-700'
+                            : 'bg-slate-200 text-slate-800'
                         }`}
                       >
                         {selectedSeatForMod.isMuted ? (
-                          <Mic className="w-[18px] h-[18px]" />
+                          <Mic className="w-[18px] h-[18px] stroke-[2.25]" />
                         ) : (
-                          <MicOff className="w-[18px] h-[18px]" />
+                          <MicOff className="w-[18px] h-[18px] stroke-[2.25]" />
                         )}
                       </span>
-                      <span className="text-[11.5px] font-semibold leading-tight text-center">
+                      <span className="text-[11.5px] font-semibold leading-tight text-center text-[var(--text-primary)]">
                         {selectedSeatForMod.isMuted ? 'Unmute' : 'Mute'}
                       </span>
                     </button>
@@ -2346,22 +2354,26 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                           }
                           setSelectedSeatForMod(null)
                         }}
-                        className="flex flex-col items-center justify-center gap-2 py-3.5 px-2 rounded-2xl bg-black/[0.035] dark:bg-white/[0.06] hover:bg-black/[0.06] dark:hover:bg-white/[0.1] active:scale-[0.97] transition-all cursor-pointer"
+                        className={`flex flex-col items-center justify-center gap-2 py-3.5 px-2 rounded-2xl border active:scale-[0.97] transition-all cursor-pointer ${
+                          isDark
+                            ? 'bg-white/[0.06] border-white/10 hover:bg-white/[0.1]'
+                            : 'bg-white border-slate-200/90 shadow-xs hover:bg-slate-50'
+                        }`}
                       >
                         <span
                           className={`w-10 h-10 rounded-full flex items-center justify-center ${
                             selectedSeatForMod.isMuted
-                              ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
-                              : 'bg-slate-500/15 text-slate-700 dark:text-slate-200'
+                              ? 'bg-emerald-100 text-emerald-700'
+                              : 'bg-slate-200 text-slate-800'
                           }`}
                         >
                           {selectedSeatForMod.isMuted ? (
-                            <Volume2 className="w-[18px] h-[18px]" />
+                            <Volume2 className="w-[18px] h-[18px] stroke-[2.25]" />
                           ) : (
-                            <VolumeX className="w-[18px] h-[18px]" />
+                            <VolumeX className="w-[18px] h-[18px] stroke-[2.25]" />
                           )}
                         </span>
-                        <span className="text-[11.5px] font-semibold leading-tight text-center">
+                        <span className="text-[11.5px] font-semibold leading-tight text-center text-[var(--text-primary)]">
                           {selectedSeatForMod.isMuted ? 'Unmute' : 'Mute'}
                         </span>
                       </button>
@@ -2381,12 +2393,16 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                           }
                           setSelectedSeatForMod(null)
                         }}
-                        className="flex flex-col items-center justify-center gap-2 py-3.5 px-2 rounded-2xl bg-black/[0.035] dark:bg-white/[0.06] hover:bg-black/[0.06] dark:hover:bg-white/[0.1] active:scale-[0.97] transition-all cursor-pointer"
+                        className={`flex flex-col items-center justify-center gap-2 py-3.5 px-2 rounded-2xl border active:scale-[0.97] transition-all cursor-pointer ${
+                          isDark
+                            ? 'bg-white/[0.06] border-white/10 hover:bg-white/[0.1]'
+                            : 'bg-white border-slate-200/90 shadow-xs hover:bg-slate-50'
+                        }`}
                       >
-                        <span className="w-10 h-10 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center">
-                          <Crown className="w-[18px] h-[18px]" />
+                        <span className="w-10 h-10 rounded-full bg-amber-100 text-amber-600 flex items-center justify-center">
+                          <Crown className="w-[18px] h-[18px] stroke-[2.25]" />
                         </span>
-                        <span className="text-[11.5px] font-semibold leading-tight text-center">
+                        <span className="text-[11.5px] font-semibold leading-tight text-center text-[var(--text-primary)]">
                           Make Leader
                         </span>
                       </button>
@@ -2418,7 +2434,11 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                       }
                       setSelectedSeatForMod(null)
                     }}
-                    className="w-full mt-3.5 py-3 rounded-2xl bg-rose-500/10 hover:bg-rose-500/15 active:scale-[0.99] text-rose-600 dark:text-rose-400 text-[13px] font-semibold flex items-center justify-center transition-all cursor-pointer"
+                    className={`w-full mt-3.5 py-3 rounded-2xl border active:scale-[0.99] text-[13px] font-semibold flex items-center justify-center transition-all cursor-pointer ${
+                      isDark
+                        ? 'bg-rose-500/15 border-rose-500/30 text-rose-400 hover:bg-rose-500/20'
+                        : 'bg-rose-50 border-rose-200 text-rose-600 hover:bg-rose-100'
+                    }`}
                   >
                     Kick from Seat
                   </button>
