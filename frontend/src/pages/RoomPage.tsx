@@ -574,6 +574,13 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
   }, [isMicOn, activeRoom?.id])
 
   useEffect(() => {
+    if (!activeRoom?.id || seats.length === 0) return
+    try {
+      localStorage.setItem(`uada_room_seats_${activeRoom.id}`, JSON.stringify(seats))
+    } catch {}
+  }, [seats, activeRoom?.id])
+
+  useEffect(() => {
     if (!activeRoom?.id || roomMessages.length === 0) return
     try {
       localStorage.setItem(`uada_room_msgs_${activeRoom.id}`, JSON.stringify(roomMessages.slice(-100)))
@@ -668,7 +675,15 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
       return { seatNumber: idx + 1 }
     })
 
-    setSeats(initialSeats)
+    let cachedSeats: SeatMember[] = []
+    try {
+      const rawSeats = localStorage.getItem(`uada_room_seats_${room.id}`)
+      if (rawSeats) {
+        const parsed = JSON.parse(rawSeats)
+        if (Array.isArray(parsed) && parsed.length === 12) cachedSeats = parsed
+      }
+    } catch {}
+    setSeats(cachedSeats.length > 0 ? cachedSeats : initialSeats)
     let savedMsgs: RoomChatMessage[] = []
     try {
       const raw = localStorage.getItem(`uada_room_msgs_${room.id}`)
