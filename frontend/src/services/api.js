@@ -1105,6 +1105,10 @@ export const muteRoomMemberApi = (roomUid, targetUserId, token) => {
   return patchRoom(`${ROOM_BASE_URL}/${id(roomUid)}/mute-member`, { target_user_id: targetUserId }, token);
 };
 
+export const unmuteRoomMemberApi = (roomUid, targetUserId, token) => {
+  return patchRoom(`${ROOM_BASE_URL}/${id(roomUid)}/unmute-member`, { target_user_id: targetUserId }, token);
+};
+
 export const viewAvailableRoomSeatsApi = (roomUid, token) => {
   return get(`${ROOM_BASE_URL}/${id(roomUid)}/seats/available`, token);
 };
@@ -1121,8 +1125,16 @@ export const lockRoomSeatApi = (roomUid, seatNo, token) => {
   return patchRoom(`${ROOM_BASE_URL}/${id(roomUid)}/seats/lock`, { seat_no: seatNo }, token);
 };
 
+export const unlockRoomSeatApi = (roomUid, seatNo, token) => {
+  return patchRoom(`${ROOM_BASE_URL}/${id(roomUid)}/seats/unlock`, { seat_no: seatNo }, token);
+};
+
 export const muteRoomSeatApi = (roomUid, seatNo, token) => {
   return patchRoom(`${ROOM_BASE_URL}/${id(roomUid)}/seats/mute`, { seat_no: seatNo }, token);
+};
+
+export const unmuteRoomSeatApi = (roomUid, seatNo, token) => {
+  return patchRoom(`${ROOM_BASE_URL}/${id(roomUid)}/seats/unmute`, { seat_no: seatNo }, token);
 };
 
 export const kickMemberFromSeatApi = (roomUid, targetUserId, token) => {

@@ -40,11 +40,14 @@ import {
   removeRoomMemberApi,
   assignRoomGroupLeaderApi,
   muteRoomMemberApi,
+  unmuteRoomMemberApi,
   viewAvailableRoomSeatsApi,
   addRoomSeatsApi,
   lockRoomSeatApi,
+  unlockRoomSeatApi,
   takeRoomSeatApi,
   muteRoomSeatApi,
+  unmuteRoomSeatApi,
   kickMemberFromSeatApi,
   getAllBannersApi,
   viewRoomAudioStageApi,
@@ -2161,19 +2164,21 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                     type="button"
                     onClick={() => {
                       const token = getAuthToken()
+                      const wasLocked = Boolean(selectedSeatForMod.isLocked)
                       if (token && activeRoom?.id) {
-                        lockRoomSeatApi(activeRoom.id, selectedSeatForMod.seatNumber, token).catch((err: any) => {
-                          setRoomDebugError(`Lock seat failed: ${err?.message || 'Unknown error'}`)
+                        const fn = wasLocked ? unlockRoomSeatApi : lockRoomSeatApi
+                        fn(activeRoom.id, selectedSeatForMod.seatNumber, token).catch((err: any) => {
+                          setRoomDebugError(`${wasLocked ? 'Unlock' : 'Lock'} seat failed: ${err?.message || 'Unknown error'}`)
                         })
                       }
                       setSeats((prev) =>
                         prev.map((s) =>
                           s.seatNumber === selectedSeatForMod.seatNumber
-                            ? { ...s, isLocked: !s.isLocked }
+                            ? { ...s, isLocked: !wasLocked }
                             : s
                         )
                       )
-                      showToast(selectedSeatForMod.isLocked ? 'Seat unlocked 🔓' : 'Seat locked 🔒')
+                      showToast(wasLocked ? 'Seat unlocked 🔓' : 'Seat locked 🔒')
                       setSelectedSeatForMod(null)
                     }}
                     className="neu-btn py-2.5 px-3 rounded-xl text-[var(--text-primary)] flex items-center justify-center gap-1.5 cursor-pointer"
@@ -2186,24 +2191,30 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                     type="button"
                     onClick={() => {
                       const token = getAuthToken()
+                      const wasMuted = Boolean(selectedSeatForMod.isMuted)
                       if (token && activeRoom?.id) {
-                        muteRoomSeatApi(activeRoom.id, selectedSeatForMod.seatNumber, token).catch((err: any) => {
-                          setRoomDebugError(`Mute seat failed: ${err?.message || 'Unknown error'}`)
+                        const fn = wasMuted ? unmuteRoomSeatApi : muteRoomSeatApi
+                        fn(activeRoom.id, selectedSeatForMod.seatNumber, token).catch((err: any) => {
+                          setRoomDebugError(`${wasMuted ? 'Unmute' : 'Mute'} seat failed: ${err?.message || 'Unknown error'}`)
                         })
                       }
                       setSeats((prev) =>
                         prev.map((s) =>
                           s.seatNumber === selectedSeatForMod.seatNumber
-                            ? { ...s, isMuted: !s.isMuted }
+                            ? { ...s, isMuted: !wasMuted }
                             : s
                         )
                       )
-                      showToast(selectedSeatForMod.isMuted ? 'Seat unmuted 🎙️' : 'Seat muted 🔇')
+                      showToast(wasMuted ? 'Seat unmuted 🎙️' : 'Seat muted 🔇')
                       setSelectedSeatForMod(null)
                     }}
                     className="neu-btn py-2.5 px-3 rounded-xl text-[var(--text-primary)] flex items-center justify-center gap-1.5 cursor-pointer"
                   >
-                    <MicOff className="w-3.5 h-3.5 text-[var(--accent)]" />
+                    {selectedSeatForMod.isMuted ? (
+                      <Mic className="w-3.5 h-3.5 text-emerald-500" />
+                    ) : (
+                      <MicOff className="w-3.5 h-3.5 text-[var(--accent)]" />
+                    )}
                     <span>{selectedSeatForMod.isMuted ? 'Unmute Seat' : 'Mute Seat'}</span>
                   </button>
 
@@ -2213,21 +2224,34 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                         type="button"
                         onClick={() => {
                           const token = getAuthToken()
+                          const wasMuted = Boolean(selectedSeatForMod.isMuted)
                           if (token && activeRoom?.id && selectedSeatForMod.userId) {
-                            muteRoomMemberApi(activeRoom.id, selectedSeatForMod.userId, token)
+                            const fn = wasMuted ? unmuteRoomMemberApi : muteRoomMemberApi
+                            fn(activeRoom.id, selectedSeatForMod.userId, token)
                               .then(() => {
-                                showToast(`Muted ${selectedSeatForMod.name}`)
+                                setSeats((prev) =>
+                                  prev.map((s) =>
+                                    s.seatNumber === selectedSeatForMod.seatNumber
+                                      ? { ...s, isMuted: !wasMuted }
+                                      : s
+                                  )
+                                )
+                                showToast(`${wasMuted ? 'Unmuted' : 'Muted'} ${selectedSeatForMod.name}`)
                               })
                               .catch((err: any) => {
-                                setRoomDebugError(`Mute member failed: ${err?.message || 'Unknown error'}`)
+                                setRoomDebugError(`${wasMuted ? 'Unmute' : 'Mute'} member failed: ${err?.message || 'Unknown error'}`)
                               })
                           }
                           setSelectedSeatForMod(null)
                         }}
                         className="neu-btn py-2.5 px-3 rounded-xl text-[var(--text-primary)] flex items-center justify-center gap-1.5 cursor-pointer"
                       >
-                        <VolumeX className="w-3.5 h-3.5 text-[var(--text-muted)]" />
-                        <span>Mute Member</span>
+                        {selectedSeatForMod.isMuted ? (
+                          <Volume2 className="w-3.5 h-3.5 text-emerald-500" />
+                        ) : (
+                          <VolumeX className="w-3.5 h-3.5 text-[var(--text-muted)]" />
+                        )}
+                        <span>{selectedSeatForMod.isMuted ? 'Unmute Member' : 'Mute Member'}</span>
                       </button>
 
                       <button
