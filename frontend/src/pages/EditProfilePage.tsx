@@ -307,7 +307,7 @@ export const EditProfilePage: React.FC<EditProfilePageProps> = ({
                     const updatedProfile = { ...profile, profile_image: avatarUrl }
                     setProfile(updatedProfile)
                     const mergedUser = { ...user, profile_image: avatarUrl }
-                    onSaveUser?.(mergedUser)
+                    onSave?.(mergedUser)
                     setShowAvatarPicker(false)
                     showToast('Avatar updated!')
                   }}
