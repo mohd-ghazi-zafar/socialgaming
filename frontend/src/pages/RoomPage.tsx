@@ -2146,14 +2146,19 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                         onClick={() => {
                           const token = getAuthToken()
                           if (token && activeRoom?.id && selectedSeatForMod.userId) {
-                            muteRoomMemberApi(activeRoom.id, selectedSeatForMod.userId, token).catch(() => { })
+                            muteRoomMemberApi(activeRoom.id, selectedSeatForMod.userId, token)
+                              .then(() => {
+                                showToast(`Muted ${selectedSeatForMod.name}`)
+                              })
+                              .catch((err: any) => {
+                                setRoomDebugError(`Mute member failed: ${err?.message || 'Unknown error'}`)
+                              })
                           }
-                          showToast(`Muted ${selectedSeatForMod.name}`)
                           setSelectedSeatForMod(null)
                         }}
-                        className="py-2.5 px-3 rounded-xl bg-[#0a2921] hover:bg-[#0e362c] border border-emerald-800/50 flex items-center justify-center gap-1.5 cursor-pointer"
+                        className="neu-btn py-2.5 px-3 rounded-xl text-[var(--text-primary)] flex items-center justify-center gap-1.5 cursor-pointer"
                       >
-                        <VolumeX className="w-3.5 h-3.5 text-slate-300" />
+                        <VolumeX className="w-3.5 h-3.5 text-[var(--text-muted)]" />
                         <span>Mute Member</span>
                       </button>
 
@@ -2162,14 +2167,19 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                         onClick={() => {
                           const token = getAuthToken()
                           if (token && activeRoom?.id && selectedSeatForMod.userId) {
-                            assignRoomGroupLeaderApi(activeRoom.id, selectedSeatForMod.userId, token).catch(() => { })
+                            assignRoomGroupLeaderApi(activeRoom.id, selectedSeatForMod.userId, token)
+                              .then(() => {
+                                showToast(`${selectedSeatForMod.name} promoted to Group Leader 👑`)
+                              })
+                              .catch((err: any) => {
+                                setRoomDebugError(`Make leader failed: ${err?.message || 'Unknown error'}`)
+                              })
                           }
-                          showToast(`${selectedSeatForMod.name} promoted to Group Leader 👑`)
                           setSelectedSeatForMod(null)
                         }}
-                        className="py-2.5 px-3 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 flex items-center justify-center gap-1.5 cursor-pointer"
+                        className="neu-btn py-2.5 px-3 rounded-xl text-amber-600 dark:text-amber-300 flex items-center justify-center gap-1.5 cursor-pointer"
                       >
-                        <Crown className="w-3.5 h-3.5" />
+                        <Crown className="w-3.5 h-3.5 text-amber-500" />
                         <span>Make Leader</span>
                       </button>
 
@@ -2178,19 +2188,24 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                         onClick={() => {
                           const token = getAuthToken()
                           if (token && activeRoom?.id && selectedSeatForMod.userId) {
-                            kickMemberFromSeatApi(activeRoom.id, selectedSeatForMod.userId, token).catch(() => { })
+                            kickMemberFromSeatApi(activeRoom.id, selectedSeatForMod.userId, token)
+                              .then(() => {
+                                setSeats((prev) =>
+                                  prev.map((s) =>
+                                    s.seatNumber === selectedSeatForMod.seatNumber
+                                      ? { seatNumber: s.seatNumber }
+                                      : s
+                                  )
+                                )
+                                showToast(`Kicked ${selectedSeatForMod.name} from seat`)
+                              })
+                              .catch((err: any) => {
+                                setRoomDebugError(`Kick failed: ${err?.message || 'Unknown error'}`)
+                              })
                           }
-                          setSeats((prev) =>
-                            prev.map((s) =>
-                              s.seatNumber === selectedSeatForMod.seatNumber
-                                ? { seatNumber: s.seatNumber }
-                                : s
-                            )
-                          )
-                          showToast(`Kicked ${selectedSeatForMod.name} from seat`)
                           setSelectedSeatForMod(null)
                         }}
-                        className="col-span-2 py-2.5 px-3 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 text-rose-300 flex items-center justify-center gap-1.5 cursor-pointer"
+                        className="neu-btn col-span-2 py-2.5 px-3 rounded-xl text-rose-500 flex items-center justify-center gap-1.5 cursor-pointer"
                       >
                         <span>Kick from Seat</span>
                       </button>
