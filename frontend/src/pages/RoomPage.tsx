@@ -2117,74 +2117,133 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
             </div>
           )}
 
-          {/* Host Seat & Member Moderation Sheet */}
+          {/* Host Seat & Member Moderation Bottom Sheet */}
           {selectedSeatForMod && (
             <div
-              className="fixed inset-0 z-[100] bg-black/60 backdrop-blur-xs flex items-end justify-center p-3 animate-fade-in"
+              className="fixed inset-0 z-[100] bg-black/50 backdrop-blur-[2px] flex items-end justify-center animate-fade-in"
               onClick={() => setSelectedSeatForMod(null)}
             >
               <div
                 onClick={(e) => e.stopPropagation()}
-                className="bg-[var(--bg-primary)] text-[var(--text-primary)] border border-black/10 dark:border-white/10 rounded-3xl p-4 w-full max-w-[440px] shadow-2xl space-y-3 animate-slide-up"
+                className="w-full max-w-[471px] bg-[var(--bg-primary)] text-[var(--text-primary)] rounded-t-[28px] px-5 pt-2.5 pb-6 shadow-[0_-10px_40px_rgba(0,0,0,0.18)] border-t border-black/5 dark:border-white/10 animate-slide-up"
               >
-                <div className="flex items-center justify-between pb-2 border-b border-black/5 dark:border-white/10">
-                  <span className="text-sm font-black">
-                    Seat #{selectedSeatForMod.seatNumber} {selectedSeatForMod.name ? `• ${selectedSeatForMod.name}` : '(Empty)'}
-                  </span>
+                {/* Drag Handle */}
+                <div className="w-10 h-1 rounded-full bg-black/15 dark:bg-white/20 mx-auto mb-4" />
+
+                {/* Header */}
+                <div className="flex items-center justify-between gap-3 mb-5">
+                  <div className="flex items-center gap-3 min-w-0">
+                    {selectedSeatForMod.avatarImage ? (
+                      <img
+                        src={selectedSeatForMod.avatarImage}
+                        alt={selectedSeatForMod.name || 'Seat'}
+                        className="w-11 h-11 rounded-full object-cover border border-black/10 dark:border-white/15 shrink-0"
+                      />
+                    ) : selectedSeatForMod.name ? (
+                      <div className="w-11 h-11 rounded-full bg-[#1D1D1F] dark:bg-white/15 text-white flex items-center justify-center font-black text-base shrink-0">
+                        {selectedSeatForMod.avatarInitial || selectedSeatForMod.name.charAt(0).toUpperCase()}
+                      </div>
+                    ) : (
+                      <div className="w-11 h-11 rounded-full bg-black/5 dark:bg-white/10 text-[var(--text-muted)] flex items-center justify-center shrink-0">
+                        {selectedSeatForMod.isLocked ? (
+                          <Lock className="w-5 h-5 text-amber-500" />
+                        ) : (
+                          <Mic className="w-5 h-5" />
+                        )}
+                      </div>
+                    )}
+                    <div className="min-w-0">
+                      <h3 className="text-[15px] font-bold tracking-tight truncate">
+                        {selectedSeatForMod.name || `Seat #${selectedSeatForMod.seatNumber}`}
+                      </h3>
+                      <p className="text-xs text-[var(--text-muted)] flex items-center gap-1.5 mt-0.5">
+                        <span>Seat #{selectedSeatForMod.seatNumber}</span>
+                        <span>•</span>
+                        <span
+                          className={
+                            selectedSeatForMod.isLocked
+                              ? 'text-amber-600 dark:text-amber-400 font-medium'
+                              : selectedSeatForMod.isMuted
+                              ? 'text-rose-500 font-medium'
+                              : selectedSeatForMod.name
+                              ? 'text-emerald-600 dark:text-emerald-400 font-medium'
+                              : ''
+                          }
+                        >
+                          {selectedSeatForMod.isLocked
+                            ? 'Locked'
+                            : selectedSeatForMod.isMuted
+                            ? 'Muted'
+                            : selectedSeatForMod.name
+                            ? 'On mic'
+                            : 'Empty'}
+                        </span>
+                      </p>
+                    </div>
+                  </div>
                   <button
                     type="button"
                     onClick={() => setSelectedSeatForMod(null)}
-                    className="neu-btn w-8 h-8 rounded-full flex items-center justify-center text-[var(--text-primary)] cursor-pointer"
+                    aria-label="Close"
+                    className="w-8 h-8 rounded-full bg-black/5 dark:bg-white/10 hover:bg-black/10 dark:hover:bg-white/15 flex items-center justify-center text-[var(--text-muted)] cursor-pointer transition-colors shrink-0"
                   >
                     <X className="w-4 h-4" />
                   </button>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2 text-xs font-bold">
-                  {!selectedSeatForMod.name && !selectedSeatForMod.isLocked && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const targetNum = selectedSeatForMod.seatNumber
-                        const token = getAuthToken()
-                        if (token && activeRoom?.id?.startsWith('ROOM-')) {
-                          takeRoomSeatApi(activeRoom.id, targetNum, token).catch((err: any) => {
-                            setRoomDebugError(`Take seat #${targetNum} failed: ${err?.message || 'Unknown error'}`)
-                          })
-                        }
-                        setSeats((prev) =>
-                          prev.map((s) => {
-                            if (
-                              (s.userId === myId && myId !== 0) ||
-                              s.name === myName ||
-                              (s.isHost && activeRoom?.isMine)
-                            ) {
-                              return { seatNumber: s.seatNumber }
+                {/* Primary CTA for empty unlocked seat */}
+                {!selectedSeatForMod.name && !selectedSeatForMod.isLocked && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const targetNum = selectedSeatForMod.seatNumber
+                      const token = getAuthToken()
+                      if (token && activeRoom?.id?.startsWith('ROOM-')) {
+                        takeRoomSeatApi(activeRoom.id, targetNum, token).catch((err: any) => {
+                          setRoomDebugError(`Take seat #${targetNum} failed: ${err?.message || 'Unknown error'}`)
+                        })
+                      }
+                      setSeats((prev) =>
+                        prev.map((s) => {
+                          if (
+                            (s.userId === myId && myId !== 0) ||
+                            s.name === myName ||
+                            (s.isHost && activeRoom?.isMine)
+                          ) {
+                            return { seatNumber: s.seatNumber }
+                          }
+                          if (s.seatNumber === targetNum) {
+                            return {
+                              seatNumber: targetNum,
+                              userId: myId,
+                              name: myName,
+                              avatarInitial: myName.charAt(0).toUpperCase(),
+                              avatarImage: normalizeImageUrl(currentUser?.profile_image),
+                              isHost: activeRoom?.isMine,
+                              isMuted: !isMicOn,
+                              isSpeaking: isMicOn,
                             }
-                            if (s.seatNumber === targetNum) {
-                              return {
-                                seatNumber: targetNum,
-                                userId: myId,
-                                name: myName,
-                                avatarInitial: myName.charAt(0).toUpperCase(),
-                                avatarImage: normalizeImageUrl(currentUser?.profile_image),
-                                isHost: activeRoom?.isMine,
-                                isMuted: !isMicOn,
-                                isSpeaking: isMicOn,
-                              }
-                            }
-                            return s
-                          })
-                        )
-                        showToast(`Moved to Seat #${targetNum}`)
-                        setSelectedSeatForMod(null)
-                      }}
-                      className="col-span-2 py-2.5 rounded-xl bg-[var(--accent)] text-white flex items-center justify-center gap-1.5 cursor-pointer"
-                    >
-                      <Mic className="w-3.5 h-3.5" />
-                      <span>Take Seat #{selectedSeatForMod.seatNumber}</span>
-                    </button>
-                  )}
+                          }
+                          return s
+                        })
+                      )
+                      showToast(`Moved to Seat #${targetNum}`)
+                      setSelectedSeatForMod(null)
+                    }}
+                    className="w-full py-3 rounded-2xl bg-[var(--accent)] hover:opacity-95 active:scale-[0.99] text-white text-sm font-semibold flex items-center justify-center gap-2 mb-3.5 cursor-pointer transition-all shadow-sm"
+                  >
+                    <Mic className="w-4 h-4" />
+                    <span>Take Seat #{selectedSeatForMod.seatNumber}</span>
+                  </button>
+                )}
+
+                {/* Symmetrical Quick Actions Grid */}
+                <div
+                  className={`grid gap-2.5 ${
+                    selectedSeatForMod.userId ? 'grid-cols-3' : 'grid-cols-2'
+                  }`}
+                >
+                  {/* Lock / Unlock Seat */}
                   <button
                     type="button"
                     onClick={() => {
@@ -2203,15 +2262,20 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                             : s
                         )
                       )
-                      showToast(wasLocked ? 'Seat unlocked 🔓' : 'Seat locked 🔒')
+                      showToast(wasLocked ? 'Seat unlocked' : 'Seat locked')
                       setSelectedSeatForMod(null)
                     }}
-                    className="neu-btn py-2.5 px-3 rounded-xl text-[var(--text-primary)] flex items-center justify-center gap-1.5 cursor-pointer"
+                    className="flex flex-col items-center justify-center gap-2 py-3.5 px-2 rounded-2xl bg-black/[0.035] dark:bg-white/[0.06] hover:bg-black/[0.06] dark:hover:bg-white/[0.1] active:scale-[0.97] transition-all cursor-pointer"
                   >
-                    <Lock className="w-3.5 h-3.5 text-amber-500" />
-                    <span>{selectedSeatForMod.isLocked ? 'Unlock Seat' : 'Lock Seat'}</span>
+                    <span className="w-10 h-10 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+                      <Lock className="w-[18px] h-[18px]" />
+                    </span>
+                    <span className="text-[11.5px] font-semibold leading-tight text-center">
+                      {selectedSeatForMod.isLocked ? 'Unlock' : 'Lock'}
+                    </span>
                   </button>
 
+                  {/* Empty Seat: Mute / Unmute Seat */}
                   {!selectedSeatForMod.userId && (
                     <button
                       type="button"
@@ -2231,20 +2295,31 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                               : s
                           )
                         )
-                        showToast(wasMuted ? 'Seat unmuted 🎙️' : 'Seat muted 🔇')
+                        showToast(wasMuted ? 'Seat unmuted' : 'Seat muted')
                         setSelectedSeatForMod(null)
                       }}
-                      className="neu-btn py-2.5 px-3 rounded-xl text-[var(--text-primary)] flex items-center justify-center gap-1.5 cursor-pointer"
+                      className="flex flex-col items-center justify-center gap-2 py-3.5 px-2 rounded-2xl bg-black/[0.035] dark:bg-white/[0.06] hover:bg-black/[0.06] dark:hover:bg-white/[0.1] active:scale-[0.97] transition-all cursor-pointer"
                     >
-                      {selectedSeatForMod.isMuted ? (
-                        <Mic className="w-3.5 h-3.5 text-emerald-500" />
-                      ) : (
-                        <MicOff className="w-3.5 h-3.5 text-[var(--accent)]" />
-                      )}
-                      <span>{selectedSeatForMod.isMuted ? 'Unmute Seat' : 'Mute Seat'}</span>
+                      <span
+                        className={`w-10 h-10 rounded-full flex items-center justify-center ${
+                          selectedSeatForMod.isMuted
+                            ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                            : 'bg-slate-500/15 text-slate-600 dark:text-slate-300'
+                        }`}
+                      >
+                        {selectedSeatForMod.isMuted ? (
+                          <Mic className="w-[18px] h-[18px]" />
+                        ) : (
+                          <MicOff className="w-[18px] h-[18px]" />
+                        )}
+                      </span>
+                      <span className="text-[11.5px] font-semibold leading-tight text-center">
+                        {selectedSeatForMod.isMuted ? 'Unmute' : 'Mute'}
+                      </span>
                     </button>
                   )}
 
+                  {/* Occupied Seat: Mute/Unmute Member + Make Leader */}
                   {selectedSeatForMod.userId && (
                     <>
                       <button
@@ -2271,14 +2346,24 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                           }
                           setSelectedSeatForMod(null)
                         }}
-                        className="neu-btn py-2.5 px-3 rounded-xl text-[var(--text-primary)] flex items-center justify-center gap-1.5 cursor-pointer"
+                        className="flex flex-col items-center justify-center gap-2 py-3.5 px-2 rounded-2xl bg-black/[0.035] dark:bg-white/[0.06] hover:bg-black/[0.06] dark:hover:bg-white/[0.1] active:scale-[0.97] transition-all cursor-pointer"
                       >
-                        {selectedSeatForMod.isMuted ? (
-                          <Volume2 className="w-3.5 h-3.5 text-emerald-500" />
-                        ) : (
-                          <VolumeX className="w-3.5 h-3.5 text-[var(--text-muted)]" />
-                        )}
-                        <span>{selectedSeatForMod.isMuted ? 'Unmute Member' : 'Mute Member'}</span>
+                        <span
+                          className={`w-10 h-10 rounded-full flex items-center justify-center ${
+                            selectedSeatForMod.isMuted
+                              ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                              : 'bg-slate-500/15 text-slate-700 dark:text-slate-200'
+                          }`}
+                        >
+                          {selectedSeatForMod.isMuted ? (
+                            <Volume2 className="w-[18px] h-[18px]" />
+                          ) : (
+                            <VolumeX className="w-[18px] h-[18px]" />
+                          )}
+                        </span>
+                        <span className="text-[11.5px] font-semibold leading-tight text-center">
+                          {selectedSeatForMod.isMuted ? 'Unmute' : 'Mute'}
+                        </span>
                       </button>
 
                       <button
@@ -2288,7 +2373,7 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                           if (token && activeRoom?.id && selectedSeatForMod.userId) {
                             assignRoomGroupLeaderApi(activeRoom.id, selectedSeatForMod.userId, token)
                               .then(() => {
-                                showToast(`${selectedSeatForMod.name} promoted to Group Leader 👑`)
+                                showToast(`${selectedSeatForMod.name} promoted to Leader`)
                               })
                               .catch((err: any) => {
                                 setRoomDebugError(`Make leader failed: ${err?.message || 'Unknown error'}`)
@@ -2296,41 +2381,48 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                           }
                           setSelectedSeatForMod(null)
                         }}
-                        className="neu-btn py-2.5 px-3 rounded-xl text-amber-700 dark:text-amber-300 flex items-center justify-center gap-1.5 cursor-pointer"
+                        className="flex flex-col items-center justify-center gap-2 py-3.5 px-2 rounded-2xl bg-black/[0.035] dark:bg-white/[0.06] hover:bg-black/[0.06] dark:hover:bg-white/[0.1] active:scale-[0.97] transition-all cursor-pointer"
                       >
-                        <Crown className="w-3.5 h-3.5 text-amber-500" />
-                        <span>Make Leader</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const token = getAuthToken()
-                          if (token && activeRoom?.id && selectedSeatForMod.userId) {
-                            kickMemberFromSeatApi(activeRoom.id, selectedSeatForMod.userId, token)
-                              .then(() => {
-                                setSeats((prev) =>
-                                  prev.map((s) =>
-                                    s.seatNumber === selectedSeatForMod.seatNumber
-                                      ? { seatNumber: s.seatNumber }
-                                      : s
-                                  )
-                                )
-                                showToast(`Kicked ${selectedSeatForMod.name} from seat`)
-                              })
-                              .catch((err: any) => {
-                                setRoomDebugError(`Kick failed: ${err?.message || 'Unknown error'}`)
-                              })
-                          }
-                          setSelectedSeatForMod(null)
-                        }}
-                        className="neu-btn col-span-2 py-2.5 px-3 rounded-xl text-rose-500 flex items-center justify-center gap-1.5 cursor-pointer"
-                      >
-                        <span>Kick from Seat</span>
+                        <span className="w-10 h-10 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+                          <Crown className="w-[18px] h-[18px]" />
+                        </span>
+                        <span className="text-[11.5px] font-semibold leading-tight text-center">
+                          Make Leader
+                        </span>
                       </button>
                     </>
                   )}
                 </div>
+
+                {/* Destructive Action */}
+                {selectedSeatForMod.userId && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const token = getAuthToken()
+                      if (token && activeRoom?.id && selectedSeatForMod.userId) {
+                        kickMemberFromSeatApi(activeRoom.id, selectedSeatForMod.userId, token)
+                          .then(() => {
+                            setSeats((prev) =>
+                              prev.map((s) =>
+                                s.seatNumber === selectedSeatForMod.seatNumber
+                                  ? { seatNumber: s.seatNumber }
+                                  : s
+                              )
+                            )
+                            showToast(`Removed ${selectedSeatForMod.name} from seat`)
+                          })
+                          .catch((err: any) => {
+                            setRoomDebugError(`Kick failed: ${err?.message || 'Unknown error'}`)
+                          })
+                      }
+                      setSelectedSeatForMod(null)
+                    }}
+                    className="w-full mt-3.5 py-3 rounded-2xl bg-rose-500/10 hover:bg-rose-500/15 active:scale-[0.99] text-rose-600 dark:text-rose-400 text-[13px] font-semibold flex items-center justify-center transition-all cursor-pointer"
+                  >
+                    Kick from Seat
+                  </button>
+                )}
               </div>
             </div>
           )}
