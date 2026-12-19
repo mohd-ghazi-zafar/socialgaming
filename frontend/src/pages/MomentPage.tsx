@@ -23,6 +23,8 @@ import {
   viewUserMoments,
   postMoment,
   reactToMoment,
+  getMomentCommentsApi,
+  postMomentCommentApi,
   removeMoment,
   getAuthToken,
   getStoredAuth,
@@ -62,6 +64,7 @@ export const MomentPage: React.FC = () => {
   // Post Moment Form States (supports multiple photo uploads)
   const [isPosting, setIsPosting] = useState(false)
   const [activeCommentPostId, setActiveCommentPostId] = useState<string | null>(null)
+  const [commentsList, setCommentsList] = useState<any[]>([])
   const [editingPhotoIdx, setEditingPhotoIdx] = useState<number | null>(null)
   const [photoTransforms, setPhotoTransforms] = useState<
     Record<
@@ -927,7 +930,33 @@ export const MomentPage: React.FC = () => {
                     {/* Comments Button */}
                     <button
                       type="button"
-                      onClick={() => setActiveCommentPostId(String(post.id))}
+                      onClick={() => {
+                        const pid = String(post.id)
+                        setActiveCommentPostId(pid)
+                        const token = getAuthToken()
+                        if (token) {
+                          getMomentCommentsApi(pid, token)
+                            .then((res: any) => {
+                              const list = res?.comments || res?.data || []
+                              if (Array.isArray(list)) {
+                                setCommentsList(
+                                  list.map((c: any, idx: number) => ({
+                                    id: String(c.id || idx),
+                                    authorName: c.user_name || c.author_name || 'Player',
+                                    authorAvatar: normalizeImageUrl(c.profile_image) || '/avatars/glasses-boy.webp',
+                                    text: c.content || c.comment || '',
+                                    timestamp: c.created_at
+                                      ? new Date(c.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                                      : 'Now',
+                                    likesCount: Number(c.likes_count || 0),
+                                    isLiked: false,
+                                  }))
+                                )
+                              }
+                            })
+                            .catch(() => {})
+                        }
+                      }}
                       className="flex items-center gap-1 hover:text-[var(--text-primary)] transition-colors cursor-pointer"
                     >
                       <MessageCircle className="w-4 h-4" />
@@ -948,10 +977,30 @@ export const MomentPage: React.FC = () => {
       {/* Comments Drawer */}
       <CommentDrawer
         isOpen={Boolean(activeCommentPostId)}
-        onClose={() => setActiveCommentPostId(null)}
+        onClose={() => {
+          setActiveCommentPostId(null)
+          setCommentsList([])
+        }}
         postId={activeCommentPostId || ''}
-        comments={[]}
-        onAddComment={() => {}}
+        comments={commentsList}
+        onAddComment={async (postId, text) => {
+          const token = getAuthToken()
+          if (token && postId) {
+            await postMomentCommentApi(postId, text, token).catch(() => {})
+          }
+          setCommentsList((prev) => [
+            ...prev,
+            {
+              id: String(Date.now()),
+              authorName: 'You',
+              authorAvatar: '/avatars/glasses-boy.webp',
+              text,
+              timestamp: 'Just now',
+              likesCount: 0,
+              isLiked: false,
+            },
+          ])
+        }}
       />
     </div>
   )

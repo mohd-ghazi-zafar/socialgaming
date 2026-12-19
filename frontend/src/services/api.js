@@ -1116,7 +1116,7 @@ export const addRoomSeatsApi = (roomUid, seatsToAdd, token) => {
 export const takeRoomSeatApi = (roomUid, seatNumber, token) => {
   return patchRoom(`${ROOM_BASE_URL}/${id(roomUid)}/seats/take`, { seat_number: seatNumber, seat_no: seatNumber }, token);
 };
-
+  
 export const lockRoomSeatApi = (roomUid, seatNo, token) => {
   return patchRoom(`${ROOM_BASE_URL}/${id(roomUid)}/seats/lock`, { seat_no: seatNo }, token);
 };
@@ -1199,6 +1199,18 @@ export const removeGameMessageApi = (gameUid, messageId, token) => {
 
 export const clearGameChatApi = (gameUid, token) => {
   return del(`${GAME_LIVE_BASE_URL}/${id(gameUid)}/clear`, token);
+};
+
+// ==================== MOMENT COMMENTS ====================
+
+const MOMENT_BASE_URL = ROOM_LIVE_BASE_URL.replace('/roomlive', '/momentroute');
+
+export const getMomentCommentsApi = (momentId, token) => {
+  return get(`${MOMENT_BASE_URL}/moments/${id(momentId)}/comments`, token);
+};
+
+export const postMomentCommentApi = (momentId, content, token) => {
+  return post(`${MOMENT_BASE_URL}/moments/${id(momentId)}/comments`, token, { content, comment: content });
 };
 
 // ============================================================
