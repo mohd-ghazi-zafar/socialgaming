@@ -442,9 +442,7 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
             : `Room #${r.room_uid || r.id} • Invited`,
           hostName: isHost ? myName : 'Host',
           avatarInitial: (r.room_name || 'R').charAt(0).toUpperCase(),
-          avatarImage: isHost
-            ? normalizeImageUrl(currentUser?.profile_image)
-            : normalizeImageUrl(r.host_image || r.profile_image || allUsersList.find((u) => Number(u.id) === Number(r.user_id))?.profile_image),
+          avatarImage: normalizeImageUrl(r.room_image || null),
           avatarBg: isHost
             ? 'bg-gradient-to-tr from-emerald-800 to-teal-900'
             : 'bg-gradient-to-tr from-indigo-800 to-purple-900',
