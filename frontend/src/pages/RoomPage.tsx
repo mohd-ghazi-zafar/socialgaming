@@ -530,7 +530,8 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
               )
               if (match && (match.user_id || match.user_name || match.name)) {
                 const uid = Number(match.user_id || 0)
-                const name = match.user_name || match.name || `User ${uid}`
+                const dirUser = allUsersList.find((u) => Number(u.id) === uid)
+                const name = match.user_name || match.name || match.username || dirUser?.name || `User ${uid}`
                 return {
                   seatNumber: s.seatNumber,
                   userId: uid || undefined,
