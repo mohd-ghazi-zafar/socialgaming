@@ -198,7 +198,10 @@ export const EditProfilePage: React.FC<EditProfilePageProps> = ({
         const res = await editUser(user.id, formData, token)
         if (res?.user?.profile_image) {
           const remoteUrl = normalizeImageUrl(res.user.profile_image)
+          const remoteUser = { ...mergedUser, profile_image: remoteUrl }
           setProfile((prev) => ({ ...prev, profile_image: remoteUrl }))
+          setStoredAuth(token, remoteUser, user?.user_uid || user?.unique_id)
+          onUpdateUser(remoteUser)
         }
       } catch (err: any) {
         console.debug('Image upload note:', err.message)
@@ -303,12 +306,40 @@ export const EditProfilePage: React.FC<EditProfilePageProps> = ({
                 <button
                   key={avatarUrl}
                   type="button"
-                  onClick={() => {
+                  onClick={async () => {
                     const updatedProfile = { ...profile, profile_image: avatarUrl }
                     setProfile(updatedProfile)
+                    const token = getAuthToken()
                     const mergedUser = { ...user, profile_image: avatarUrl }
-                    onSave?.(mergedUser)
+                    if (token) {
+                      setStoredAuth(token, mergedUser, user?.user_uid || user?.unique_id)
+                    }
+                    onUpdateUser(mergedUser)
                     setShowAvatarPicker(false)
+
+                    if (token && user?.id) {
+                      try {
+                        const resp = await fetch(avatarUrl)
+                        const blob = await resp.blob()
+                        const file = new File([blob], `${name}.webp`, { type: blob.type || 'image/webp' })
+                        const formData = new FormData()
+                        formData.append('profile', file)
+                        formData.append('name', profile.name)
+                        formData.append('gender', profile.gender.toLowerCase())
+                        formData.append('age', profile.age)
+                        const res = await editUser(user.id, formData, token)
+                        if (res?.user?.profile_image) {
+                          const remoteUrl = normalizeImageUrl(res.user.profile_image)
+                          const remoteUser = { ...mergedUser, profile_image: remoteUrl }
+                          setProfile((prev) => ({ ...prev, profile_image: remoteUrl }))
+                          setStoredAuth(token, remoteUser, user?.user_uid || user?.unique_id)
+                          onUpdateUser(remoteUser)
+                        }
+                      } catch (err: any) {
+                        console.debug('Preset avatar upload note:', err?.message)
+                      }
+                    }
+
                     showToast('Avatar updated!')
                   }}
                   title={name.replace(/-/g, ' ')}
