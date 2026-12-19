@@ -795,6 +795,7 @@ export const MomentPage: React.FC = () => {
             const avatarUrl = normalizeImageUrl(post.user_profile_image)
             const rawImg =
               post.image_url ||
+              (Array.isArray(post.image_urls) ? post.image_urls[0] : post.image_urls) ||
               (Array.isArray(post.images) ? post.images[0] : post.images) ||
               post.image
             const postImgUrl = normalizeImageUrl(rawImg)
