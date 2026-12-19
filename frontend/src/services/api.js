@@ -27,9 +27,14 @@ export function normalizeImageUrl(url) {
     return null;
   }
 
+  const trimmed = url.trim();
+  if (trimmed.startsWith('/avatars/')) {
+    return trimmed;
+  }
+
   try {
     const parsed = new URL(
-      url.trim(),
+      trimmed,
       `${API_BASE_ROOT}/`
     );
 

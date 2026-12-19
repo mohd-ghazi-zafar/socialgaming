@@ -442,7 +442,9 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
             : `Room #${r.room_uid || r.id} • Invited`,
           hostName: isHost ? myName : 'Host',
           avatarInitial: (r.room_name || 'R').charAt(0).toUpperCase(),
-          avatarImage: isHost ? normalizeImageUrl(currentUser?.profile_image) : null,
+          avatarImage: isHost
+            ? normalizeImageUrl(currentUser?.profile_image)
+            : normalizeImageUrl(r.host_image || r.profile_image || allUsersList.find((u) => Number(u.id) === Number(r.user_id))?.profile_image),
           avatarBg: isHost
             ? 'bg-gradient-to-tr from-emerald-800 to-teal-900'
             : 'bg-gradient-to-tr from-indigo-800 to-purple-900',
@@ -576,7 +578,12 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                   userId: uid || undefined,
                   name,
                   avatarInitial: name.charAt(0).toUpperCase(),
-                  avatarImage: normalizeImageUrl(match.member_image || match.profile_image),
+                  avatarImage: normalizeImageUrl(
+                    match.member_image ||
+                    match.profile_image ||
+                    dirUser?.profile_image ||
+                    (uid === Number(myId) && myId !== 0 ? currentUser?.profile_image : null)
+                  ),
                   isHost: isActualHost || match.group_role === 'group_leader',
                   isLocked: seatLocked,
                   isMuted:
@@ -699,7 +706,12 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                     userId: uid || undefined,
                     name,
                     avatarInitial: name.charAt(0).toUpperCase(),
-                    avatarImage: normalizeImageUrl(match.member_image || match.profile_image),
+                    avatarImage: normalizeImageUrl(
+                    match.member_image ||
+                    match.profile_image ||
+                    dirUser?.profile_image ||
+                    (uid === Number(myId) && myId !== 0 ? currentUser?.profile_image : null)
+                  ),
                     isHost:
                       (room.hostId && uid === Number(room.hostId)) ||
                       match.group_role === 'group_leader' ||
@@ -2143,6 +2155,7 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                                 userId: myId,
                                 name: myName,
                                 avatarInitial: myName.charAt(0).toUpperCase(),
+                                avatarImage: normalizeImageUrl(currentUser?.profile_image),
                                 isHost: activeRoom?.isMine,
                                 isMuted: !isMicOn,
                                 isSpeaking: isMicOn,
