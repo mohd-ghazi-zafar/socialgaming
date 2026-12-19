@@ -522,38 +522,75 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
             res?.stage?.seats ||
             []
           if (!Array.isArray(stageSeats) || stageSeats.length === 0) return
-          const lockedArr: number[] = res?.room?.locked_seats || res?.stage?.locked_seats || []
+          const stageRoom = res?.stage?.room || res?.room || res?.data?.room || res?.stage || {}
+          const lockedArr: number[] = Array.isArray(stageRoom?.locked_seats)
+            ? stageRoom.locked_seats.map(Number)
+            : []
+          const mutedSeatsArr: number[] = Array.isArray(stageRoom?.muted_seats)
+            ? stageRoom.muted_seats.map(Number)
+            : []
+          const mutedMembersArr: string[] = Array.isArray(stageRoom?.muted_members)
+            ? stageRoom.muted_members.map(String)
+            : []
+
+          try {
+            localStorage.setItem(
+              `uada_room_state_${activeRoom.id}`,
+              JSON.stringify({ lockedArr, mutedSeatsArr, mutedMembersArr })
+            )
+          } catch {}
+
           setSeats((prev) =>
             prev.map((s) => {
               const match = stageSeats.find(
                 (st: any) => Number(st.seat_no || st.seat_number) === s.seatNumber
               )
-              if (match && (match.user_id || match.user_name || match.name)) {
+              const seatLocked = lockedArr.includes(s.seatNumber) || Boolean(match?.is_locked)
+              const seatMutedFromRoom = mutedSeatsArr.includes(s.seatNumber)
+              if (match && (match.user_id || match.member_name || match.user_name || match.name)) {
                 const uid = Number(match.user_id || 0)
-                if (uid === Number(myId) && myId !== 0 && match.mic_allowed === false && isMicOn) {
-                  setIsMicOn(false)
+                const isMemberServerMuted =
+                  match.mic_allowed === false ||
+                  seatMutedFromRoom ||
+                  mutedMembersArr.includes(String(uid))
+                if (uid === Number(myId) && myId !== 0 && isMemberServerMuted) {
+                  setIsMicOn((cur) => (cur ? false : cur))
                   localStreamRef.current?.getAudioTracks().forEach((t) => (t.enabled = false))
                 }
                 const dirUser = allUsersList.find((u) => Number(u.id) === uid)
-                const name = match.user_name || match.name || match.username || dirUser?.name || `User ${uid}`
+                const name =
+                  match.member_name ||
+                  match.user_name ||
+                  match.name ||
+                  match.username ||
+                  dirUser?.name ||
+                  `User ${uid}`
+                const isActualHost =
+                  (activeRoom.hostId && uid === Number(activeRoom.hostId)) ||
+                  Boolean(match.is_host)
                 return {
                   seatNumber: s.seatNumber,
                   userId: uid || undefined,
                   name,
                   avatarInitial: name.charAt(0).toUpperCase(),
-                  avatarImage: normalizeImageUrl(match.profile_image),
-                  isHost: uid === Number(activeRoom.hostId) || match.group_role === 'group_leader' || Boolean(match.is_host),
-                  isLocked: lockedArr.includes(s.seatNumber) || Boolean(match.is_locked),
+                  avatarImage: normalizeImageUrl(match.member_image || match.profile_image),
+                  isHost: isActualHost || match.group_role === 'group_leader',
+                  isLocked: seatLocked,
                   isMuted:
                     uid === Number(myId) && myId !== 0
-                      ? !isMicOn
-                      : match.mic_allowed !== undefined
-                      ? !match.mic_allowed
-                      : true,
-                  isSpeaking: uid === Number(myId) && myId !== 0 ? isMicOn : Boolean(s.isSpeaking),
+                      ? isMemberServerMuted || !isMicOn
+                      : isMemberServerMuted,
+                  isSpeaking:
+                    uid === Number(myId) && myId !== 0
+                      ? !isMemberServerMuted && isMicOn
+                      : !isMemberServerMuted && Boolean(s.isSpeaking),
                 }
               }
-              return { seatNumber: s.seatNumber, isLocked: lockedArr.includes(s.seatNumber) || Boolean(match?.is_locked) }
+              return {
+                seatNumber: s.seatNumber,
+                isLocked: seatLocked,
+                isMuted: seatMutedFromRoom,
+              }
             })
           )
         })
@@ -569,9 +606,7 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
     if (!activeRoom?.id) return
     setSeats((prev) =>
       prev.map((s) =>
-        (Number(s.userId) === Number(myId) && myId !== 0) ||
-        s.name === myName ||
-        (s.isHost && activeRoom?.isMine)
+        (Number(s.userId) === Number(myId) && myId !== 0) || s.name === myName
           ? { ...s, isMuted: !isMicOn, isSpeaking: isMicOn }
           : s
       )
@@ -604,48 +639,81 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
       addRoomMemberApi(room.id, myId, token).catch(() => { })
       viewRoomAudioStageApi(room.id, token)
         .then((res: any) => {
-          const stageSeats = res?.seats || res?.data?.seats || res?.stage?.seats || []
+          const stageSeats =
+            res?.stage?.members ||
+            res?.members ||
+            res?.data?.members ||
+            res?.seats ||
+            res?.data?.seats ||
+            res?.stage?.seats ||
+            []
+          const stageRoom = res?.stage?.room || res?.room || res?.data?.room || res?.stage || {}
+          const lockedArr: number[] = Array.isArray(stageRoom?.locked_seats)
+            ? stageRoom.locked_seats.map(Number)
+            : []
+          const mutedSeatsArr: number[] = Array.isArray(stageRoom?.muted_seats)
+            ? stageRoom.muted_seats.map(Number)
+            : []
+          const mutedMembersArr: string[] = Array.isArray(stageRoom?.muted_members)
+            ? stageRoom.muted_members.map(String)
+            : []
+
+          try {
+            localStorage.setItem(
+              `uada_room_state_${room.id}`,
+              JSON.stringify({ lockedArr, mutedSeatsArr, mutedMembersArr })
+            )
+          } catch {}
+
           if (Array.isArray(stageSeats) && stageSeats.length > 0) {
             setSeats((prev) =>
               prev.map((s) => {
                 const match = stageSeats.find(
-                  (st: any) => Number(st.seat_number || st.seat_no) === s.seatNumber
+                  (st: any) => Number(st.seat_no || st.seat_number) === s.seatNumber
                 )
-                if (match && (match.user_id || match.user_name || match.name)) {
+                const seatLocked = lockedArr.includes(s.seatNumber) || Boolean(match?.is_locked)
+                const seatMutedFromRoom = mutedSeatsArr.includes(s.seatNumber)
+                if (match && (match.user_id || match.member_name || match.user_name || match.name)) {
                   const uid = Number(match.user_id || 0)
-                  const name = match.user_name || match.name || `User ${uid}`
+                  const isMemberServerMuted =
+                    match.mic_allowed === false ||
+                    seatMutedFromRoom ||
+                    mutedMembersArr.includes(String(uid))
+                  if (uid === Number(myId) && myId !== 0 && isMemberServerMuted) {
+                    setIsMicOn(false)
+                    localStreamRef.current?.getAudioTracks().forEach((t) => (t.enabled = false))
+                  }
+                  const dirUser = allUsersList.find((u) => Number(u.id) === uid)
+                  const name =
+                    match.member_name ||
+                    match.user_name ||
+                    match.name ||
+                    match.username ||
+                    dirUser?.name ||
+                    `User ${uid}`
                   return {
                     seatNumber: s.seatNumber,
                     userId: uid || undefined,
                     name,
                     avatarInitial: name.charAt(0).toUpperCase(),
-                    avatarImage: normalizeImageUrl(match.profile_image),
-                    isHost: uid === Number(room.hostId) || Boolean(match.is_host),
-                    isLocked: Boolean(match.is_locked),
-                    isMuted: match.is_muted !== undefined ? Boolean(match.is_muted) : true,
+                    avatarImage: normalizeImageUrl(match.member_image || match.profile_image),
+                    isHost:
+                      (room.hostId && uid === Number(room.hostId)) ||
+                      match.group_role === 'group_leader' ||
+                      Boolean(match.is_host),
+                    isLocked: seatLocked,
+                    isMuted: isMemberServerMuted,
                     isSpeaking: false,
                   }
                 }
                 return {
                   seatNumber: s.seatNumber,
-                  isLocked: Boolean(match?.is_locked),
+                  isLocked: seatLocked,
+                  isMuted: seatMutedFromRoom,
                 }
               })
             )
           }
-        })
-        .catch(() => { })
-      viewAvailableRoomSeatsApi(room.id, token)
-        .then((res) => {
-          const lockedSet = new Set<number>(res?.data?.locked_seats || [])
-          const mutedSet = new Set<number>(res?.data?.muted_seats || [])
-          setSeats((prev) =>
-            prev.map((s) => ({
-              ...s,
-              isLocked: lockedSet.has(s.seatNumber),
-              isMuted: s.isMuted || mutedSet.has(s.seatNumber),
-            }))
-          )
         })
         .catch(() => { })
     }
@@ -2561,6 +2629,31 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                     showToast('Take a seat on the stage to speak 🎙️')
                     return
                   }
+                  const mySeat = seats.find(
+                    (s) =>
+                      (Number(s.userId) === Number(myId) && myId !== 0) ||
+                      s.name === myName ||
+                      (s.isHost && activeRoom?.isMine)
+                  )
+                  try {
+                    const rawState = activeRoom?.id
+                      ? localStorage.getItem(`uada_room_state_${activeRoom.id}`)
+                      : null
+                    if (rawState) {
+                      const parsed = JSON.parse(rawState)
+                      const isMutedByMember =
+                        Array.isArray(parsed?.mutedMembersArr) &&
+                        parsed.mutedMembersArr.includes(String(myId))
+                      const isMutedBySeat =
+                        mySeat &&
+                        Array.isArray(parsed?.mutedSeatsArr) &&
+                        parsed.mutedSeatsArr.includes(mySeat.seatNumber)
+                      if (isMutedByMember || isMutedBySeat) {
+                        setRoomDebugError('You are muted by the room host')
+                        return
+                      }
+                    }
+                  } catch {}
                   try {
                     if (!localStreamRef.current) {
                       localStreamRef.current = await navigator.mediaDevices.getUserMedia({
