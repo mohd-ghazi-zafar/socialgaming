@@ -2090,7 +2090,9 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                     onClick={() => {
                       const token = getAuthToken()
                       if (token && activeRoom?.id) {
-                        lockRoomSeatApi(activeRoom.id, selectedSeatForMod.seatNumber, token).catch(() => { })
+                        lockRoomSeatApi(activeRoom.id, selectedSeatForMod.seatNumber, token).catch((err: any) => {
+                          setRoomDebugError(`Lock seat failed: ${err?.message || 'Unknown error'}`)
+                        })
                       }
                       setSeats((prev) =>
                         prev.map((s) =>
@@ -2113,7 +2115,9 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                     onClick={() => {
                       const token = getAuthToken()
                       if (token && activeRoom?.id) {
-                        muteRoomSeatApi(activeRoom.id, selectedSeatForMod.seatNumber, token).catch(() => { })
+                        muteRoomSeatApi(activeRoom.id, selectedSeatForMod.seatNumber, token).catch((err: any) => {
+                          setRoomDebugError(`Mute seat failed: ${err?.message || 'Unknown error'}`)
+                        })
                       }
                       setSeats((prev) =>
                         prev.map((s) =>
