@@ -74,15 +74,15 @@ export const CommentDrawer: React.FC<CommentDrawerProps> = ({
                   className="h-8 w-8 rounded-full object-cover border border-slate-700 shrink-0"
                 />
                 <div className="flex-1 min-w-0">
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-slate-200">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-bold text-[var(--text-primary)] truncate">
                       {c.authorName}
                     </span>
-                    <span className="text-[10px] text-slate-500">
+                    <span className="text-[10px] text-[var(--text-muted)] shrink-0">
                       {c.createdAt}
                     </span>
                   </div>
-                  <p className="mt-0.5 text-slate-300 break-words leading-relaxed">
+                  <p className="mt-0.5 text-[var(--text-primary)]/90 break-words leading-relaxed">
                     {c.text}
                   </p>
                 </div>

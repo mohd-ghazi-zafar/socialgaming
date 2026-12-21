@@ -944,9 +944,9 @@ export const MomentPage: React.FC = () => {
                                   list.map((c: any, idx: number) => ({
                                     id: String(c.id || idx),
                                     authorName: c.user_name || c.author_name || 'Player',
-                                    authorAvatar: normalizeImageUrl(c.profile_image) || '/avatars/glasses-boy.webp',
+                                    authorAvatar: normalizeImageUrl(c.user_profile_image || c.profile_image) || '/avatars/glasses-boy.webp',
                                     text: c.content || c.comment || '',
-                                    timestamp: c.created_at
+                                    createdAt: c.created_at
                                       ? new Date(c.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
                                       : 'Now',
                                     likesCount: Number(c.likes_count || 0),
@@ -961,11 +961,7 @@ export const MomentPage: React.FC = () => {
                       className="flex items-center gap-1 hover:text-[var(--text-primary)] transition-colors cursor-pointer"
                     >
                       <MessageCircle className="w-4 h-4" />
-                      <span>
-                        {post.reaction_breakdown
-                          ? Object.values(post.reaction_breakdown).reduce((a, b) => a + b, 0)
-                          : 0}
-                      </span>
+                      <span>{post.total_comments ?? 0}</span>
                     </button>
                   </div>
                 </div>
@@ -982,25 +978,39 @@ export const MomentPage: React.FC = () => {
           setActiveCommentPostId(null)
           setCommentsList([])
         }}
-        postId={activeCommentPostId || ''}
+        momentId={activeCommentPostId || ''}
         comments={commentsList}
-        onAddComment={async (postId, text) => {
+        onAddComment={async (momentId, text) => {
           const token = getAuthToken()
-          if (token && postId) {
-            await postMomentCommentApi(postId, text, token).catch(() => {})
+          if (token && momentId) {
+            try {
+              const res: any = await postMomentCommentApi(momentId, text, token)
+              const saved = res?.comment || res?.data
+              setCommentsList((prev) => [
+                ...prev,
+                {
+                  id: String(saved?.id || Date.now()),
+                  authorName: saved?.user_name || 'You',
+                  authorAvatar: normalizeImageUrl(saved?.user_profile_image || saved?.profile_image) || '/avatars/glasses-boy.webp',
+                  text: saved?.comment || text,
+                  createdAt: saved?.created_at
+                    ? new Date(saved.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                    : 'Just now',
+                  likesCount: 0,
+                  isLiked: false,
+                },
+              ])
+              setMoments((prev) =>
+                prev.map((m) =>
+                  String(m.id) === String(momentId)
+                    ? { ...m, total_comments: Number(m.total_comments || 0) + 1 }
+                    : m
+                )
+              )
+            } catch {
+              // ignore failed post so it doesn't show fake comment
+            }
           }
-          setCommentsList((prev) => [
-            ...prev,
-            {
-              id: String(Date.now()),
-              authorName: 'You',
-              authorAvatar: '/avatars/glasses-boy.webp',
-              text,
-              timestamp: 'Just now',
-              likesCount: 0,
-              isLiked: false,
-            },
-          ])
         }}
       />
     </div>
