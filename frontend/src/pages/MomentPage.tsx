@@ -132,7 +132,7 @@ export const MomentPage: React.FC = () => {
     if (newFiles.length === 0) return
 
     // Allow adding up to 9 photos total
-    const combinedFiles = [...selectedFiles, ...newFiles].slice(0, 9)
+    const combinedFiles = [...selectedFiles, ...newFiles].slice(0, 6)
     setSelectedFiles(combinedFiles)
 
     // Generate fresh preview URLs
@@ -176,34 +176,30 @@ export const MomentPage: React.FC = () => {
 
     setIsSubmitting(true)
     const total = selectedFiles.length
-    setUploadProgress({ current: 0, total })
+    setUploadProgress({ current: 1, total })
 
     try {
-      for (let i = 0; i < total; i++) {
-        setUploadProgress({ current: i + 1, total })
-        const file = selectedFiles[i]
-        const formData = new FormData()
+      const formData = new FormData()
+      selectedFiles.forEach((file) => {
         formData.append('images', file)
-
-        if (caption.trim()) {
-          const postCaption = total > 1 ? `${caption.trim()} (${i + 1}/${total})` : caption.trim()
-          formData.append('caption', postCaption)
-        }
-
-        await postMoment(formData, token)
+      })
+      if (caption.trim()) {
+        formData.append('caption', caption.trim())
       }
+
+      await postMoment(formData, token)
 
       showToast(
         total === 1
           ? 'Moment posted successfully!'
-          : `All ${total} photos shared successfully!`
+          : `Moment with ${total} photos posted!`
       )
       setCaption('')
       handleClearPhotos()
       setIsPosting(false)
       loadMoments()
     } catch (err: any) {
-      showToast(err.message || 'Failed to post moments')
+      showToast(err.message || 'Failed to post moment')
     } finally {
       setIsSubmitting(false)
       setUploadProgress(null)
@@ -657,7 +653,7 @@ export const MomentPage: React.FC = () => {
                 ))}
 
                 {/* Add more photo card if < 9 */}
-                {selectedFiles.length < 9 && (
+                {selectedFiles.length < 6 && (
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
@@ -672,7 +668,7 @@ export const MomentPage: React.FC = () => {
               {/* Status info bar */}
               <div className="flex items-center justify-between text-[11px] text-slate-400 px-0.5">
                 <span>
-                  {selectedFiles.length} of 9 photo{selectedFiles.length > 1 ? 's' : ''} selected
+                  {selectedFiles.length} of 6 photo{selectedFiles.length > 1 ? 's' : ''} selected
                 </span>
                 <button
                   type="button"
@@ -688,17 +684,17 @@ export const MomentPage: React.FC = () => {
           <div className="flex items-center justify-between pt-1">
             <button
               type="button"
-              disabled={selectedFiles.length >= 9}
+              disabled={selectedFiles.length >= 6}
               onClick={() => fileInputRef.current?.click()}
               className="text-slate-300 hover:text-[#00dfb6] disabled:opacity-40 transition-colors flex items-center gap-1.5 text-xs font-semibold p-1 cursor-pointer"
             >
               <ImageIcon className="w-4 h-4 text-[#00dfb6]" />
               <span>
                 {selectedFiles.length === 0
-                  ? 'Add photos (up to 9)'
-                  : selectedFiles.length < 9
-                  ? `+ Add more (${selectedFiles.length}/9)`
-                  : 'Max 9 photos'}
+                  ? 'Add photos (up to 6)'
+                  : selectedFiles.length < 6
+                  ? `+ Add more (${selectedFiles.length}/6)`
+                  : 'Max 6 photos'}
               </span>
             </button>
             <input
@@ -793,12 +789,22 @@ export const MomentPage: React.FC = () => {
           {moments.map((post) => {
             const isOwner = Number(post.user_id) === Number(currentUserId)
             const avatarUrl = normalizeImageUrl(post.user_profile_image)
-            const rawImg =
-              post.image_url ||
-              (Array.isArray(post.image_urls) ? post.image_urls[0] : post.image_urls) ||
-              (Array.isArray(post.images) ? post.images[0] : post.images) ||
-              post.image
-            const postImgUrl = normalizeImageUrl(rawImg)
+            const rawImages: string[] = Array.isArray(post.image_urls)
+              ? post.image_urls
+              : Array.isArray(post.images)
+              ? post.images
+              : post.image_url
+              ? [post.image_url]
+              : post.image_urls
+              ? [post.image_urls]
+              : post.images
+              ? [post.images]
+              : post.image
+              ? [post.image]
+              : []
+            const postImgUrls = rawImages
+              .map((img) => normalizeImageUrl(img))
+              .filter(Boolean) as string[]
             const initial = post.user_name ? post.user_name.trim().charAt(0).toUpperCase() : 'U'
             const formattedTime = post.created_at
               ? new Date(post.created_at).toLocaleDateString([], {
@@ -863,15 +869,37 @@ export const MomentPage: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Post Image */}
-                {postImgUrl && (
+                {/* Post Image(s) */}
+                {postImgUrls.length === 1 && (
                   <div className="w-full rounded-xl overflow-hidden bg-black/5 dark:bg-black/30">
                     <img
-                      src={postImgUrl}
+                      src={postImgUrls[0]}
                       alt={post.caption || 'Moment photo'}
                       className="w-full h-auto max-h-[480px] object-contain mx-auto"
                       loading="lazy"
                     />
+                  </div>
+                )}
+                {postImgUrls.length > 1 && (
+                  <div className="relative w-full">
+                    <div className="flex overflow-x-auto snap-x snap-mandatory gap-2 no-scrollbar rounded-xl">
+                      {postImgUrls.map((url, idx) => (
+                        <div
+                          key={`${post.id}-img-${idx}`}
+                          className="relative w-full shrink-0 snap-center rounded-xl overflow-hidden bg-black/5 dark:bg-black/30"
+                        >
+                          <img
+                            src={url}
+                            alt={`${post.caption || 'Moment photo'} ${idx + 1}`}
+                            className="w-full h-auto max-h-[480px] object-contain mx-auto"
+                            loading="lazy"
+                          />
+                          <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full bg-black/60 text-white text-[10px] font-semibold backdrop-blur-xs">
+                            {idx + 1}/{postImgUrls.length}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 )}
 
