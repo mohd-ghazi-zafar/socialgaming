@@ -217,31 +217,42 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
 
     socketForPip.on('room_pip_video_updated', applyPipState)
 
-    joinLiveRoom(roomUid, myId, (ack: any) => {
-      if (ack?.my_member?.room_member_uid) {
-        myRoomMemberUidRef.current = ack.my_member.room_member_uid
-      }
-      if (ack && 'pip_video' in ack) {
-        const pv = ack.pip_video
-        if (pv?.url) {
-          applyPipState({ room_uid: roomUid, url: pv.url, started_by: pv.started_by })
-        } else {
-          setPipVideoUrl(null)
-          setPipHiddenLocally(false)
-          try {
-            localStorage.removeItem(`uada_room_pip_${roomUid}`)
-          } catch { }
+    let joinRetryTimer: number | null = null
+    const doJoinLive = (retriesLeft = 2) => {
+      joinLiveRoom(roomUid, myId, (ack: any) => {
+        if (ack?.success === false && retriesLeft > 0) {
+          joinRetryTimer = window.setTimeout(() => doJoinLive(retriesLeft - 1), 1200)
+          return
         }
-      }
-      const stageMembers = ack?.stage?.members || ack?.stage?.seats || []
-      if (Array.isArray(stageMembers)) {
-        stageMembers.forEach((m: any) => {
-          if (m?.room_member_uid && m.room_member_uid !== myRoomMemberUidRef.current) {
-            stageMemberUidsRef.current.add(m.room_member_uid)
+        if (ack?.my_member?.room_member_uid) {
+          myRoomMemberUidRef.current = ack.my_member.room_member_uid
+        }
+        if (ack && 'pip_video' in ack) {
+          const pv = ack.pip_video
+          if (pv?.url) {
+            applyPipState({ room_uid: roomUid, url: pv.url, started_by: pv.started_by })
+          } else {
+            setPipVideoUrl(null)
+            setPipHiddenLocally(false)
+            try {
+              localStorage.removeItem(`uada_room_pip_${roomUid}`)
+            } catch { }
           }
-        })
-      }
-    })
+        }
+        const stageMembers = ack?.stage?.members || ack?.stage?.seats || []
+        if (Array.isArray(stageMembers)) {
+          stageMembers.forEach((m: any) => {
+            if (m?.room_member_uid && m.room_member_uid !== myRoomMemberUidRef.current) {
+              stageMemberUidsRef.current.add(m.room_member_uid)
+            }
+          })
+        }
+      })
+    }
+    doJoinLive()
+
+    const onSocketReconnect = () => doJoinLive(1)
+    socketForPip.on('connect', onSocketReconnect)
 
     const token = getAuthToken()
     if (token) {
@@ -436,8 +447,10 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
     socket.on('room_ice_candidate', handleIceCandidate)
 
     return () => {
+      if (joinRetryTimer) window.clearTimeout(joinRetryTimer)
       leaveLiveRoom(roomUid)
       socketForPip.off('room_pip_video_updated', applyPipState)
+      socketForPip.off('connect', onSocketReconnect)
       socket.off('new_room_message', handleNewRoomMsg)
       socket.off('room_member_joined_live', handleMemberJoined)
       socket.off('room_member_mic_changed', handleMicChanged)
