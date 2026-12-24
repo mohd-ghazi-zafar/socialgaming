@@ -19,7 +19,7 @@ const {
 } = require("../controller/bannerController");
 const { verifyToken, authorizeRoles } = require("../middleware/jwtauthication");
 
-const {viewAllRooms,editRoom,removeRoom} = require ("../controller/Room/roomControllers")
+const { viewAllRooms, editRoom, removeRoom } = require("../controller/Room/roomControllers")
 
 const {
     addProduct,
@@ -29,6 +29,17 @@ const {
     removeProduct
 } = require("../e-commerce/controller/productController");
 
+
+const {
+    addBankEntry,
+    viewAllBankEntries,
+    viewBankEntriesByUser,
+    viewTotalBalance,
+    viewAgentCreatedCoins,
+    viewBankEntryByUid,
+    editBankEntry,
+    removeBankEntry
+} = require("../bank/controller/createcoinController");
 
 const uploadProductMedia = require("../middleware/uploadproduct");
 
@@ -90,11 +101,11 @@ router.delete("/delete-banner/:id", verifyToken, authorizeRoles("admin"), remove
 // router.put("/:id", verifyToken, editRoom); 
 // router.delete("/:id", verifyToken, removeRoom);
 
-router.get("/room/allrooms", verifyToken, authorizeRoles("admin") ,viewAllRooms);                 // GET    /api/rooms
+router.get("/room/allrooms", verifyToken, authorizeRoles("admin"), viewAllRooms);                 // GET    /api/rooms
 
-router.put("/room/update/:room_uid", verifyToken, authorizeRoles("admin"),editRoom);            // PUT    /api/rooms/:room_uid
+router.put("/room/update/:room_uid", verifyToken, authorizeRoles("admin"), editRoom);            // PUT    /api/rooms/:room_uid
 
-router.delete("/room/delete/:room_uid", verifyToken, authorizeRoles("admin"),removeRoom);     // DELETE /api/rooms/:room_uid
+router.delete("/room/delete/:room_uid", verifyToken, authorizeRoles("admin"), removeRoom);     // DELETE /api/rooms/:room_uid
 
 
 // // =====================================================
@@ -102,10 +113,30 @@ router.delete("/room/delete/:room_uid", verifyToken, authorizeRoles("admin"),rem
 // // =====================================================
 
 
-router.post("/products/create", verifyToken,  authorizeRoles("admin"),uploadProductMedia, addProduct);
-router.get("/products/all", verifyToken,  authorizeRoles("admin"),viewAllProducts);
-router.get("/products/per/:product_uid", verifyToken,  authorizeRoles("admin"),viewProductByUid);;
-router.put("/products/update/:product_uid", verifyToken,  authorizeRoles("admin"),uploadProductMedia, editProduct);
-router.delete("/products/delete/:product_uid", verifyToken,  authorizeRoles("admin"),removeProduct);
+router.post("/products/create", verifyToken, authorizeRoles("admin"), uploadProductMedia, addProduct);
+router.get("/products/all", verifyToken, authorizeRoles("admin"), viewAllProducts);
+router.get("/products/per/:product_uid", verifyToken, authorizeRoles("admin"), viewProductByUid);;
+router.put("/products/update/:product_uid", verifyToken, authorizeRoles("admin"), uploadProductMedia, editProduct);
+router.delete("/products/delete/:product_uid", verifyToken, authorizeRoles("admin"), removeProduct);
+
+
+
+
+router.post("/coin/create", verifyToken, authorizeRoles("admin"), addBankEntry);
+
+router.get("/coin/view", verifyToken, authorizeRoles("admin"), viewAllBankEntries);
+
+router.get("/coin/total-balance", verifyToken, authorizeRoles("admin"), viewTotalBalance);
+
+
+router.get("/coin/agent/:user_id", verifyToken, authorizeRoles("admin"), viewAgentCreatedCoins);
+
+
+router.get("/coin/user/:user_id", verifyToken, authorizeRoles("admin"), viewBankEntriesByUser);
+
+
+router.get("/bank/:bank_uid", verifyToken, authorizeRoles("admin"), viewBankEntryByUid);
+router.put("/bank/:bank_uid", verifyToken, authorizeRoles("admin"), editBankEntry);
+router.delete("/bank/:bank_uid", verifyToken, authorizeRoles("admin"), removeBankEntry);
 
 module.exports = router;

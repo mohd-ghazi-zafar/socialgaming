@@ -22,8 +22,10 @@ import {
   AlertTriangle,
   Power,
   Upload,
+  Coins,
 } from 'lucide-react'
 import { useTheme } from '../services/themeContext'
+import { getChatSocket } from '../services/chatSocket'
 import {
   adminChangeUserRoleApi,
   adminCreateBannerApi,
@@ -41,7 +43,11 @@ import {
   adminUpdateProductApi,
   adminUpdateReportStatusApi,
   adminUpdateRoomApi,
+  createBankCoinApi,
+  deleteBankEntryApi,
+  getAllBankEntriesApi,
   getAllBannersApi,
+  getBankTotalBalanceApi,
   getStoredAuth,
   loginAdminOtpApi,
   loginWithUniqueId,
@@ -52,7 +58,7 @@ import {
 } from '../services/api'
 import { formatBytes, MAX_TOTAL_UPLOAD_BYTES, prepareProductMediaFiles } from '../utils/mediaCompressor'
 
-type AdminTab = 'overview' | 'users' | 'reports' | 'rooms' | 'banners' | 'products'
+type AdminTab = 'overview' | 'users' | 'reports' | 'rooms' | 'banners' | 'products' | 'bank'
 
 interface ProductFormState {
   product_uid?: string
@@ -176,6 +182,18 @@ export const AdminDashboardPage: React.FC = () => {
   const [productSaving, setProductSaving] = useState(false)
   const [productUploadStatus, setProductUploadStatus] = useState<string | null>(null)
 
+  // Bank / Coins state
+  const [bankBalance, setBankBalance] = useState<any | null>(null)
+  const [bankEntries, setBankEntries] = useState<any[]>([])
+  const [bankLoading, setBankLoading] = useState(false)
+  const [bankLedgerMissing, setBankLedgerMissing] = useState(false)
+  const [bankCoinType, setBankCoinType] = useState<'gold' | 'silver'>('gold')
+  const [bankCoinQty, setBankCoinQty] = useState('')
+  const [bankRate, setBankRate] = useState('')
+  const [bankCreating, setBankCreating] = useState(false)
+  const [bankFilterCoinType, setBankFilterCoinType] = useState<'all' | 'gold' | 'silver'>('all')
+  const [bankFilterCreator, setBankFilterCreator] = useState<'all' | 'admin' | 'agent'>('all')
+
   const showToast = useCallback((msg: string) => {
     setToast(msg)
     window.setTimeout(() => setToast((cur) => (cur === msg ? null : cur)), 2500)
@@ -236,9 +254,121 @@ export const AdminDashboardPage: React.FC = () => {
     }
   }, [auth?.token])
 
+  const loadBank = useCallback(async () => {
+    if (!auth?.token) return
+    setBankLoading(true)
+    try {
+      const [balRes, listRes] = await Promise.allSettled([
+        getBankTotalBalanceApi(auth.token),
+        getAllBankEntriesApi(auth.token, { limit: 100 }),
+      ])
+      let any404 = false
+      if (balRes.status === 'fulfilled') {
+        setBankBalance(balRes.value?.data || balRes.value || null)
+      } else if (balRes.reason?.status === 404) {
+        any404 = true
+      }
+      if (listRes.status === 'fulfilled') {
+        const list = listRes.value?.data || listRes.value?.entries || (Array.isArray(listRes.value) ? listRes.value : [])
+        setBankEntries(Array.isArray(list) ? list : [])
+        setBankLedgerMissing(false)
+      } else {
+        if (listRes.reason?.status === 404) any404 = true
+        setBankLedgerMissing(any404)
+      }
+    } finally {
+      setBankLoading(false)
+    }
+  }, [auth?.token])
+
   useEffect(() => {
-    if (auth?.token) loadAll()
-  }, [auth?.token, loadAll])
+    if (auth?.token) {
+      loadAll()
+      loadBank()
+    }
+  }, [auth?.token, loadAll, loadBank])
+
+  // Real-time Socket.IO updates for Bank coin entries & total balance
+  useEffect(() => {
+    if (!auth?.token) return
+    const socket = getChatSocket(auth.user?.id)
+    const onBalance = (total: any) => {
+      if (total) setBankBalance(total)
+    }
+    const onCreated = (entry: any) => {
+      if (!entry?.bank_uid) return
+      setBankEntries((prev) => {
+        if (prev.some((x) => x.bank_uid === entry.bank_uid)) return prev
+        return [entry, ...prev]
+      })
+    }
+    const onUpdated = (entry: any) => {
+      if (!entry?.bank_uid) return
+      setBankEntries((prev) => prev.map((x) => (x.bank_uid === entry.bank_uid ? entry : x)))
+    }
+    const onDeleted = (payload: any) => {
+      const uid = payload?.bank_uid
+      if (!uid) return
+      setBankEntries((prev) => prev.filter((x) => x.bank_uid !== uid))
+    }
+    socket.on('bank_total_balance_updated', onBalance)
+    socket.on('bank_entry_created', onCreated)
+    socket.on('bank_entry_updated', onUpdated)
+    socket.on('bank_entry_deleted', onDeleted)
+    return () => {
+      socket.off('bank_total_balance_updated', onBalance)
+      socket.off('bank_entry_created', onCreated)
+      socket.off('bank_entry_updated', onUpdated)
+      socket.off('bank_entry_deleted', onDeleted)
+    }
+  }, [auth?.token, auth?.user?.id])
+
+  const handleCreateBankCoin = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!auth?.token) return
+    const coinNum = Number(bankCoinQty)
+    const rateNum = Number(bankRate)
+    if (!Number.isSafeInteger(coinNum) || coinNum <= 0) {
+      showToast('Coins must be a positive whole number')
+      return
+    }
+    if (!Number.isFinite(rateNum) || rateNum <= 0) {
+      showToast('Rate per coin must be a positive number')
+      return
+    }
+    setBankCreating(true)
+    try {
+      const res: any = await createBankCoinApi(
+        { coin_type: bankCoinType, coin: coinNum, rate_per_coin: rateNum },
+        auth.token
+      )
+      const entry = res?.data || res
+      if (entry?.bank_uid) {
+        setBankEntries((prev) =>
+          prev.some((x) => x.bank_uid === entry.bank_uid) ? prev : [entry, ...prev]
+        )
+      }
+      setBankCoinQty('')
+      setBankRate('')
+      showToast(`Created ${coinNum.toLocaleString()} ${bankCoinType} coins (${entry?.bank_uid || 'OK'})`)
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to create coins')
+    } finally {
+      setBankCreating(false)
+    }
+  }
+
+  const handleDeleteBankEntry = async (bankUid: string) => {
+    if (!auth?.token) return
+    if (!window.confirm(`Delete bank entry "${bankUid}"?`)) return
+    try {
+      await deleteBankEntryApi(bankUid, auth.token)
+      setBankEntries((prev) => prev.filter((x) => x.bank_uid !== bankUid))
+      showToast(`Deleted ${bankUid}`)
+    } catch (err: any) {
+      showToast(err?.message || 'Delete route not available yet')
+    }
+  }
 
   const handleSendAdminOtp = async () => {
     if (!otpPhone.trim()) {
@@ -838,6 +968,7 @@ export const AdminDashboardPage: React.FC = () => {
     { id: 'rooms', label: 'Rooms', icon: <Radio className="w-4 h-4" />, badge: rooms.length || undefined },
     { id: 'banners', label: 'Banners', icon: <ImageIcon className="w-4 h-4" />, badge: banners.length || undefined },
     { id: 'products', label: 'Products', icon: <ShoppingBag className="w-4 h-4" />, badge: products.length || undefined },
+    { id: 'bank', label: 'Bank', icon: <Coins className="w-4 h-4" />, badge: bankEntries.length || undefined },
   ]
 
   return (
@@ -1600,6 +1731,253 @@ export const AdminDashboardPage: React.FC = () => {
             </div>
           </div>
         )}
+
+        {/* Bank / Coins */}
+        {tab === 'bank' && (() => {
+          const filteredBank = bankEntries.filter((it) => {
+            if (bankFilterCoinType !== 'all' && String(it.coin_type || '').toLowerCase() !== bankFilterCoinType) return false
+            if (bankFilterCreator !== 'all' && String(it.created_by || '').toLowerCase() !== bankFilterCreator) return false
+            return true
+          })
+          const previewTotal =
+            Number(bankCoinQty) > 0 && Number(bankRate) > 0
+              ? (Number(bankCoinQty) * Number(bankRate)).toLocaleString(undefined, { maximumFractionDigits: 2 })
+              : '0'
+          const totalCoins = bankBalance?.total_coins ?? bankEntries.reduce((s, x) => s + Number(x.coin || 0), 0)
+          const totalGold = bankBalance?.total_gold_coins ?? bankEntries.filter((x) => x.coin_type === 'gold').reduce((s, x) => s + Number(x.coin || 0), 0)
+          const totalSilver = bankBalance?.total_silver_coins ?? bankEntries.filter((x) => x.coin_type === 'silver').reduce((s, x) => s + Number(x.coin || 0), 0)
+
+          return (
+            <div className="space-y-5">
+              {bankLedgerMissing && (
+                <div className="flex items-start gap-2.5 px-4 py-3 rounded-2xl bg-amber-500/10 border border-amber-500/25 text-amber-600 dark:text-amber-300 text-xs">
+                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>
+                    Backend ledger routes (<code>GET /api/admin/coin/view</code>, <code>GET /api/admin/coin/total-balance</code>) returned 404.
+                    Make sure the latest <code>adminRoutes.js</code> is deployed &amp; restarted on the VPS. Newly minted entries appear live below.
+                  </span>
+                </div>
+              )}
+
+              {/* Summary Cards */}
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+                <div className={`rounded-2xl p-4 ${card}`}>
+                  <div className={`text-[11px] font-bold uppercase tracking-wider ${muted}`}>Total Coins</div>
+                  <div className="text-2xl font-black mt-1 text-[#007AFF]">{Number(totalCoins || 0).toLocaleString()}</div>
+                  <div className={`text-[10px] mt-1 ${muted}`}>
+                    Admin: {Number(bankBalance?.admin_total_coins || 0).toLocaleString()} · Agent: {Number(bankBalance?.agent_total_coins || 0).toLocaleString()}
+                  </div>
+                </div>
+                <div className={`rounded-2xl p-4 ${card}`}>
+                  <div className={`text-[11px] font-bold uppercase tracking-wider ${muted}`}>Gold Coins</div>
+                  <div className="text-2xl font-black mt-1 text-amber-500">{Number(totalGold || 0).toLocaleString()}</div>
+                  <div className={`text-[10px] mt-1 ${muted}`}>
+                    Admin: {Number(bankBalance?.admin_gold_coins || 0).toLocaleString()} · Agent: {Number(bankBalance?.agent_gold_coins || 0).toLocaleString()}
+                  </div>
+                </div>
+                <div className={`rounded-2xl p-4 ${card}`}>
+                  <div className={`text-[11px] font-bold uppercase tracking-wider ${muted}`}>Silver Coins</div>
+                  <div className="text-2xl font-black mt-1 text-slate-400">{Number(totalSilver || 0).toLocaleString()}</div>
+                  <div className={`text-[10px] mt-1 ${muted}`}>
+                    Admin: {Number(bankBalance?.admin_silver_coins || 0).toLocaleString()} · Agent: {Number(bankBalance?.agent_silver_coins || 0).toLocaleString()}
+                  </div>
+                </div>
+                <div className={`rounded-2xl p-4 ${card}`}>
+                  <div className={`text-[11px] font-bold uppercase tracking-wider ${muted}`}>Entries</div>
+                  <div className="text-2xl font-black mt-1">{bankEntries.length}</div>
+                  <button
+                    type="button"
+                    onClick={loadBank}
+                    disabled={bankLoading}
+                    className={`text-[10px] mt-1 font-bold text-[#007AFF] cursor-pointer flex items-center gap-1 disabled:opacity-50`}
+                  >
+                    <RefreshCw className={`w-3 h-3 ${bankLoading ? 'animate-spin' : ''}`} />
+                    Refresh Bank
+                  </button>
+                </div>
+              </div>
+
+              {/* Create / Mint Coins Form */}
+              <form onSubmit={handleCreateBankCoin} className={`rounded-2xl p-5 space-y-4 ${card}`}>
+                <div className="flex items-center justify-between flex-wrap gap-2">
+                  <div>
+                    <h3 className="text-sm font-black flex items-center gap-2">
+                      <Coins className="w-4 h-4 text-amber-500" />
+                      Mint Coins
+                    </h3>
+                    <p className={`text-[11px] ${muted}`}>Calls POST /api/admin/coin/create</p>
+                  </div>
+                  <div className={`text-xs font-bold px-3 py-1.5 rounded-xl ${isDark ? 'bg-white/5' : 'bg-slate-100'}`}>
+                    Total Value: <span className="text-[#007AFF]">{previewTotal}</span>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+                  <div>
+                    <label className={`block text-[11px] font-bold mb-1 ${muted}`}>Coin Type</label>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {(['gold', 'silver'] as const).map((t) => (
+                        <button
+                          key={t}
+                          type="button"
+                          onClick={() => setBankCoinType(t)}
+                          className={`py-2 rounded-xl text-xs font-bold capitalize cursor-pointer border ${
+                            bankCoinType === t
+                              ? t === 'gold'
+                                ? 'bg-amber-500 text-white border-amber-500'
+                                : 'bg-slate-500 text-white border-slate-500'
+                              : isDark
+                                ? 'bg-white/5 border-white/10 text-slate-300'
+                                : 'bg-slate-50 border-slate-200 text-slate-600'
+                          }`}
+                        >
+                          {t}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className={`block text-[11px] font-bold mb-1 ${muted}`}>Coins (Integer) *</label>
+                    <input
+                      type="number"
+                      min="1"
+                      step="1"
+                      value={bankCoinQty}
+                      onChange={(e) => setBankCoinQty(e.target.value)}
+                      placeholder="1000"
+                      className={`w-full rounded-xl px-3 py-2 text-xs outline-none ${inputCls}`}
+                    />
+                  </div>
+
+                  <div>
+                    <label className={`block text-[11px] font-bold mb-1 ${muted}`}>Rate per Coin *</label>
+                    <input
+                      type="number"
+                      min="0.01"
+                      step="0.01"
+                      value={bankRate}
+                      onChange={(e) => setBankRate(e.target.value)}
+                      placeholder="10"
+                      className={`w-full rounded-xl px-3 py-2 text-xs outline-none ${inputCls}`}
+                    />
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={bankCreating}
+                    className="py-2 px-4 rounded-xl bg-[#007AFF] hover:bg-[#0066D6] text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  >
+                    {bankCreating ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
+                    Create Coins
+                  </button>
+                </div>
+              </form>
+
+              {/* Filters + Ledger Table */}
+              <div className="flex flex-wrap items-center gap-2">
+                {(['all', 'gold', 'silver'] as const).map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    onClick={() => setBankFilterCoinType(t)}
+                    className={`px-3 py-1.5 rounded-full text-[11px] font-bold capitalize cursor-pointer ${
+                      bankFilterCoinType === t
+                        ? 'bg-[#007AFF] text-white'
+                        : isDark
+                          ? 'bg-white/10 text-slate-300'
+                          : 'bg-slate-200 text-slate-700'
+                    }`}
+                  >
+                    {t === 'all' ? 'All Coins' : t}
+                  </button>
+                ))}
+                <span className={`mx-1 text-xs ${muted}`}>|</span>
+                {(['all', 'admin', 'agent'] as const).map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    onClick={() => setBankFilterCreator(c)}
+                    className={`px-3 py-1.5 rounded-full text-[11px] font-bold capitalize cursor-pointer ${
+                      bankFilterCreator === c
+                        ? 'bg-emerald-500 text-white'
+                        : isDark
+                          ? 'bg-white/10 text-slate-300'
+                          : 'bg-slate-200 text-slate-700'
+                    }`}
+                  >
+                    {c === 'all' ? 'All Creators' : c}
+                  </button>
+                ))}
+              </div>
+
+              <div className={`rounded-2xl overflow-hidden ${card}`}>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className={isDark ? 'bg-white/5 text-slate-400' : 'bg-slate-50 text-slate-500'}>
+                      <tr>
+                        <th className="px-4 py-3 font-bold">Bank UID</th>
+                        <th className="px-4 py-3 font-bold">Type</th>
+                        <th className="px-4 py-3 font-bold">Created By</th>
+                        <th className="px-4 py-3 font-bold">Coins</th>
+                        <th className="px-4 py-3 font-bold">Rate</th>
+                        <th className="px-4 py-3 font-bold">Total Amount</th>
+                        <th className="px-4 py-3 font-bold">Created</th>
+                        <th className="px-4 py-3 font-bold text-right">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-black/5 dark:divide-white/10">
+                      {filteredBank.map((entry) => (
+                        <tr key={entry.bank_uid} className={isDark ? 'hover:bg-white/5' : 'hover:bg-slate-50'}>
+                          <td className="px-4 py-3 font-mono font-bold">{entry.bank_uid}</td>
+                          <td className="px-4 py-3">
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold capitalize ${
+                                entry.coin_type === 'gold'
+                                  ? 'bg-amber-500/15 text-amber-500'
+                                  : 'bg-slate-500/15 text-slate-400'
+                              }`}
+                            >
+                              {entry.coin_type}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3 capitalize">
+                            {entry.created_by} <span className={muted}>#{entry.user_id}</span>
+                          </td>
+                          <td className="px-4 py-3 font-bold">{Number(entry.coin || 0).toLocaleString()}</td>
+                          <td className="px-4 py-3">{Number(entry.rate_per_coin || 0).toFixed(2)}</td>
+                          <td className="px-4 py-3 font-black text-[#007AFF]">
+                            {Number(entry.total_amount ?? Number(entry.coin || 0) * Number(entry.rate_per_coin || 0)).toLocaleString(undefined, { maximumFractionDigits: 2 })}
+                          </td>
+                          <td className={`px-4 py-3 ${muted}`}>
+                            {entry.created_at ? new Date(entry.created_at).toLocaleString() : '—'}
+                          </td>
+                          <td className="px-4 py-3 text-right">
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteBankEntry(entry.bank_uid)}
+                              className="p-1.5 rounded-lg bg-rose-500/15 text-rose-500 cursor-pointer"
+                              title="Delete entry"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                      {filteredBank.length === 0 && (
+                        <tr>
+                          <td colSpan={8} className={`px-4 py-10 text-center ${muted}`}>
+                            No bank entries yet.
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          )
+        })()}
       </main>
 
       {/* Product Create/Edit Modal */}

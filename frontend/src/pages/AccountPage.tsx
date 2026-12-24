@@ -19,6 +19,7 @@ import {
   Ban,
   Flag,
   X,
+  Coins,
 } from 'lucide-react'
 import { FlagEG } from '../components/common/SvgIcons'
 import {
@@ -27,10 +28,13 @@ import {
   clearStoredAuth,
   getAuthToken,
   normalizeImageUrl,
+  parseJwt,
   viewAllUsers,
   getBlockedUsersApi,
   unblockUserApi,
   getMyReportsApi,
+  getAgentMyCoinsApi,
+  createBankCoinApi,
 } from '../services/api'
 import { EditProfilePage } from './EditProfilePage'
 import { ShopPage } from './ShopPage'
@@ -71,6 +75,66 @@ export const AccountPage: React.FC<AccountPageProps> = ({
   const [blockedUsers, setBlockedUsers] = useState<any[]>([])
   const [isReportsModalOpen, setIsReportsModalOpen] = useState(false)
   const [myReports, setMyReports] = useState<any[]>([])
+  const [isBankModalOpen, setIsBankModalOpen] = useState(false)
+  const [agentCoins, setAgentCoins] = useState<any | null>(null)
+  const [agentCoinsLoading, setAgentCoinsLoading] = useState(false)
+  const [bankCoinType, setBankCoinType] = useState<'gold' | 'silver'>('gold')
+  const [bankCoinQty, setBankCoinQty] = useState('')
+  const [bankRate, setBankRate] = useState('')
+  const [bankBusy, setBankBusy] = useState(false)
+  const [bankMsg, setBankMsg] = useState<string | null>(null)
+
+  const currentRole = String(
+    currentUser?.role || parseJwt(getAuthToken() || '')?.role || 'user'
+  ).toLowerCase()
+  const canMintCoins = currentRole === 'agent' || currentRole === 'admin'
+
+  const fetchAgentCoins = () => {
+    const token = getAuthToken()
+    if (!token) return
+    setAgentCoinsLoading(true)
+    setBankMsg(null)
+    getAgentMyCoinsApi(token)
+      .then((res: any) => setAgentCoins(res?.data || res || null))
+      .catch((err: any) => {
+        setAgentCoins(null)
+        setBankMsg(err?.message || 'Bank API is not mounted yet on the server.')
+      })
+      .finally(() => setAgentCoinsLoading(false))
+  }
+
+  const handleAgentCreateCoin = async (e: React.FormEvent) => {
+    e.preventDefault()
+    const token = getAuthToken()
+    if (!token) return
+    const coinNum = Number(bankCoinQty)
+    const rateNum = Number(bankRate)
+    if (!Number.isSafeInteger(coinNum) || coinNum <= 0) {
+      setBankMsg('Coins must be a positive whole number.')
+      return
+    }
+    if (!Number.isFinite(rateNum) || rateNum <= 0) {
+      setBankMsg('Rate per coin must be a positive number.')
+      return
+    }
+    setBankBusy(true)
+    setBankMsg(null)
+    try {
+      const res: any = await createBankCoinApi(
+        { coin_type: bankCoinType, coin: coinNum, rate_per_coin: rateNum },
+        token
+      )
+      const created = res?.data || res
+      setBankCoinQty('')
+      setBankRate('')
+      setBankMsg(`Created ${coinNum.toLocaleString()} ${bankCoinType} coins (${created?.bank_uid || 'OK'})`)
+      fetchAgentCoins()
+    } catch (err: any) {
+      setBankMsg(err?.message || 'Failed to create coins')
+    } finally {
+      setBankBusy(false)
+    }
+  }
 
   // Sync when prop updates
   useEffect(() => {
@@ -333,6 +397,26 @@ export const AccountPage: React.FC<AccountPageProps> = ({
           )
         })}
 
+        {/* Agent / Admin Coin Bank */}
+        {canMintCoins && (
+          <button
+            type="button"
+            onClick={() => {
+              setIsBankModalOpen(true)
+              fetchAgentCoins()
+            }}
+            className="neu-card w-full active:scale-[0.99] rounded-2xl px-4 py-3.5 flex items-center justify-between cursor-pointer"
+          >
+            <div className="flex items-center gap-3">
+              <Coins className="w-5 h-5 text-amber-400" />
+              <span className="text-sm font-semibold text-[var(--text-primary)]">
+                {currentRole === 'agent' ? 'Agent Coin Bank' : 'Coin Bank'}
+              </span>
+            </div>
+            <ChevronRight className="w-4 h-4 text-slate-500" />
+          </button>
+        )}
+
         {/* Blocked Users & My Reports */}
         <button
           type="button"
@@ -494,6 +578,116 @@ export const AccountPage: React.FC<AccountPageProps> = ({
                 ))
               )}
             </div>
+          </div>
+        </div>
+      )}
+      {isBankModalOpen && (
+        <div
+          className="fixed inset-0 z-[105] bg-black/60 backdrop-blur-[2px] flex items-end justify-center"
+          onClick={() => setIsBankModalOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-[471px] max-h-[82vh] bg-[var(--bg-primary)] text-[var(--text-primary)] rounded-t-[28px] p-4 flex flex-col gap-3.5 overflow-y-auto border-t border-black/10 dark:border-white/10"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-black flex items-center gap-2">
+                <Coins className="w-4 h-4 text-amber-500" />
+                <span>{currentRole === 'agent' ? 'Agent Coin Bank' : 'Coin Bank'}</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setIsBankModalOpen(false)}
+                className="w-8 h-8 rounded-full bg-black/5 dark:bg-white/10 flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2">
+              <div className="neu-card rounded-2xl p-3 text-center">
+                <div className="text-[10px] font-bold text-[var(--text-muted)] uppercase">Gold</div>
+                <div className="text-sm font-black text-amber-500 mt-0.5">
+                  {agentCoinsLoading ? '...' : Number(agentCoins?.gold_coins || 0).toLocaleString()}
+                </div>
+              </div>
+              <div className="neu-card rounded-2xl p-3 text-center">
+                <div className="text-[10px] font-bold text-[var(--text-muted)] uppercase">Silver</div>
+                <div className="text-sm font-black text-slate-400 mt-0.5">
+                  {agentCoinsLoading ? '...' : Number(agentCoins?.silver_coins || 0).toLocaleString()}
+                </div>
+              </div>
+              <div className="neu-card rounded-2xl p-3 text-center">
+                <div className="text-[10px] font-bold text-[var(--text-muted)] uppercase">Total</div>
+                <div className="text-sm font-black text-[var(--accent)] mt-0.5">
+                  {agentCoinsLoading ? '...' : Number(agentCoins?.total_coins || 0).toLocaleString()}
+                </div>
+              </div>
+            </div>
+
+            <form onSubmit={handleAgentCreateCoin} className="neu-card rounded-2xl p-3.5 space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-black">Mint Coins</span>
+                <span className="text-[11px] font-bold text-[var(--accent)]">
+                  Total:{' '}
+                  {Number(bankCoinQty) > 0 && Number(bankRate) > 0
+                    ? (Number(bankCoinQty) * Number(bankRate)).toLocaleString(undefined, { maximumFractionDigits: 2 })
+                    : '0'}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                {(['gold', 'silver'] as const).map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    onClick={() => setBankCoinType(t)}
+                    className={`py-2 rounded-xl text-xs font-bold capitalize cursor-pointer ${
+                      bankCoinType === t
+                        ? t === 'gold'
+                          ? 'bg-amber-500 text-white'
+                          : 'bg-slate-500 text-white'
+                        : 'bg-black/5 dark:bg-white/10 text-[var(--text-primary)]'
+                    }`}
+                  >
+                    {t}
+                  </button>
+                ))}
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="number"
+                  min="1"
+                  step="1"
+                  value={bankCoinQty}
+                  onChange={(e) => setBankCoinQty(e.target.value)}
+                  placeholder="Coins (e.g. 1000)"
+                  className="w-full rounded-xl px-3 py-2 text-xs bg-black/5 dark:bg-white/10 outline-none"
+                />
+                <input
+                  type="number"
+                  min="0.01"
+                  step="0.01"
+                  value={bankRate}
+                  onChange={(e) => setBankRate(e.target.value)}
+                  placeholder="Rate (e.g. 10)"
+                  className="w-full rounded-xl px-3 py-2 text-xs bg-black/5 dark:bg-white/10 outline-none"
+                />
+              </div>
+
+              {bankMsg && (
+                <p className="text-[11px] font-medium text-amber-500">{bankMsg}</p>
+              )}
+
+              <button
+                type="submit"
+                disabled={bankBusy}
+                className="w-full py-2.5 rounded-xl bg-[var(--accent)] text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+              >
+                {bankBusy ? 'Creating...' : 'Create Coins'}
+              </button>
+            </form>
           </div>
         </div>
       )}

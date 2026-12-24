@@ -1406,6 +1406,55 @@ export const completeProfileApi = (payload, token) => {
   return put(`${SIGNUP_BASE_URL}/auth/users/complete-profile`, token, payload);
 };
 
+// ==================== BANK / COINS (/api/admin/coin & /api/admin/bank) ====================
+
+export const createBankCoinApi = ({ coin_type, coin, rate_per_coin }, token) => {
+  return post(`${ADMIN_BASE_URL}/coin/create`, token, {
+    coin_type,
+    coin: Number(coin),
+    rate_per_coin: Number(rate_per_coin)
+  });
+};
+
+export const getAgentMyCoinsApi = (token, userId) => {
+  const uid = userId ?? getStoredAuth()?.user?.id ?? parseJwt(token || '')?.id;
+  if (uid) {
+    return get(`${ADMIN_BASE_URL}/coin/agent/${id(uid)}`, token);
+  }
+  return get(`${API_BASE_ROOT}/api/bank/agent/my-coins`, token);
+};
+
+export const getAllBankEntriesApi = (token, params = {}) => {
+  const qs = new URLSearchParams();
+  if (params.user_id) qs.set('user_id', String(params.user_id));
+  if (params.coin_type) qs.set('coin_type', String(params.coin_type));
+  if (params.created_by) qs.set('created_by', String(params.created_by));
+  if (params.limit) qs.set('limit', String(params.limit));
+  if (params.offset) qs.set('offset', String(params.offset));
+  const q = qs.toString() ? `?${qs.toString()}` : '';
+  return get(`${ADMIN_BASE_URL}/coin/view${q}`, token);
+};
+
+export const getBankEntriesByUserApi = (userId, token) => {
+  return get(`${ADMIN_BASE_URL}/coin/user/${id(userId)}`, token);
+};
+
+export const getBankTotalBalanceApi = (token) => {
+  return get(`${ADMIN_BASE_URL}/coin/total-balance`, token);
+};
+
+export const getBankEntryByUidApi = (bankUid, token) => {
+  return get(`${ADMIN_BASE_URL}/bank/${id(bankUid)}`, token);
+};
+
+export const updateBankEntryApi = (bankUid, payload, token) => {
+  return put(`${ADMIN_BASE_URL}/bank/${id(bankUid)}`, token, payload);
+};
+
+export const deleteBankEntryApi = (bankUid, token) => {
+  return del(`${ADMIN_BASE_URL}/bank/${id(bankUid)}`, token);
+};
+
 // ============================================================
 // ROOM VIDEO MP4 RESOLVER / DOWNLOADER (VPS yt-dlp)
 // ============================================================
