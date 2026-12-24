@@ -166,7 +166,7 @@ export const AdminDashboardPage: React.FC = () => {
 
   // Filters
   const [userSearch, setUserSearch] = useState('')
-  const [userRoleFilter, setUserRoleFilter] = useState<'all' | 'user' | 'agent' | 'coin' | 'support' | 'admin'>('all')
+  const [userRoleFilter, setUserRoleFilter] = useState<'all' | 'user' | 'agent' | 'support' | 'admin'>('all')
   const [roomSearch, setRoomSearch] = useState('')
   const [productSearch, setProductSearch] = useState('')
   const [reportFilter, setReportFilter] = useState<'all' | 'pending' | 'resolved' | 'dismissed'>('all')
@@ -191,8 +191,8 @@ export const AdminDashboardPage: React.FC = () => {
   const [bankCoinQty, setBankCoinQty] = useState('')
   const [bankRate, setBankRate] = useState('')
   const [bankCreating, setBankCreating] = useState(false)
-  const [bankFilterCoinType, setBankFilterCoinType] = useState<'all' | 'gold' | 'silver'>('all')
-  const [bankFilterCreator, setBankFilterCreator] = useState<'all' | 'admin' | 'agent'>('all')
+  const [bankFilterCoinType, setBankFilterCoinType] = useState<'gold' | 'silver'>('gold')
+  const [bankFilterCreator, setBankFilterCreator] = useState<'admin' | 'agent'>('admin')
 
   const showToast = useCallback((msg: string) => {
     setToast(msg)
@@ -1269,7 +1269,7 @@ export const AdminDashboardPage: React.FC = () => {
                 <span className={`text-xs font-semibold ${muted}`}>{filteredUsers.length} users</span>
               </div>
               <div className="flex flex-wrap gap-1.5">
-                {(['all', 'user', 'agent', 'coin', 'support', 'admin'] as const).map((r) => (
+                {(['all', 'user', 'agent', 'support', 'admin'] as const).map((r) => (
                   <button
                     key={r}
                     type="button"
@@ -1333,7 +1333,6 @@ export const AdminDashboardPage: React.FC = () => {
                             >
                               <option value="user">user</option>
                               <option value="agent">agent</option>
-                              <option value="coin" disabled>coin (disabled)</option>
                               <option value="support">support</option>
                             </select>
                           )}
@@ -1735,8 +1734,8 @@ export const AdminDashboardPage: React.FC = () => {
         {/* Bank / Coins */}
         {tab === 'bank' && (() => {
           const filteredBank = bankEntries.filter((it) => {
-            if (bankFilterCoinType !== 'all' && String(it.coin_type || '').toLowerCase() !== bankFilterCoinType) return false
-            if (bankFilterCreator !== 'all' && String(it.created_by || '').toLowerCase() !== bankFilterCreator) return false
+            if (String(it.coin_type || '').toLowerCase() !== bankFilterCoinType) return false
+            if (String(it.created_by || '').toLowerCase() !== bankFilterCreator) return false
             return true
           })
           const previewTotal =
@@ -1876,24 +1875,26 @@ export const AdminDashboardPage: React.FC = () => {
 
               {/* Filters + Ledger Table */}
               <div className="flex flex-wrap items-center gap-2">
-                {(['all', 'gold', 'silver'] as const).map((t) => (
+                {(['gold', 'silver'] as const).map((t) => (
                   <button
                     key={t}
                     type="button"
                     onClick={() => setBankFilterCoinType(t)}
                     className={`px-3 py-1.5 rounded-full text-[11px] font-bold capitalize cursor-pointer ${
                       bankFilterCoinType === t
-                        ? 'bg-[#007AFF] text-white'
+                        ? t === 'gold'
+                          ? 'bg-amber-500 text-white'
+                          : 'bg-slate-500 text-white'
                         : isDark
                           ? 'bg-white/10 text-slate-300'
                           : 'bg-slate-200 text-slate-700'
                     }`}
                   >
-                    {t === 'all' ? 'All Coins' : t}
+                    {t}
                   </button>
                 ))}
                 <span className={`mx-1 text-xs ${muted}`}>|</span>
-                {(['all', 'admin', 'agent'] as const).map((c) => (
+                {(['admin', 'agent'] as const).map((c) => (
                   <button
                     key={c}
                     type="button"
@@ -1906,7 +1907,7 @@ export const AdminDashboardPage: React.FC = () => {
                           : 'bg-slate-200 text-slate-700'
                     }`}
                   >
-                    {c === 'all' ? 'All Creators' : c}
+                    {c}
                   </button>
                 ))}
               </div>
@@ -1942,7 +1943,19 @@ export const AdminDashboardPage: React.FC = () => {
                             </span>
                           </td>
                           <td className="px-4 py-3 capitalize">
-                            {entry.created_by} <span className={muted}>#{entry.user_id}</span>
+                            {(() => {
+                              const myId = auth?.user?.id ?? parseJwt(auth?.token || '')?.id
+                              const isMe = myId !== undefined && myId !== null && String(entry.user_id) === String(myId)
+                              return isMe ? (
+                                <span className="font-semibold">
+                                  {entry.created_by} <span className={`font-normal ${muted}`}>(you)</span>
+                                </span>
+                              ) : (
+                                <>
+                                  {entry.created_by} <span className={muted}>#{entry.user_id}</span>
+                                </>
+                              )
+                            })()}
                           </td>
                           <td className="px-4 py-3 font-bold">{Number(entry.coin || 0).toLocaleString()}</td>
                           <td className="px-4 py-3">{Number(entry.rate_per_coin || 0).toFixed(2)}</td>
@@ -1967,7 +1980,7 @@ export const AdminDashboardPage: React.FC = () => {
                       {filteredBank.length === 0 && (
                         <tr>
                           <td colSpan={8} className={`px-4 py-10 text-center ${muted}`}>
-                            No bank entries yet.
+                            No {bankFilterCoinType} coin entries created by {bankFilterCreator} yet.
                           </td>
                         </tr>
                       )}
