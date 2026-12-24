@@ -6,6 +6,8 @@ const {
 
 // Track active sockets inside rooms: room_member_uid -> socket.id
 const activeRoomSockets = new Map();
+// Track active floating PiP video per room: room_uid -> { url, started_by, updated_at }
+const activeRoomPipVideos = new Map();
 
 const initRoomSocket = (io) => {
     io.on("connection", (socket) => {
@@ -53,11 +55,20 @@ const initRoomSocket = (io) => {
                     group_role: member.group_role
                 });
 
+                const currentPip = activeRoomPipVideos.get(room_uid) || null;
+                if (currentPip) {
+                    socket.emit("room_pip_video_updated", {
+                        room_uid,
+                        ...currentPip
+                    });
+                }
+
                 if (callback) {
                     callback({
                         success: true,
                         my_member: member,
-                        stage: stageState
+                        stage: stageState,
+                        pip_video: currentPip
                     });
                 }
             } catch (err) {
@@ -233,6 +244,39 @@ const initRoomSocket = (io) => {
                 from_member_uid,
                 candidate
             });
+        });
+
+        // =====================================================
+        // 6b. ROOM-WIDE FLOATING PIP VIDEO SYNC
+        // =====================================================
+        socket.on("set_room_pip_video", ({ room_uid, url, started_by }, callback) => {
+            const rUid = room_uid || socket.roomUid;
+            if (!rUid) {
+                if (callback) callback({ success: false, message: "room_uid is required" });
+                return;
+            }
+            const cleanUrl = typeof url === "string" ? url.trim() : "";
+            if (cleanUrl) {
+                const entry = {
+                    url: cleanUrl,
+                    started_by: started_by || null,
+                    updated_at: Date.now()
+                };
+                activeRoomPipVideos.set(rUid, entry);
+                io.to(`room_${rUid}`).emit("room_pip_video_updated", {
+                    room_uid: rUid,
+                    ...entry
+                });
+            } else {
+                activeRoomPipVideos.delete(rUid);
+                io.to(`room_${rUid}`).emit("room_pip_video_updated", {
+                    room_uid: rUid,
+                    url: null,
+                    started_by: null,
+                    updated_at: Date.now()
+                });
+            }
+            if (callback) callback({ success: true });
         });
 
         // =====================================================

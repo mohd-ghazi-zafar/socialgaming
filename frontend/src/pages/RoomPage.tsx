@@ -151,6 +151,7 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
   const [isMicOn, setIsMicOn] = useState(false)
   const [roomGamesOpen, setRoomGamesOpen] = useState(false)
   const [pipVideoUrl, setPipVideoUrl] = useState<string | null>(null)
+  const [pipHiddenLocally, setPipHiddenLocally] = useState(false)
   const [pipSheetOpen, setPipSheetOpen] = useState(false)
   const [pipUrlInput, setPipUrlInput] = useState('')
   const micBtnRef = useRef<HTMLButtonElement>(null)
@@ -981,6 +982,53 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     }
     setRoomMessages((prev) => [...prev, msg])
+  }
+
+  // Real-time room-wide floating PiP video sync
+  useEffect(() => {
+    if (!activeRoom?.id) {
+      setPipVideoUrl(null)
+      setPipHiddenLocally(false)
+      return
+    }
+    const rId = activeRoom.id
+    try {
+      const cached = localStorage.getItem(`uada_room_pip_${rId}`)
+      setPipVideoUrl(cached || null)
+      setPipHiddenLocally(false)
+    } catch { }
+
+    const socket = getChatSocket()
+    if (!socket) return
+
+    const onPipUpdate = (payload: { room_uid?: string; url?: string | null; started_by?: string | null }) => {
+      if (payload?.room_uid && payload.room_uid !== rId) return
+      const nextUrl = payload?.url ? payload.url.trim() : null
+      setPipVideoUrl(nextUrl)
+      setPipHiddenLocally(false)
+      try {
+        if (nextUrl) localStorage.setItem(`uada_room_pip_${rId}`, nextUrl)
+        else localStorage.removeItem(`uada_room_pip_${rId}`)
+      } catch { }
+      if (nextUrl && payload?.started_by && payload.started_by !== myName) {
+        showToast(`${payload.started_by} started a room video`)
+      }
+    }
+
+    socket.on('room_pip_video_updated', onPipUpdate)
+    return () => {
+      socket.off('room_pip_video_updated', onPipUpdate)
+    }
+  }, [activeRoom?.id, myName])
+
+  const emitPipVideo = (url: string | null) => {
+    if (!activeRoom?.id) return
+    const socket = getChatSocket()
+    socket?.emit('set_room_pip_video', {
+      room_uid: activeRoom.id,
+      url,
+      started_by: myName,
+    })
   }
 
   // Filtered rooms based on MainTab and Category
@@ -2969,15 +3017,12 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
             </button>
           </form>
 
-          {pipVideoUrl && (
+          {pipVideoUrl && !pipHiddenLocally && (
             <FloatingPipVideo
               url={pipVideoUrl}
               title={activeRoom.title}
               onClose={() => {
-                setPipVideoUrl(null)
-                try {
-                  localStorage.removeItem(`uada_room_pip_${activeRoom.id}`)
-                } catch { }
+                setPipHiddenLocally(true)
               }}
             />
           )}
@@ -3017,40 +3062,58 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                 />
 
                 <div className="flex items-center gap-2">
-                  {pipVideoUrl && (
+                  {pipVideoUrl && activeRoom.isMine && (
                     <button
                       type="button"
                       onClick={() => {
                         setPipVideoUrl(null)
+                        setPipHiddenLocally(false)
                         setPipUrlInput('')
                         setPipSheetOpen(false)
                         try {
                           localStorage.removeItem(`uada_room_pip_${activeRoom.id}`)
                         } catch { }
-                        showToast('Video stopped')
+                        emitPipVideo(null)
+                        showToast('Video stopped for everyone')
                       }}
                       className="px-4 py-2.5 rounded-2xl bg-rose-500/15 text-rose-600 dark:text-rose-400 text-xs font-bold cursor-pointer"
                     >
-                      Stop
+                      Stop for All
                     </button>
                   )}
-                  <button
-                    type="button"
-                    disabled={!pipUrlInput.trim()}
-                    onClick={() => {
-                      const clean = pipUrlInput.trim()
-                      if (!clean) return
-                      setPipVideoUrl(clean)
-                      try {
-                        localStorage.setItem(`uada_room_pip_${activeRoom.id}`, clean)
-                      } catch { }
-                      setPipSheetOpen(false)
-                      showToast('Playing video in PiP')
-                    }}
-                    className="flex-1 py-2.5 rounded-2xl bg-[#007AFF] hover:bg-[#0066D6] text-white text-xs font-bold disabled:opacity-40 cursor-pointer"
-                  >
-                    Play in PiP
-                  </button>
+                  {pipVideoUrl && !activeRoom.isMine && pipHiddenLocally && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPipHiddenLocally(false)
+                        setPipSheetOpen(false)
+                      }}
+                      className="flex-1 py-2.5 rounded-2xl bg-[#007AFF] text-white text-xs font-bold cursor-pointer"
+                    >
+                      Show Room Video
+                    </button>
+                  )}
+                  {activeRoom.isMine && (
+                    <button
+                      type="button"
+                      disabled={!pipUrlInput.trim()}
+                      onClick={() => {
+                        const clean = pipUrlInput.trim()
+                        if (!clean) return
+                        setPipVideoUrl(clean)
+                        setPipHiddenLocally(false)
+                        try {
+                          localStorage.setItem(`uada_room_pip_${activeRoom.id}`, clean)
+                        } catch { }
+                        emitPipVideo(clean)
+                        setPipSheetOpen(false)
+                        showToast('Playing video for everyone')
+                      }}
+                      className="flex-1 py-2.5 rounded-2xl bg-[#007AFF] hover:bg-[#0066D6] text-white text-xs font-bold disabled:opacity-40 cursor-pointer"
+                    >
+                      Play for Everyone
+                    </button>
+                  )}
                 </div>
               </div>
             </div>
