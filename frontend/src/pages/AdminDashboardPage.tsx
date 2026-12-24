@@ -40,13 +40,11 @@ import {
   adminUpdateProductApi,
   adminUpdateReportStatusApi,
   adminUpdateRoomApi,
-  clearStoredAuth,
   getAllBannersApi,
   getStoredAuth,
   loginWithUniqueId,
   normalizeImageUrl,
   parseJwt,
-  setStoredAuth,
 } from '../services/api'
 
 type AdminTab = 'overview' | 'users' | 'reports' | 'rooms' | 'banners' | 'products'
@@ -105,13 +103,26 @@ const EMPTY_BANNER_FORM: BannerFormState = {
   preview: null,
 }
 
+const ADMIN_AUTH_KEY = 'uada_admin_auth'
+
 export const AdminDashboardPage: React.FC = () => {
   const { isDark, toggleTheme } = useTheme()
 
-  // Auth
+  // Dedicated Admin Auth (uses sessionStorage so it won't disturb your normal app session)
   const [auth, setAuth] = useState<{ token: string; user: any } | null>(() => {
+    try {
+      const raw = sessionStorage.getItem(ADMIN_AUTH_KEY)
+      if (raw) {
+        const parsed = JSON.parse(raw)
+        if (parsed?.token) return { token: parsed.token, user: parsed.user }
+      }
+    } catch { }
     const stored = getStoredAuth()
-    return stored?.token ? { token: stored.token, user: stored.user } : null
+    if (stored?.token) {
+      const role = stored.user?.role || parseJwt(stored.token)?.role
+      if (role === 'admin') return { token: stored.token, user: stored.user }
+    }
+    return null
   })
   const [loginId, setLoginId] = useState('')
   const [loginPass, setLoginPass] = useState('')
@@ -215,7 +226,7 @@ export const AdminDashboardPage: React.FC = () => {
     if (auth?.token) loadAll()
   }, [auth?.token, loadAll])
 
-  // Login handler
+  // Login handler (requires role: "admin")
   const handleAdminLogin = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!loginId.trim() || !loginPass.trim()) return
@@ -226,8 +237,15 @@ export const AdminDashboardPage: React.FC = () => {
       const token = res?.token || res?.accessToken
       const user = res?.user || res?.data
       if (!token) throw new Error(res?.message || 'Invalid credentials')
-      setStoredAuth(token, user, user?.user_uid || user?.unique_id)
+      const role = user?.role || parseJwt(token)?.role
+      if (role !== 'admin') {
+        throw new Error(`This account is not an admin (role: ${role || 'user'}). Please use an admin ID.`)
+      }
+      try {
+        sessionStorage.setItem(ADMIN_AUTH_KEY, JSON.stringify({ token, user }))
+      } catch { }
       setAuth({ token, user })
+      setLoginPass('')
       showToast('Signed in to Admin Console')
     } catch (err: any) {
       setLoginError(err?.message || 'Login failed')
@@ -237,7 +255,9 @@ export const AdminDashboardPage: React.FC = () => {
   }
 
   const handleSignOut = () => {
-    clearStoredAuth()
+    try {
+      sessionStorage.removeItem(ADMIN_AUTH_KEY)
+    } catch { }
     setAuth(null)
     setUsers([])
     setReports([])
