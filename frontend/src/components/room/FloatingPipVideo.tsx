@@ -41,7 +41,7 @@ export function parseVideoUrl(raw: string): ParsedVideo | null {
     if (id) {
       return {
         kind: 'youtube',
-        embedUrl: `https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?autoplay=1&rel=0&playsinline=1`,
+        embedUrl: `https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?autoplay=1&rel=0&playsinline=1&modestbranding=1&iv_load_policy=3`,
         openUrl: withProto,
         label: 'YouTube',
         isEmbedConverted: true,
@@ -53,7 +53,7 @@ export function parseVideoUrl(raw: string): ParsedVideo | null {
     if (id) {
       return {
         kind: 'youtube',
-        embedUrl: `https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?autoplay=1&rel=0&playsinline=1`,
+        embedUrl: `https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?autoplay=1&rel=0&playsinline=1&modestbranding=1&iv_load_policy=3`,
         openUrl: withProto,
         label: 'YouTube',
         isEmbedConverted: true,
@@ -142,7 +142,7 @@ export function parseVideoUrl(raw: string): ParsedVideo | null {
     if (match?.[1]) {
       return {
         kind: 'dailymotion',
-        embedUrl: `https://www.dailymotion.com/embed/video/${match[1]}?autoplay=1`,
+        embedUrl: `https://www.dailymotion.com/embed/video/${match[1]}?autoplay=1&ui-start-screen-info=0&sharing-enable=0`,
         openUrl: withProto,
         label: 'Dailymotion',
         isEmbedConverted: true,
@@ -156,7 +156,7 @@ export function parseVideoUrl(raw: string): ParsedVideo | null {
     if (match?.[1]) {
       return {
         kind: 'vimeo',
-        embedUrl: `https://player.vimeo.com/video/${match[1]}?autoplay=1`,
+        embedUrl: `https://player.vimeo.com/video/${match[1]}?autoplay=1&title=0&byline=0&portrait=0`,
         openUrl: withProto,
         label: 'Vimeo',
         isEmbedConverted: true,
@@ -193,10 +193,11 @@ export const InlineStageVideo: React.FC<InlineStageVideoProps> = ({ url, onFloat
   }
 
   const isPortraitEmbed = videoInfo.kind === 'instagram' || videoInfo.kind === 'tiktok'
+  const isInstagramEmbed = videoInfo.kind === 'instagram'
 
   return (
     <div
-      className={`relative w-full ${isPortraitEmbed ? 'h-[360px]' : 'h-[210px]'} rounded-2xl overflow-hidden ${isPortraitEmbed ? 'bg-white' : 'bg-black'}`}
+      className={`relative w-full ${isPortraitEmbed ? 'h-[360px]' : 'h-[210px]'} rounded-2xl overflow-hidden bg-black flex items-center justify-center`}
     >
       {videoInfo.warning ? (
         <div className="w-full h-full flex flex-col items-center justify-center p-4 text-center gap-2 text-white/80 text-xs">
@@ -217,7 +218,26 @@ export const InlineStageVideo: React.FC<InlineStageVideoProps> = ({ url, onFloat
           controls
           autoPlay
           playsInline
-          className="absolute inset-0 w-full h-full object-cover"
+          className="w-full h-full object-contain object-center"
+        />
+      ) : isInstagramEmbed ? (
+        <iframe
+          key={videoInfo.embedUrl}
+          src={videoInfo.embedUrl}
+          title="Room Stage Video"
+          width="100%"
+          scrolling="no"
+          allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+          style={{
+            position: 'absolute',
+            left: 0,
+            right: 0,
+            top: '-58px',
+            width: '100%',
+            height: 'calc(100% + 198px)',
+            border: 0,
+          }}
+          className="block"
         />
       ) : (
         <iframe
@@ -226,8 +246,9 @@ export const InlineStageVideo: React.FC<InlineStageVideoProps> = ({ url, onFloat
           title="Room Stage Video"
           width="100%"
           height="100%"
+          scrolling="no"
           allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
-          className="absolute inset-0 w-full h-full border-0 block"
+          className="w-full h-full border-0 block"
         />
       )}
     </div>
