@@ -1318,7 +1318,7 @@ export const adminDeleteProductApi = (productUid, token) => {
 
 // ==================== PUBLIC SHOP (/api/ecommerce) ====================
 
-const ECOMMERCE_BASE_URL = `${API_BASE_ROOT}/api/ecommerce`;
+const ECOMMERCE_BASE_URL = `${API_BASE_ROOT}/api/products`;
 
 export const getShopProductsApi = (token, params = {}) => {
   const qs = new URLSearchParams();
