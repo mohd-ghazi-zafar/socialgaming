@@ -192,8 +192,12 @@ export const InlineStageVideo: React.FC<InlineStageVideoProps> = ({ url, onFloat
     } catch { }
   }
 
+  const isPortraitEmbed = videoInfo.kind === 'instagram' || videoInfo.kind === 'tiktok'
+
   return (
-    <div className="relative w-full h-[210px] rounded-2xl overflow-hidden bg-black">
+    <div
+      className={`relative w-full ${isPortraitEmbed ? 'h-[360px]' : 'h-[210px]'} rounded-2xl overflow-hidden ${isPortraitEmbed ? 'bg-white' : 'bg-black'}`}
+    >
       {videoInfo.warning ? (
         <div className="w-full h-full flex flex-col items-center justify-center p-4 text-center gap-2 text-white/80 text-xs">
           <p>{videoInfo.warning}</p>
