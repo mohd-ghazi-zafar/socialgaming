@@ -245,6 +245,7 @@ export const InlineStageVideo: React.FC<InlineStageVideoProps> = ({ url, onFloat
             src={videoInfo.src}
             controls
             autoPlay
+            muted
             playsInline
             onLoadedMetadata={(e) => {
               const v = e.currentTarget
@@ -395,6 +396,7 @@ export const FloatingPipVideo: React.FC<FloatingPipVideoProps> = ({ url, onClose
             src={videoInfo.src}
             controls
             autoPlay
+            muted
             playsInline
             className="w-full h-full object-contain"
           />
