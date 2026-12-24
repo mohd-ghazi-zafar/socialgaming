@@ -1,0 +1,1199 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import {
+  LayoutDashboard,
+  Users,
+  Flag,
+  Radio,
+  Image as ImageIcon,
+  Shield,
+  LogOut,
+  ArrowLeft,
+  RefreshCw,
+  Search,
+  Ban,
+  CheckCircle2,
+  Trash2,
+  Plus,
+  X,
+  Sun,
+  Moon,
+  Loader2,
+  AlertTriangle,
+  Power,
+  Upload,
+} from 'lucide-react'
+import { useTheme } from '../services/themeContext'
+import {
+  adminCreateBannerApi,
+  adminDeleteBannerApi,
+  adminDeleteReportApi,
+  adminDeleteRoomApi,
+  adminEditBannerApi,
+  adminGetAllReportsApi,
+  adminGetAllRoomsApi,
+  adminGetAllUsersApi,
+  adminToggleUserBanApi,
+  adminUpdateReportStatusApi,
+  adminUpdateRoomApi,
+  clearStoredAuth,
+  getAllBannersApi,
+  getStoredAuth,
+  loginWithUniqueId,
+  normalizeImageUrl,
+  parseJwt,
+  setStoredAuth,
+} from '../services/api'
+
+type AdminTab = 'overview' | 'users' | 'reports' | 'rooms' | 'banners'
+
+interface BannerFormState {
+  id?: number | string
+  title: string
+  position: string
+  redirect_url: string
+  is_active: boolean
+  file: File | null
+  preview: string | null
+}
+
+const EMPTY_BANNER_FORM: BannerFormState = {
+  title: '',
+  position: 'home_top',
+  redirect_url: '',
+  is_active: true,
+  file: null,
+  preview: null,
+}
+
+export const AdminDashboardPage: React.FC = () => {
+  const { isDark, toggleTheme } = useTheme()
+
+  // Auth
+  const [auth, setAuth] = useState<{ token: string; user: any } | null>(() => {
+    const stored = getStoredAuth()
+    return stored?.token ? { token: stored.token, user: stored.user } : null
+  })
+  const [loginId, setLoginId] = useState('')
+  const [loginPass, setLoginPass] = useState('')
+  const [loginBusy, setLoginBusy] = useState(false)
+  const [loginError, setLoginError] = useState<string | null>(null)
+
+  const jwtRole = useMemo(() => {
+    if (!auth?.token) return null
+    return auth.user?.role || parseJwt(auth.token)?.role || null
+  }, [auth])
+
+  // Data
+  const [tab, setTab] = useState<AdminTab>('overview')
+  const [loading, setLoading] = useState(false)
+  const [errorMsg, setErrorMsg] = useState<string | null>(null)
+  const [toast, setToast] = useState<string | null>(null)
+
+  const [users, setUsers] = useState<any[]>([])
+  const [reports, setReports] = useState<any[]>([])
+  const [rooms, setRooms] = useState<any[]>([])
+  const [banners, setBanners] = useState<any[]>([])
+
+  // Filters
+  const [userSearch, setUserSearch] = useState('')
+  const [roomSearch, setRoomSearch] = useState('')
+  const [reportFilter, setReportFilter] = useState<'all' | 'pending' | 'resolved' | 'dismissed'>('all')
+
+  // Banner modal
+  const [bannerModalOpen, setBannerModalOpen] = useState(false)
+  const [bannerForm, setBannerForm] = useState<BannerFormState>(EMPTY_BANNER_FORM)
+  const [bannerSaving, setBannerSaving] = useState(false)
+
+  const showToast = useCallback((msg: string) => {
+    setToast(msg)
+    window.setTimeout(() => setToast((cur) => (cur === msg ? null : cur)), 2500)
+  }, [])
+
+  const loadAll = useCallback(async () => {
+    if (!auth?.token) return
+    setLoading(true)
+    setErrorMsg(null)
+    try {
+      const [uRes, rRes, rmRes, bRes] = await Promise.allSettled([
+        adminGetAllUsersApi(auth.token),
+        adminGetAllReportsApi(auth.token),
+        adminGetAllRoomsApi(auth.token),
+        getAllBannersApi(auth.token),
+      ])
+
+      const errors: string[] = []
+      if (uRes.status === 'fulfilled') {
+        const list = uRes.value?.users || uRes.value?.data || (Array.isArray(uRes.value) ? uRes.value : [])
+        setUsers(Array.isArray(list) ? list : [])
+      } else {
+        errors.push(`Users: ${uRes.reason?.message || 'forbidden'}`)
+      }
+
+      if (rRes.status === 'fulfilled') {
+        const list = rRes.value?.reports || rRes.value?.data || (Array.isArray(rRes.value) ? rRes.value : [])
+        setReports(Array.isArray(list) ? list : [])
+      } else {
+        errors.push(`Reports: ${rRes.reason?.message || 'forbidden'}`)
+      }
+
+      if (rmRes.status === 'fulfilled') {
+        const list = rmRes.value?.rooms || rmRes.value?.data || (Array.isArray(rmRes.value) ? rmRes.value : [])
+        setRooms(Array.isArray(list) ? list : [])
+      } else {
+        errors.push(`Rooms: ${rmRes.reason?.message || 'forbidden'}`)
+      }
+
+      if (bRes.status === 'fulfilled') {
+        const list = bRes.value?.banners || bRes.value?.data || (Array.isArray(bRes.value) ? bRes.value : [])
+        setBanners(Array.isArray(list) ? list : [])
+      } else {
+        errors.push(`Banners: ${bRes.reason?.message || 'failed'}`)
+      }
+
+      if (errors.length > 0) setErrorMsg(errors.join(' · '))
+    } finally {
+      setLoading(false)
+    }
+  }, [auth?.token])
+
+  useEffect(() => {
+    if (auth?.token) loadAll()
+  }, [auth?.token, loadAll])
+
+  // Login handler
+  const handleAdminLogin = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!loginId.trim() || !loginPass.trim()) return
+    setLoginBusy(true)
+    setLoginError(null)
+    try {
+      const res: any = await loginWithUniqueId(loginId.trim(), loginPass.trim())
+      const token = res?.token || res?.accessToken
+      const user = res?.user || res?.data
+      if (!token) throw new Error(res?.message || 'Invalid credentials')
+      setStoredAuth(token, user, user?.user_uid || user?.unique_id)
+      setAuth({ token, user })
+      showToast('Signed in to Admin Console')
+    } catch (err: any) {
+      setLoginError(err?.message || 'Login failed')
+    } finally {
+      setLoginBusy(false)
+    }
+  }
+
+  const handleSignOut = () => {
+    clearStoredAuth()
+    setAuth(null)
+    setUsers([])
+    setReports([])
+    setRooms([])
+    setBanners([])
+  }
+
+  // Actions
+  const handleToggleBan = async (userId: number | string, currentlyBanned: boolean, label?: string) => {
+    if (!auth?.token) return
+    try {
+      await adminToggleUserBanApi(userId, !currentlyBanned, auth.token)
+      setUsers((prev) =>
+        prev.map((u) => (String(u.id) === String(userId) ? { ...u, is_banned: !currentlyBanned } : u))
+      )
+      setReports((prev) =>
+        prev.map((r) =>
+          String(r.reported_user_id || r.reported_id) === String(userId)
+            ? { ...r, is_banned: !currentlyBanned }
+            : r
+        )
+      )
+      showToast(`${!currentlyBanned ? 'Banned' : 'Unbanned'} ${label || `user #${userId}`}`)
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to update ban status')
+    }
+  }
+
+  const handleReportStatus = async (reportId: number | string, status: 'resolved' | 'dismissed' | 'pending') => {
+    if (!auth?.token) return
+    try {
+      await adminUpdateReportStatusApi(reportId, { status }, auth.token)
+      setReports((prev) =>
+        prev.map((r) => (String(r.id) === String(reportId) ? { ...r, status } : r))
+      )
+      showToast(`Report #${reportId} marked ${status}`)
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to update report')
+    }
+  }
+
+  const handleDeleteReport = async (reportId: number | string) => {
+    if (!auth?.token) return
+    if (!window.confirm(`Delete report #${reportId}?`)) return
+    try {
+      await adminDeleteReportApi(reportId, auth.token)
+      setReports((prev) => prev.filter((r) => String(r.id) !== String(reportId)))
+      showToast(`Deleted report #${reportId}`)
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to delete report')
+    }
+  }
+
+  const handleToggleRoomActive = async (room: any) => {
+    if (!auth?.token) return
+    const nextActive = !(room.is_active !== false)
+    try {
+      await adminUpdateRoomApi(room.room_uid, { is_active: nextActive }, auth.token)
+      setRooms((prev) =>
+        prev.map((r) => (r.room_uid === room.room_uid ? { ...r, is_active: nextActive } : r))
+      )
+      showToast(`Room ${room.room_name} ${nextActive ? 'activated' : 'deactivated'}`)
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to update room')
+    }
+  }
+
+  const handleDeleteRoom = async (room: any) => {
+    if (!auth?.token) return
+    if (!window.confirm(`Permanently delete room "${room.room_name || room.room_uid}"?`)) return
+    try {
+      await adminDeleteRoomApi(room.room_uid, auth.token)
+      setRooms((prev) => prev.filter((r) => r.room_uid !== room.room_uid))
+      showToast(`Deleted room ${room.room_uid}`)
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to delete room')
+    }
+  }
+
+  const openCreateBanner = () => {
+    setBannerForm(EMPTY_BANNER_FORM)
+    setBannerModalOpen(true)
+  }
+
+  const openEditBanner = (b: any) => {
+    setBannerForm({
+      id: b.id,
+      title: b.title || '',
+      position: b.position || 'home_top',
+      redirect_url: b.redirect_url || b.link || '',
+      is_active: b.is_active !== false,
+      file: null,
+      preview: normalizeImageUrl(b.banner_image || b.image_url || b.image),
+    })
+    setBannerModalOpen(true)
+  }
+
+  const handleSaveBanner = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!auth?.token) return
+    setBannerSaving(true)
+    try {
+      const fd = new FormData()
+      if (bannerForm.title.trim()) fd.append('title', bannerForm.title.trim())
+      fd.append('position', bannerForm.position || 'home_top')
+      if (bannerForm.redirect_url.trim()) fd.append('redirect_url', bannerForm.redirect_url.trim())
+      fd.append('is_active', String(bannerForm.is_active))
+      if (bannerForm.file) fd.append('banner_image', bannerForm.file)
+
+      if (bannerForm.id) {
+        await adminEditBannerApi(bannerForm.id, fd, auth.token)
+        showToast('Banner updated')
+      } else {
+        if (!bannerForm.file) {
+          showToast('Please select a banner image')
+          setBannerSaving(false)
+          return
+        }
+        await adminCreateBannerApi(fd, auth.token)
+        showToast('Banner created')
+      }
+      setBannerModalOpen(false)
+      setBannerForm(EMPTY_BANNER_FORM)
+      loadAll()
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to save banner')
+    } finally {
+      setBannerSaving(false)
+    }
+  }
+
+  const handleDeleteBanner = async (bannerId: number | string) => {
+    if (!auth?.token) return
+    if (!window.confirm('Delete this banner?')) return
+    try {
+      await adminDeleteBannerApi(bannerId, auth.token)
+      setBanners((prev) => prev.filter((b) => String(b.id) !== String(bannerId)))
+      showToast('Banner deleted')
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to delete banner')
+    }
+  }
+
+  // Computed lists
+  const pendingReportsCount = useMemo(
+    () => reports.filter((r) => (r.status || 'pending').toLowerCase() === 'pending').length,
+    [reports]
+  )
+  const activeRoomsCount = useMemo(
+    () => rooms.filter((r) => r.is_active !== false).length,
+    [rooms]
+  )
+  const activeBannersCount = useMemo(
+    () => banners.filter((b) => b.is_active !== false).length,
+    [banners]
+  )
+
+  const filteredUsers = useMemo(() => {
+    const q = userSearch.trim().toLowerCase()
+    if (!q) return users
+    return users.filter(
+      (u) =>
+        String(u.name || '').toLowerCase().includes(q) ||
+        String(u.user_uid || '').toLowerCase().includes(q) ||
+        String(u.email || '').toLowerCase().includes(q) ||
+        String(u.id || '').includes(q)
+    )
+  }, [users, userSearch])
+
+  const filteredRooms = useMemo(() => {
+    const q = roomSearch.trim().toLowerCase()
+    if (!q) return rooms
+    return rooms.filter(
+      (r) =>
+        String(r.room_name || '').toLowerCase().includes(q) ||
+        String(r.room_uid || '').toLowerCase().includes(q)
+    )
+  }, [rooms, roomSearch])
+
+  const filteredReports = useMemo(() => {
+    if (reportFilter === 'all') return reports
+    return reports.filter((r) => (r.status || 'pending').toLowerCase() === reportFilter)
+  }, [reports, reportFilter])
+
+  // Theme tokens
+  const surface = isDark ? 'bg-[#0b1210] text-slate-100' : 'bg-[#F4F6F9] text-slate-900'
+  const card = isDark
+    ? 'bg-[#121d1a] border border-white/10'
+    : 'bg-white border border-slate-200/90 shadow-xs'
+  const muted = isDark ? 'text-slate-400' : 'text-slate-500'
+  const inputCls = isDark
+    ? 'bg-[#0b1210] border border-white/15 text-white placeholder-slate-500 focus:border-[#00dfb6]'
+    : 'bg-slate-50 border border-slate-200 text-slate-900 placeholder-slate-400 focus:border-[#007AFF]'
+
+  // ------------------------------------------------------------------ login gate
+  if (!auth?.token) {
+    return (
+      <div className={`min-h-screen flex items-center justify-center p-4 ${surface}`}>
+        <div className={`w-full max-w-md rounded-3xl p-7 ${card}`}>
+          <div className="flex items-center gap-3 mb-6">
+            <div className="w-11 h-11 rounded-2xl bg-[#007AFF] text-white flex items-center justify-center shadow-sm">
+              <Shield className="w-5 h-5" />
+            </div>
+            <div>
+              <h1 className="text-lg font-black leading-tight">UADA Admin Console</h1>
+              <p className={`text-xs ${muted}`}>Sign in with an administrator account</p>
+            </div>
+          </div>
+
+          <form onSubmit={handleAdminLogin} className="space-y-3.5">
+            <div>
+              <label className={`block text-[11px] font-bold uppercase tracking-wider mb-1 ${muted}`}>
+                User ID / Unique ID
+              </label>
+              <input
+                type="text"
+                value={loginId}
+                onChange={(e) => setLoginId(e.target.value)}
+                placeholder="G-XXXXXX-2026"
+                className={`w-full rounded-xl px-3.5 py-2.5 text-sm outline-none transition ${inputCls}`}
+              />
+            </div>
+            <div>
+              <label className={`block text-[11px] font-bold uppercase tracking-wider mb-1 ${muted}`}>
+                Password
+              </label>
+              <input
+                type="password"
+                value={loginPass}
+                onChange={(e) => setLoginPass(e.target.value)}
+                placeholder="••••••••"
+                className={`w-full rounded-xl px-3.5 py-2.5 text-sm outline-none transition ${inputCls}`}
+              />
+            </div>
+            {loginError && (
+              <p className="text-xs font-medium text-rose-500 bg-rose-500/10 rounded-xl px-3 py-2">
+                {loginError}
+              </p>
+            )}
+            <button
+              type="submit"
+              disabled={loginBusy}
+              className="w-full py-2.5 rounded-xl bg-[#007AFF] hover:bg-[#0066D6] text-white font-bold text-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+            >
+              {loginBusy && <Loader2 className="w-4 h-4 animate-spin" />}
+              Sign In
+            </button>
+          </form>
+
+          <a
+            href="/"
+            className={`mt-5 flex items-center justify-center gap-1.5 text-xs font-semibold hover:underline ${muted}`}
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            Back to App
+          </a>
+        </div>
+      </div>
+    )
+  }
+
+  const navItems: { id: AdminTab; label: string; icon: React.ReactNode; badge?: number }[] = [
+    { id: 'overview', label: 'Overview', icon: <LayoutDashboard className="w-4 h-4" /> },
+    { id: 'users', label: 'Users', icon: <Users className="w-4 h-4" />, badge: users.length || undefined },
+    {
+      id: 'reports',
+      label: 'Reports',
+      icon: <Flag className="w-4 h-4" />,
+      badge: pendingReportsCount || undefined,
+    },
+    { id: 'rooms', label: 'Rooms', icon: <Radio className="w-4 h-4" />, badge: rooms.length || undefined },
+    { id: 'banners', label: 'Banners', icon: <ImageIcon className="w-4 h-4" />, badge: banners.length || undefined },
+  ]
+
+  return (
+    <div className={`min-h-screen flex flex-col lg:flex-row ${surface}`}>
+      {/* Toast */}
+      {toast && (
+        <div className="fixed top-5 left-1/2 -translate-x-1/2 z-[120] bg-[#1D1D1F]/90 text-white backdrop-blur-md px-4 py-2 rounded-full text-xs font-medium shadow-lg">
+          {toast}
+        </div>
+      )}
+
+      {/* Sidebar (desktop) / Top bar (mobile) */}
+      <aside
+        className={`w-full lg:w-64 lg:min-h-screen shrink-0 border-b lg:border-b-0 lg:border-r ${
+          isDark ? 'bg-[#0e1714] border-white/10' : 'bg-white border-slate-200'
+        } flex flex-col`}
+      >
+        <div className="px-5 py-4 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-[#007AFF] text-white flex items-center justify-center shrink-0">
+              <Shield className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-sm font-black truncate">UADA Admin</div>
+              <div className={`text-[10px] font-semibold uppercase tracking-wide ${muted}`}>
+                {jwtRole || 'session'}
+              </div>
+            </div>
+          </div>
+          <div className="flex items-center gap-1 lg:hidden">
+            <button
+              type="button"
+              onClick={toggleTheme}
+              className={`p-2 rounded-lg cursor-pointer ${isDark ? 'hover:bg-white/10' : 'hover:bg-slate-100'}`}
+              aria-label="Toggle theme"
+            >
+              {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+            </button>
+          </div>
+        </div>
+
+        <nav className="px-3 pb-3 lg:pb-0 flex lg:flex-col gap-1 overflow-x-auto no-scrollbar">
+          {navItems.map((item) => {
+            const active = tab === item.id
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setTab(item.id)}
+                className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-bold whitespace-nowrap transition-colors cursor-pointer ${
+                  active
+                    ? 'bg-[#007AFF] text-white shadow-xs'
+                    : isDark
+                    ? 'text-slate-300 hover:bg-white/5'
+                    : 'text-slate-600 hover:bg-slate-100'
+                }`}
+              >
+                {item.icon}
+                <span className="flex-1 text-left">{item.label}</span>
+                {item.badge !== undefined && (
+                  <span
+                    className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
+                      active
+                        ? 'bg-white/25 text-white'
+                        : item.id === 'reports' && pendingReportsCount > 0
+                        ? 'bg-rose-500/15 text-rose-500'
+                        : isDark
+                        ? 'bg-white/10 text-slate-300'
+                        : 'bg-slate-200/80 text-slate-600'
+                    }`}
+                  >
+                    {item.badge}
+                  </span>
+                )}
+              </button>
+            )
+          })}
+        </nav>
+
+        <div className="hidden lg:flex mt-auto p-3 flex-col gap-1.5 border-t border-black/5 dark:border-white/10">
+          <button
+            type="button"
+            onClick={toggleTheme}
+            className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold cursor-pointer ${
+              isDark ? 'text-slate-300 hover:bg-white/5' : 'text-slate-600 hover:bg-slate-100'
+            }`}
+          >
+            {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+            <span>{isDark ? 'Light Mode' : 'Dark Mode'}</span>
+          </button>
+          <a
+            href="/"
+            className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold ${
+              isDark ? 'text-slate-300 hover:bg-white/5' : 'text-slate-600 hover:bg-slate-100'
+            }`}
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span>Back to App</span>
+          </a>
+          <button
+            type="button"
+            onClick={handleSignOut}
+            className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-rose-500 hover:bg-rose-500/10 cursor-pointer"
+          >
+            <LogOut className="w-4 h-4" />
+            <span>Sign Out</span>
+          </button>
+        </div>
+      </aside>
+
+      {/* Main Content */}
+      <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 space-y-6">
+        {/* Top Bar */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 className="text-xl font-black capitalize tracking-tight">{tab}</h1>
+            <p className={`text-xs ${muted}`}>
+              Signed in as {auth.user?.name || 'User'} {auth.user?.user_uid ? `(${auth.user.user_uid})` : ''}
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={loadAll}
+              disabled={loading}
+              className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold cursor-pointer ${card} hover:opacity-90 disabled:opacity-50`}
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+              Refresh
+            </button>
+            {tab === 'banners' && (
+              <button
+                type="button"
+                onClick={openCreateBanner}
+                className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#007AFF] hover:bg-[#0066D6] text-white text-xs font-bold cursor-pointer shadow-xs"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                New Banner
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Non-admin warning */}
+        {jwtRole && jwtRole !== 'admin' && (
+          <div className="flex items-center gap-2.5 rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs font-medium text-amber-700 dark:text-amber-300">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            <span>
+              Your account role is <strong>{jwtRole}</strong>. Admin-only endpoints require <code>role: &quot;admin&quot;</code> on the backend.
+            </span>
+          </div>
+        )}
+
+        {errorMsg && (
+          <div className="rounded-2xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs font-medium text-rose-600 dark:text-rose-400">
+            {errorMsg}
+          </div>
+        )}
+
+        {/* OVERVIEW */}
+        {tab === 'overview' && (
+          <div className="space-y-6">
+            <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
+              {[
+                { label: 'Total Users', value: users.length, icon: <Users className="w-5 h-5 text-[#007AFF]" />, tint: 'bg-[#007AFF]/10', go: 'users' as AdminTab },
+                { label: 'Active Rooms', value: activeRoomsCount, icon: <Radio className="w-5 h-5 text-emerald-500" />, tint: 'bg-emerald-500/10', go: 'rooms' as AdminTab },
+                { label: 'Pending Reports', value: pendingReportsCount, icon: <Flag className="w-5 h-5 text-rose-500" />, tint: 'bg-rose-500/10', go: 'reports' as AdminTab },
+                { label: 'Active Banners', value: activeBannersCount, icon: <ImageIcon className="w-5 h-5 text-amber-500" />, tint: 'bg-amber-500/10', go: 'banners' as AdminTab },
+              ].map((stat) => (
+                <button
+                  key={stat.label}
+                  type="button"
+                  onClick={() => setTab(stat.go)}
+                  className={`rounded-2xl p-4 sm:p-5 text-left transition hover:scale-[1.01] cursor-pointer ${card}`}
+                >
+                  <div className={`w-10 h-10 rounded-xl flex items-center justify-center mb-3 ${stat.tint}`}>
+                    {stat.icon}
+                  </div>
+                  <div className="text-2xl font-black tracking-tight">{stat.value}</div>
+                  <div className={`text-xs font-semibold mt-0.5 ${muted}`}>{stat.label}</div>
+                </button>
+              ))}
+            </div>
+
+            <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+              <div className={`rounded-2xl p-5 ${card}`}>
+                <div className="flex items-center justify-between mb-3">
+                  <h2 className="text-sm font-black">Recent Reports</h2>
+                  <button
+                    type="button"
+                    onClick={() => setTab('reports')}
+                    className="text-xs font-bold text-[#007AFF] cursor-pointer"
+                  >
+                    View all
+                  </button>
+                </div>
+                {reports.length === 0 ? (
+                  <p className={`text-xs py-6 text-center ${muted}`}>No reports found.</p>
+                ) : (
+                  <div className="space-y-2.5">
+                    {reports.slice(0, 5).map((r) => (
+                      <div
+                        key={r.id}
+                        className={`flex items-center justify-between gap-3 rounded-xl px-3 py-2.5 ${
+                          isDark ? 'bg-white/[0.04]' : 'bg-slate-50'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold truncate">
+                            {r.reported_name || r.reported_user_name || `User #${r.reported_user_id || r.reported_id}`}
+                          </div>
+                          <div className={`text-[11px] truncate ${muted}`}>{r.reason || 'No reason provided'}</div>
+                        </div>
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase shrink-0 ${
+                            (r.status || 'pending') === 'pending'
+                              ? 'bg-rose-500/15 text-rose-500'
+                              : 'bg-emerald-500/15 text-emerald-600'
+                          }`}
+                        >
+                          {r.status || 'pending'}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className={`rounded-2xl p-5 ${card}`}>
+                <div className="flex items-center justify-between mb-3">
+                  <h2 className="text-sm font-black">Recent Rooms</h2>
+                  <button
+                    type="button"
+                    onClick={() => setTab('rooms')}
+                    className="text-xs font-bold text-[#007AFF] cursor-pointer"
+                  >
+                    View all
+                  </button>
+                </div>
+                {rooms.length === 0 ? (
+                  <p className={`text-xs py-6 text-center ${muted}`}>No rooms found.</p>
+                ) : (
+                  <div className="space-y-2.5">
+                    {rooms.slice(0, 5).map((rm) => (
+                      <div
+                        key={rm.room_uid}
+                        className={`flex items-center justify-between gap-3 rounded-xl px-3 py-2.5 ${
+                          isDark ? 'bg-white/[0.04]' : 'bg-slate-50'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold truncate">{rm.room_name || rm.room_uid}</div>
+                          <div className={`text-[11px] font-mono ${muted}`}>{rm.room_uid}</div>
+                        </div>
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
+                            rm.is_active !== false
+                              ? 'bg-emerald-500/15 text-emerald-600'
+                              : 'bg-slate-500/15 text-slate-500'
+                          }`}
+                        >
+                          {rm.is_active !== false ? 'Active' : 'Inactive'}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* USERS */}
+        {tab === 'users' && (
+          <div className={`rounded-2xl overflow-hidden ${card}`}>
+            <div className="p-4 border-b border-black/5 dark:border-white/10 flex items-center gap-2">
+              <div className="relative flex-1 max-w-sm">
+                <Search className={`w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 ${muted}`} />
+                <input
+                  type="text"
+                  value={userSearch}
+                  onChange={(e) => setUserSearch(e.target.value)}
+                  placeholder="Search name, UID, or email..."
+                  className={`w-full rounded-xl pl-9 pr-3 py-2 text-xs outline-none ${inputCls}`}
+                />
+              </div>
+              <span className={`text-xs font-semibold ${muted}`}>{filteredUsers.length} users</span>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className={isDark ? 'bg-white/[0.03] text-slate-400' : 'bg-slate-50 text-slate-500'}>
+                  <tr>
+                    <th className="px-4 py-3 font-bold">User</th>
+                    <th className="px-4 py-3 font-bold">UID</th>
+                    <th className="px-4 py-3 font-bold">Role</th>
+                    <th className="px-4 py-3 font-bold">Status</th>
+                    <th className="px-4 py-3 font-bold text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-black/5 dark:divide-white/10">
+                  {filteredUsers.map((u) => {
+                    const av = normalizeImageUrl(u.profile_image)
+                    const banned = Boolean(u.is_banned)
+                    return (
+                      <tr key={u.id} className={isDark ? 'hover:bg-white/[0.02]' : 'hover:bg-slate-50/70'}>
+                        <td className="px-4 py-3">
+                          <div className="flex items-center gap-2.5">
+                            {av ? (
+                              <img src={av} alt="" className="w-8 h-8 rounded-full object-cover shrink-0" />
+                            ) : (
+                              <div className="w-8 h-8 rounded-full bg-[#007AFF]/15 text-[#007AFF] font-black flex items-center justify-center shrink-0">
+                                {(u.name || 'U').charAt(0).toUpperCase()}
+                              </div>
+                            )}
+                            <div className="min-w-0">
+                              <div className="font-bold truncate">{u.name || `User #${u.id}`}</div>
+                              {u.email && <div className={`text-[10px] truncate ${muted}`}>{u.email}</div>}
+                            </div>
+                          </div>
+                        </td>
+                        <td className={`px-4 py-3 font-mono text-[11px] ${muted}`}>{u.user_uid || u.id}</td>
+                        <td className="px-4 py-3">
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                              u.role === 'admin'
+                                ? 'bg-purple-500/15 text-purple-500'
+                                : isDark
+                                ? 'bg-white/10 text-slate-300'
+                                : 'bg-slate-100 text-slate-600'
+                            }`}
+                          >
+                            {u.role || 'user'}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3">
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                              banned ? 'bg-rose-500/15 text-rose-500' : 'bg-emerald-500/15 text-emerald-600'
+                            }`}
+                          >
+                            {banned ? 'Banned' : 'Active'}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <button
+                            type="button"
+                            onClick={() => handleToggleBan(u.id, banned, u.name)}
+                            className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer ${
+                              banned
+                                ? 'bg-emerald-500/15 text-emerald-600 hover:bg-emerald-500/25'
+                                : 'bg-rose-500/15 text-rose-500 hover:bg-rose-500/25'
+                            }`}
+                          >
+                            {banned ? <CheckCircle2 className="w-3 h-3" /> : <Ban className="w-3 h-3" />}
+                            {banned ? 'Unban' : 'Ban'}
+                          </button>
+                        </td>
+                      </tr>
+                    )
+                  })}
+                  {filteredUsers.length === 0 && (
+                    <tr>
+                      <td colSpan={5} className={`px-4 py-10 text-center ${muted}`}>
+                        No users found.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {/* REPORTS */}
+        {tab === 'reports' && (
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center gap-2">
+              {(['all', 'pending', 'resolved', 'dismissed'] as const).map((status) => (
+                <button
+                  key={status}
+                  type="button"
+                  onClick={() => setReportFilter(status)}
+                  className={`px-3 py-1.5 rounded-full text-xs font-bold capitalize cursor-pointer transition ${
+                    reportFilter === status
+                      ? 'bg-[#007AFF] text-white'
+                      : isDark
+                      ? 'bg-white/10 text-slate-300 hover:bg-white/15'
+                      : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+                  }`}
+                >
+                  {status}
+                </button>
+              ))}
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {filteredReports.map((r) => {
+                const reportedId = r.reported_user_id || r.reported_id
+                const banned = Boolean(r.is_banned)
+                return (
+                  <div key={r.id} className={`rounded-2xl p-4 space-y-3 ${card}`}>
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="text-xs font-black truncate">
+                          Report #{r.id} · {r.reported_name || r.reported_user_name || `User #${reportedId}`}
+                        </div>
+                        <div className={`text-[11px] ${muted}`}>
+                          By {r.reporter_name || r.reporter_user_name || `User #${r.reporter_id}`}
+                        </div>
+                      </div>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase shrink-0 ${
+                          (r.status || 'pending') === 'pending'
+                            ? 'bg-rose-500/15 text-rose-500'
+                            : (r.status || '') === 'resolved'
+                            ? 'bg-emerald-500/15 text-emerald-600'
+                            : 'bg-slate-500/15 text-slate-500'
+                        }`}
+                      >
+                        {r.status || 'pending'}
+                      </span>
+                    </div>
+                    <p className="text-xs leading-relaxed break-words">{r.reason || r.description || 'No details'}</p>
+                    <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-black/5 dark:border-white/10">
+                      <button
+                        type="button"
+                        onClick={() => handleReportStatus(r.id, 'resolved')}
+                        className="px-2.5 py-1.5 rounded-lg bg-emerald-500/15 text-emerald-600 text-[11px] font-bold cursor-pointer"
+                      >
+                        Resolve
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleReportStatus(r.id, 'dismissed')}
+                        className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer ${
+                          isDark ? 'bg-white/10 text-slate-300' : 'bg-slate-100 text-slate-600'
+                        }`}
+                      >
+                        Dismiss
+                      </button>
+                      {reportedId && (
+                        <button
+                          type="button"
+                          onClick={() => handleToggleBan(reportedId, banned, r.reported_name)}
+                          className="px-2.5 py-1.5 rounded-lg bg-amber-500/15 text-amber-600 dark:text-amber-400 text-[11px] font-bold cursor-pointer"
+                        >
+                          {banned ? 'Unban' : 'Ban User'}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteReport(r.id)}
+                        className="ml-auto p-1.5 rounded-lg text-rose-500 hover:bg-rose-500/10 cursor-pointer"
+                        title="Delete report"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                )
+              })}
+              {filteredReports.length === 0 && (
+                <div className={`col-span-full rounded-2xl p-10 text-center text-xs ${card} ${muted}`}>
+                  No reports match this filter.
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* ROOMS */}
+        {tab === 'rooms' && (
+          <div className={`rounded-2xl overflow-hidden ${card}`}>
+            <div className="p-4 border-b border-black/5 dark:border-white/10 flex items-center gap-2">
+              <div className="relative flex-1 max-w-sm">
+                <Search className={`w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 ${muted}`} />
+                <input
+                  type="text"
+                  value={roomSearch}
+                  onChange={(e) => setRoomSearch(e.target.value)}
+                  placeholder="Search room name or UID..."
+                  className={`w-full rounded-xl pl-9 pr-3 py-2 text-xs outline-none ${inputCls}`}
+                />
+              </div>
+              <span className={`text-xs font-semibold ${muted}`}>{filteredRooms.length} rooms</span>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className={isDark ? 'bg-white/[0.03] text-slate-400' : 'bg-slate-50 text-slate-500'}>
+                  <tr>
+                    <th className="px-4 py-3 font-bold">Room</th>
+                    <th className="px-4 py-3 font-bold">UID</th>
+                    <th className="px-4 py-3 font-bold">Level</th>
+                    <th className="px-4 py-3 font-bold">Status</th>
+                    <th className="px-4 py-3 font-bold text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-black/5 dark:divide-white/10">
+                  {filteredRooms.map((rm) => {
+                    const active = rm.is_active !== false
+                    return (
+                      <tr key={rm.room_uid} className={isDark ? 'hover:bg-white/[0.02]' : 'hover:bg-slate-50/70'}>
+                        <td className="px-4 py-3 font-bold">{rm.room_name || 'Untitled Room'}</td>
+                        <td className={`px-4 py-3 font-mono text-[11px] ${muted}`}>{rm.room_uid}</td>
+                        <td className="px-4 py-3">Lv.{rm.room_level ?? 1}</td>
+                        <td className="px-4 py-3">
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                              active ? 'bg-emerald-500/15 text-emerald-600' : 'bg-slate-500/15 text-slate-500'
+                            }`}
+                          >
+                            {active ? 'Active' : 'Inactive'}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 text-right whitespace-nowrap space-x-1.5">
+                          <button
+                            type="button"
+                            onClick={() => handleToggleRoomActive(rm)}
+                            className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer ${
+                              active
+                                ? 'bg-amber-500/15 text-amber-600'
+                                : 'bg-emerald-500/15 text-emerald-600'
+                            }`}
+                          >
+                            <Power className="w-3 h-3" />
+                            {active ? 'Disable' : 'Enable'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteRoom(rm)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-500/15 text-rose-500 text-[11px] font-bold cursor-pointer"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                            Delete
+                          </button>
+                        </td>
+                      </tr>
+                    )
+                  })}
+                  {filteredRooms.length === 0 && (
+                    <tr>
+                      <td colSpan={5} className={`px-4 py-10 text-center ${muted}`}>
+                        No rooms found.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {/* BANNERS */}
+        {tab === 'banners' && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+            {banners.map((b) => {
+              const img = normalizeImageUrl(b.banner_image || b.image_url || b.image)
+              return (
+                <div key={b.id} className={`rounded-2xl overflow-hidden flex flex-col ${card}`}>
+                  <div className="aspect-[16/8] bg-black/10 overflow-hidden">
+                    {img ? (
+                      <img src={img} alt={b.title || 'Banner'} className="w-full h-full object-cover" />
+                    ) : (
+                      <div className={`w-full h-full flex items-center justify-center text-xs ${muted}`}>
+                        No image
+                      </div>
+                    )}
+                  </div>
+                  <div className="p-4 flex-1 flex flex-col gap-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="text-sm font-black truncate">{b.title || `Banner #${b.id}`}</div>
+                        <div className={`text-[11px] font-mono ${muted}`}>{b.position || 'home_top'}</div>
+                      </div>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
+                          b.is_active !== false
+                            ? 'bg-emerald-500/15 text-emerald-600'
+                            : 'bg-slate-500/15 text-slate-500'
+                        }`}
+                      >
+                        {b.is_active !== false ? 'Active' : 'Hidden'}
+                      </span>
+                    </div>
+                    <div className="mt-auto pt-2 flex items-center gap-2 border-t border-black/5 dark:border-white/10">
+                      <button
+                        type="button"
+                        onClick={() => openEditBanner(b)}
+                        className={`flex-1 py-1.5 rounded-lg text-xs font-bold cursor-pointer ${
+                          isDark ? 'bg-white/10 text-white' : 'bg-slate-100 text-slate-700'
+                        }`}
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteBanner(b.id)}
+                        className="p-1.5 rounded-lg bg-rose-500/15 text-rose-500 cursor-pointer"
+                        title="Delete banner"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )
+            })}
+            {banners.length === 0 && (
+              <div className={`col-span-full rounded-2xl p-10 text-center text-xs ${card} ${muted}`}>
+                No banners yet. Click <strong>New Banner</strong> to create one.
+              </div>
+            )}
+          </div>
+        )}
+      </main>
+
+      {/* Banner Create/Edit Modal */}
+      {bannerModalOpen && (
+        <div
+          className="fixed inset-0 z-[110] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setBannerModalOpen(false)}
+        >
+          <form
+            onSubmit={handleSaveBanner}
+            onClick={(e) => e.stopPropagation()}
+            className={`w-full max-w-md rounded-3xl p-5 space-y-4 ${card}`}
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-black">{bannerForm.id ? 'Edit Banner' : 'Create Banner'}</h3>
+              <button
+                type="button"
+                onClick={() => setBannerModalOpen(false)}
+                className="p-1.5 rounded-full hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <label className="block cursor-pointer">
+              <div className={`aspect-[16/8] rounded-2xl border-2 border-dashed flex items-center justify-center overflow-hidden ${
+                isDark ? 'border-white/20 bg-white/5' : 'border-slate-300 bg-slate-50'
+              }`}>
+                {bannerForm.preview ? (
+                  <img src={bannerForm.preview} alt="Preview" className="w-full h-full object-cover" />
+                ) : (
+                  <div className={`flex flex-col items-center gap-1 text-xs ${muted}`}>
+                    <Upload className="w-5 h-5" />
+                    <span>Click to upload banner image</span>
+                  </div>
+                )}
+              </div>
+              <input
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0] || null
+                  if (file) {
+                    setBannerForm((prev) => ({
+                      ...prev,
+                      file,
+                      preview: URL.createObjectURL(file),
+                    }))
+                  }
+                }}
+              />
+            </label>
+
+            <div>
+              <label className={`block text-[11px] font-bold mb-1 ${muted}`}>Title</label>
+              <input
+                type="text"
+                value={bannerForm.title}
+                onChange={(e) => setBannerForm((p) => ({ ...p, title: e.target.value }))}
+                placeholder="Summer Tournament"
+                className={`w-full rounded-xl px-3 py-2 text-xs outline-none ${inputCls}`}
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className={`block text-[11px] font-bold mb-1 ${muted}`}>Position</label>
+                <select
+                  value={bannerForm.position}
+                  onChange={(e) => setBannerForm((p) => ({ ...p, position: e.target.value }))}
+                  className={`w-full rounded-xl px-3 py-2 text-xs outline-none ${inputCls}`}
+                >
+                  <option value="home_top">home_top</option>
+                  <option value="room_top">room_top</option>
+                  <option value="moment_top">moment_top</option>
+                </select>
+              </div>
+              <div className="flex items-end pb-1">
+                <label className="flex items-center gap-2 text-xs font-bold cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={bannerForm.is_active}
+                    onChange={(e) => setBannerForm((p) => ({ ...p, is_active: e.target.checked }))}
+                  />
+                  <span>Active</span>
+                </label>
+              </div>
+            </div>
+
+            <div>
+              <label className={`block text-[11px] font-bold mb-1 ${muted}`}>Redirect URL (optional)</label>
+              <input
+                type="text"
+                value={bannerForm.redirect_url}
+                onChange={(e) => setBannerForm((p) => ({ ...p, redirect_url: e.target.value }))}
+                placeholder="https://..."
+                className={`w-full rounded-xl px-3 py-2 text-xs outline-none ${inputCls}`}
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setBannerModalOpen(false)}
+                className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer ${
+                  isDark ? 'bg-white/10 text-slate-200' : 'bg-slate-100 text-slate-700'
+                }`}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={bannerSaving}
+                className="px-4 py-2 rounded-xl bg-[#007AFF] hover:bg-[#0066D6] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                {bannerSaving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                {bannerForm.id ? 'Save Changes' : 'Create Banner'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+    </div>
+  )
+}
+
+export default AdminDashboardPage

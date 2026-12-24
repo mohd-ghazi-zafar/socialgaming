@@ -1232,6 +1232,59 @@ export const deleteMomentCommentApi = (commentId, token) => {
   return del(`${MOMENT_BASE_URL}/moments/comments/${id(commentId)}`, token);
 };
 
+// ==================== ADMIN DASHBOARD (/api/admin) ====================
+
+const ADMIN_BASE_URL = `${API_BASE_ROOT}/api/admin`;
+
+export const adminGetAllReportsApi = (token, status = '') => {
+  const qs = status ? `?status=${encodeURIComponent(status)}` : '';
+  return get(`${ADMIN_BASE_URL}/report/all${qs}`, token);
+};
+
+export const adminGetUserReportStatusApi = (userId, token) => {
+  return get(`${ADMIN_BASE_URL}/report/user-status/${id(userId)}`, token);
+};
+
+export const adminToggleUserBanApi = (userId, isBanned, token) => {
+  return put(`${ADMIN_BASE_URL}/report/ban/${id(userId)}`, token, { is_banned: Boolean(isBanned) });
+};
+
+export const adminUpdateReportStatusApi = (reportId, payload, token) => {
+  return put(`${ADMIN_BASE_URL}/report/status/${id(reportId)}`, token, payload);
+};
+
+export const adminDeleteReportApi = (reportId, token) => {
+  return del(`${ADMIN_BASE_URL}/report/${id(reportId)}`, token);
+};
+
+export const adminGetAllUsersApi = (token) => {
+  return get(`${ADMIN_BASE_URL}/auth/users`, token);
+};
+
+export const adminCreateBannerApi = (formData, token) => {
+  return post(`${ADMIN_BASE_URL}/create-banner`, token, formData);
+};
+
+export const adminEditBannerApi = (bannerId, formData, token) => {
+  return put(`${ADMIN_BASE_URL}/edit-banner/${id(bannerId)}`, token, formData);
+};
+
+export const adminDeleteBannerApi = (bannerId, token) => {
+  return del(`${ADMIN_BASE_URL}/delete-banner/${id(bannerId)}`, token);
+};
+
+export const adminGetAllRoomsApi = (token) => {
+  return get(`${ADMIN_BASE_URL}/room/allrooms`, token);
+};
+
+export const adminUpdateRoomApi = (roomUid, payload, token) => {
+  return put(`${ADMIN_BASE_URL}/room/update/${id(roomUid)}`, token, payload);
+};
+
+export const adminDeleteRoomApi = (roomUid, token) => {
+  return del(`${ADMIN_BASE_URL}/room/delete/${id(roomUid)}`, token);
+};
+
 // ============================================================
 // END OF API CLIENT
 // ============================================================

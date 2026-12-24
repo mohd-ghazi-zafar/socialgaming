@@ -11,6 +11,7 @@ import { MomentPage } from './pages/MomentPage'
 import { MessagesPage } from './pages/MessagesPage'
 import { SearchPage } from './pages/SearchPage'
 import { AccountPage } from './pages/AccountPage'
+import { AdminDashboardPage } from './pages/AdminDashboardPage'
 import { getStoredAuth, setStoredAuth, clearStoredAuth, parseJwt } from './services/api'
 import { connectChatUser, disconnectChatSocket } from './services/chatSocket'
 import { ThemeProvider } from './services/themeContext'
@@ -93,6 +94,17 @@ export default function App() {
       } catch {}
     }
     setCurrentTab('messages')
+  }
+
+  const isAdminRoute =
+    typeof window !== 'undefined' && window.location.pathname.startsWith('/admin')
+
+  if (isAdminRoute) {
+    return (
+      <ThemeProvider>
+        <AdminDashboardPage />
+      </ThemeProvider>
+    )
   }
 
   return (
