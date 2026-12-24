@@ -200,9 +200,38 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
     const roomUid = activeRoom?.id
     if (!roomUid || !roomUid.startsWith('ROOM-')) return
 
+    const socketForPip = getChatSocket()
+    const applyPipState = (payload: { room_uid?: string; url?: string | null; started_by?: string | null }) => {
+      if (payload?.room_uid && payload.room_uid !== roomUid) return
+      const nextUrl = payload?.url ? payload.url.trim() : null
+      setPipVideoUrl(nextUrl)
+      setPipHiddenLocally(false)
+      try {
+        if (nextUrl) localStorage.setItem(`uada_room_pip_${roomUid}`, nextUrl)
+        else localStorage.removeItem(`uada_room_pip_${roomUid}`)
+      } catch { }
+      if (nextUrl && payload?.started_by && payload.started_by !== myName) {
+        showToast(`${payload.started_by} started a room video`)
+      }
+    }
+
+    socketForPip.on('room_pip_video_updated', applyPipState)
+
     joinLiveRoom(roomUid, myId, (ack: any) => {
       if (ack?.my_member?.room_member_uid) {
         myRoomMemberUidRef.current = ack.my_member.room_member_uid
+      }
+      if (ack && 'pip_video' in ack) {
+        const pv = ack.pip_video
+        if (pv?.url) {
+          applyPipState({ room_uid: roomUid, url: pv.url, started_by: pv.started_by })
+        } else {
+          setPipVideoUrl(null)
+          setPipHiddenLocally(false)
+          try {
+            localStorage.removeItem(`uada_room_pip_${roomUid}`)
+          } catch { }
+        }
       }
       const stageMembers = ack?.stage?.members || ack?.stage?.seats || []
       if (Array.isArray(stageMembers)) {
@@ -408,6 +437,7 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
 
     return () => {
       leaveLiveRoom(roomUid)
+      socketForPip.off('room_pip_video_updated', applyPipState)
       socket.off('new_room_message', handleNewRoomMsg)
       socket.off('room_member_joined_live', handleMemberJoined)
       socket.off('room_member_mic_changed', handleMicChanged)
@@ -984,51 +1014,30 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
     setRoomMessages((prev) => [...prev, msg])
   }
 
-  // Real-time room-wide floating PiP video sync
+  // Keep PiP state cleared when leaving a room
   useEffect(() => {
     if (!activeRoom?.id) {
       setPipVideoUrl(null)
       setPipHiddenLocally(false)
-      return
     }
-    const rId = activeRoom.id
-    try {
-      const cached = localStorage.getItem(`uada_room_pip_${rId}`)
-      setPipVideoUrl(cached || null)
-      setPipHiddenLocally(false)
-    } catch { }
-
-    const socket = getChatSocket()
-    if (!socket) return
-
-    const onPipUpdate = (payload: { room_uid?: string; url?: string | null; started_by?: string | null }) => {
-      if (payload?.room_uid && payload.room_uid !== rId) return
-      const nextUrl = payload?.url ? payload.url.trim() : null
-      setPipVideoUrl(nextUrl)
-      setPipHiddenLocally(false)
-      try {
-        if (nextUrl) localStorage.setItem(`uada_room_pip_${rId}`, nextUrl)
-        else localStorage.removeItem(`uada_room_pip_${rId}`)
-      } catch { }
-      if (nextUrl && payload?.started_by && payload.started_by !== myName) {
-        showToast(`${payload.started_by} started a room video`)
-      }
-    }
-
-    socket.on('room_pip_video_updated', onPipUpdate)
-    return () => {
-      socket.off('room_pip_video_updated', onPipUpdate)
-    }
-  }, [activeRoom?.id, myName])
+  }, [activeRoom?.id])
 
   const emitPipVideo = (url: string | null) => {
     if (!activeRoom?.id) return
     const socket = getChatSocket()
-    socket?.emit('set_room_pip_video', {
-      room_uid: activeRoom.id,
-      url,
-      started_by: myName,
-    })
+    socket?.emit(
+      'set_room_pip_video',
+      {
+        room_uid: activeRoom.id,
+        url,
+        started_by: myName,
+      },
+      (ack: any) => {
+        if (ack && ack.success === false) {
+          setRoomDebugError(`PiP sync failed: ${ack.message || 'Unknown error'}`)
+        }
+      }
+    )
   }
 
   // Filtered rooms based on MainTab and Category
