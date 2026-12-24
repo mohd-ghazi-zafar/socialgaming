@@ -11,13 +11,26 @@ import {
   Loader2,
   Package,
 } from 'lucide-react'
-import { getAuthToken, getShopProductsApi, normalizeImageUrl } from '../services/api'
+import {
+  getAuthToken,
+  getShopProductsApi,
+  addToCartApi,
+  getMyCartApi,
+  updateCartItemQtyApi,
+  removeCartItemApi,
+  clearMyCartApi,
+  createBuyNowApi,
+  getBuyNowItemApi,
+  normalizeImageUrl,
+} from '../services/api'
 
 interface ShopPageProps {
   onClose: () => void
 }
 
 interface CartItem {
+  cart_item_id?: number
+  product_id?: number
   product_uid: string
   name: string
   currency: string
@@ -60,6 +73,9 @@ export const ShopPage: React.FC<ShopPageProps> = ({ onClose }) => {
   const [activeProduct, setActiveProduct] = useState<any | null>(null)
   const [activeMediaIdx, setActiveMediaIdx] = useState(0)
   const [cartOpen, setCartOpen] = useState(false)
+  const [cartLoading, setCartLoading] = useState(false)
+  const [buyNowSession, setBuyNowSession] = useState<any | null>(null)
+  const [buyNowBusy, setBuyNowBusy] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
 
   const [cart, setCart] = useState<CartItem[]>(() => {
@@ -83,6 +99,34 @@ export const ShopPage: React.FC<ShopPageProps> = ({ onClose }) => {
     window.setTimeout(() => setToast((cur) => (cur === msg ? null : cur)), 2000)
   }
 
+  const syncServerCart = async (token: string) => {
+    setCartLoading(true)
+    try {
+      const res: any = await getMyCartApi(token)
+      const serverItems = res?.data?.items || res?.items
+      if (Array.isArray(serverItems)) {
+        const mapped: CartItem[] = serverItems.map((it: any) => {
+          const urls = getProductMediaUrls(it)
+          return {
+            cart_item_id: Number(it.cart_item_id || it.id),
+            product_id: Number(it.product_id),
+            product_uid: String(it.product_uid || ''),
+            name: String(it.name || 'Product'),
+            currency: String(it.currency || 'USD'),
+            unitPrice: Number(it.unit_price ?? 0),
+            image: urls[0] || null,
+            qty: Number(it.quantity || 1),
+          }
+        })
+        setCart(mapped)
+      }
+    } catch {
+      // Keep local cart fallback if /api/cart isn't deployed yet
+    } finally {
+      setCartLoading(false)
+    }
+  }
+
   useEffect(() => {
     const token = getAuthToken()
     if (!token) {
@@ -101,6 +145,8 @@ export const ShopPage: React.FC<ShopPageProps> = ({ onClose }) => {
         setError(err?.message || 'Shop is not available right now.')
       })
       .finally(() => setLoading(false))
+
+    syncServerCart(token)
   }, [])
 
   const categories = useMemo(() => {
@@ -128,9 +174,25 @@ export const ShopPage: React.FC<ShopPageProps> = ({ onClose }) => {
   const cartTotal = useMemo(() => cart.reduce((sum, item) => sum + item.unitPrice * item.qty, 0), [cart])
   const cartCurrency = cart[0]?.currency || 'USD'
 
-  const addToCart = (product: any) => {
+  const addToCart = async (product: any) => {
     const price = getPrimaryPrice(product)
     const media = getProductMediaUrls(product)
+    const token = getAuthToken()
+
+    if (token && product?.id) {
+      try {
+        await addToCartApi(Number(product.id), 1, price.currency, token)
+        await syncServerCart(token)
+        showToast(`Added ${product.name} to cart`)
+        return
+      } catch (err: any) {
+        if (err?.message && !/404|not found/i.test(err.message)) {
+          showToast(err.message)
+          return
+        }
+      }
+    }
+
     setCart((prev) => {
       const existing = prev.find((i) => i.product_uid === product.product_uid)
       if (existing) {
@@ -141,6 +203,7 @@ export const ShopPage: React.FC<ShopPageProps> = ({ onClose }) => {
       return [
         ...prev,
         {
+          product_id: product.id ? Number(product.id) : undefined,
           product_uid: product.product_uid,
           name: product.name || 'Product',
           currency: price.currency,
@@ -153,12 +216,72 @@ export const ShopPage: React.FC<ShopPageProps> = ({ onClose }) => {
     showToast(`Added ${product.name} to cart`)
   }
 
-  const updateCartQty = (productUid: string, delta: number) => {
+  const updateCartQty = async (item: CartItem, delta: number) => {
+    const nextQty = item.qty + delta
+    const token = getAuthToken()
+
+    if (token && item.cart_item_id) {
+      try {
+        if (nextQty <= 0) {
+          await removeCartItemApi(item.cart_item_id, token)
+        } else {
+          await updateCartItemQtyApi(item.cart_item_id, nextQty, token)
+        }
+        await syncServerCart(token)
+        return
+      } catch (err: any) {
+        showToast(err?.message || 'Could not update cart item')
+        return
+      }
+    }
+
     setCart((prev) =>
       prev
-        .map((i) => (i.product_uid === productUid ? { ...i, qty: i.qty + delta } : i))
+        .map((i) => (i.product_uid === item.product_uid ? { ...i, qty: i.qty + delta } : i))
         .filter((i) => i.qty > 0)
     )
+  }
+
+  const handleClearCart = async () => {
+    const token = getAuthToken()
+    if (token) {
+      try {
+        await clearMyCartApi(token)
+      } catch { }
+    }
+    setCart([])
+    showToast('Cart cleared')
+  }
+
+  const handleBuyNow = async (product: any) => {
+    const token = getAuthToken()
+    if (!token) {
+      showToast('Please sign in to buy now')
+      return
+    }
+    if (!product?.id) {
+      showToast('Product ID missing')
+      return
+    }
+    const price = getPrimaryPrice(product)
+    setBuyNowBusy(true)
+    try {
+      const created: any = await createBuyNowApi(Number(product.id), 1, price.currency, token)
+      const bnId = created?.buy_now_id || created?.data?.id
+      let details = created?.data || created
+      if (bnId) {
+        try {
+          const fetched: any = await getBuyNowItemApi(bnId, token)
+          if (fetched?.data) details = fetched.data
+        } catch { }
+      }
+      setActiveProduct(null)
+      setBuyNowSession(details)
+    } catch (err: any) {
+      showToast(err?.message || 'Could not start Buy Now session')
+    } finally {
+      setBuyNowBusy(false)
+    }
   }
 
   return (
@@ -247,7 +370,7 @@ export const ShopPage: React.FC<ShopPageProps> = ({ onClose }) => {
             <Package className="w-8 h-8 text-[var(--text-muted)] mx-auto" />
             <p className="text-xs font-semibold text-[var(--text-primary)]">{error}</p>
             <p className="text-[11px] text-[var(--text-muted)]">
-              Make sure <code>/api/ecommerce</code> is mounted on the backend.
+              Make sure <code>/api/products</code> is mounted on the backend.
             </p>
           </div>
         ) : filtered.length === 0 ? (
@@ -418,17 +541,26 @@ export const ShopPage: React.FC<ShopPageProps> = ({ onClose }) => {
                 </p>
               </div>
 
-              <div className="p-4 border-t border-black/5 dark:border-white/10 shrink-0">
+              <div className="p-4 border-t border-black/5 dark:border-white/10 shrink-0 flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => {
                     addToCart(activeProduct)
                     setActiveProduct(null)
                   }}
-                  className="w-full py-3 rounded-2xl bg-[var(--accent)] text-white text-sm font-bold flex items-center justify-center gap-2 cursor-pointer active:scale-[0.99]"
+                  className="flex-1 py-3 rounded-2xl neu-btn text-[var(--text-primary)] text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.99]"
                 >
                   <ShoppingCart className="w-4 h-4" />
                   <span>Add to Cart</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={buyNowBusy}
+                  onClick={() => handleBuyNow(activeProduct)}
+                  className="flex-1 py-3 rounded-2xl bg-[var(--accent)] text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.99] disabled:opacity-50"
+                >
+                  <ShoppingBag className="w-4 h-4" />
+                  <span>{buyNowBusy ? 'Starting...' : 'Buy Now'}</span>
                 </button>
               </div>
             </div>
@@ -448,21 +580,36 @@ export const ShopPage: React.FC<ShopPageProps> = ({ onClose }) => {
           >
             <div className="flex items-center justify-between px-4 py-3.5 border-b border-black/5 dark:border-white/10">
               <span className="text-sm font-black">Your Cart ({cartCount})</span>
-              <button
-                type="button"
-                onClick={() => setCartOpen(false)}
-                className="w-8 h-8 rounded-full bg-black/5 dark:bg-white/10 flex items-center justify-center cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
+              <div className="flex items-center gap-2">
+                {cart.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleClearCart}
+                    className="px-2.5 py-1 rounded-full bg-rose-500/10 text-rose-500 text-[11px] font-bold cursor-pointer"
+                  >
+                    Clear
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setCartOpen(false)}
+                  className="w-8 h-8 rounded-full bg-black/5 dark:bg-white/10 flex items-center justify-center cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
             </div>
 
             <div className="flex-1 overflow-y-auto p-4 space-y-3">
-              {cart.length === 0 ? (
+              {cartLoading ? (
+                <div className="flex justify-center py-10">
+                  <Loader2 className="w-5 h-5 animate-spin text-[var(--accent)]" />
+                </div>
+              ) : cart.length === 0 ? (
                 <p className="text-center text-xs text-[var(--text-muted)] py-10">Your cart is empty.</p>
               ) : (
                 cart.map((item) => (
-                  <div key={item.product_uid} className="neu-card rounded-2xl p-2.5 flex items-center gap-3">
+                  <div key={item.cart_item_id || item.product_uid} className="neu-card rounded-2xl p-2.5 flex items-center gap-3">
                     {item.image ? (
                       <img src={item.image} alt="" className="w-12 h-12 rounded-xl object-cover shrink-0" />
                     ) : (
@@ -479,7 +626,7 @@ export const ShopPage: React.FC<ShopPageProps> = ({ onClose }) => {
                     <div className="flex items-center gap-1.5 shrink-0">
                       <button
                         type="button"
-                        onClick={() => updateCartQty(item.product_uid, -1)}
+                        onClick={() => updateCartQty(item, -1)}
                         className="w-6 h-6 rounded-full bg-black/5 dark:bg-white/10 flex items-center justify-center cursor-pointer"
                       >
                         <Minus className="w-3 h-3" />
@@ -487,14 +634,14 @@ export const ShopPage: React.FC<ShopPageProps> = ({ onClose }) => {
                       <span className="text-xs font-bold w-4 text-center">{item.qty}</span>
                       <button
                         type="button"
-                        onClick={() => updateCartQty(item.product_uid, 1)}
+                        onClick={() => updateCartQty(item, 1)}
                         className="w-6 h-6 rounded-full bg-black/5 dark:bg-white/10 flex items-center justify-center cursor-pointer"
                       >
                         <Plus className="w-3 h-3" />
                       </button>
                       <button
                         type="button"
-                        onClick={() => updateCartQty(item.product_uid, -item.qty)}
+                        onClick={() => updateCartQty(item, -item.qty)}
                         className="p-1 text-rose-500 cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -515,13 +662,73 @@ export const ShopPage: React.FC<ShopPageProps> = ({ onClose }) => {
                 </div>
                 <button
                   type="button"
-                  onClick={() => showToast('Checkout API will connect once cart routes are live')}
+                  onClick={() => showToast('Cart ready! Connect payment/order endpoint to complete checkout')}
                   className="w-full py-3 rounded-2xl bg-[var(--accent)] text-white text-sm font-bold cursor-pointer"
                 >
                   Proceed to Checkout
                 </button>
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* Buy Now Session Sheet */}
+      {buyNowSession && (
+        <div
+          className="fixed inset-0 z-[110] bg-black/60 backdrop-blur-[2px] flex items-end justify-center"
+          onClick={() => setBuyNowSession(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-[471px] bg-[var(--bg-primary)] text-[var(--text-primary)] rounded-t-[28px] p-4 space-y-3 border-t border-black/10 dark:border-white/10"
+          >
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-black">Buy Now Summary</h3>
+                {buyNowSession.buy_now_uid && (
+                  <p className="text-[10px] font-mono text-[var(--text-muted)]">
+                    {buyNowSession.buy_now_uid}
+                  </p>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setBuyNowSession(null)}
+                className="w-8 h-8 rounded-full bg-black/5 dark:bg-white/10 flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="neu-card rounded-2xl p-3 space-y-1.5 text-xs">
+              <div className="font-bold">{buyNowSession.product_name || 'Product'}</div>
+              <div className="flex justify-between text-[var(--text-muted)]">
+                <span>Quantity</span>
+                <span className="font-semibold text-[var(--text-primary)]">{buyNowSession.quantity || 1}</span>
+              </div>
+              <div className="flex justify-between text-[var(--text-muted)]">
+                <span>Unit Price</span>
+                <span className="font-semibold text-[var(--text-primary)]">
+                  {buyNowSession.currency} {Number(buyNowSession.unit_price || 0).toFixed(2)}
+                </span>
+              </div>
+              <div className="flex justify-between text-sm font-black pt-1 border-t border-black/5 dark:border-white/10">
+                <span>Total</span>
+                <span className="text-[var(--accent)]">
+                  {buyNowSession.currency} {Number(buyNowSession.total_price || 0).toFixed(2)}
+                </span>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setBuyNowSession(null)
+                showToast('Buy Now session saved! Connect order/payment API to finalize')
+              }}
+              className="w-full py-3 rounded-2xl bg-[var(--accent)] text-white text-sm font-bold cursor-pointer"
+            >
+              Continue to Payment
+            </button>
           </div>
         </div>
       )}

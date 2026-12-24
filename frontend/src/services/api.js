@@ -1336,6 +1336,38 @@ export const getShopProductByUidApi = (productUid, token) => {
   return get(`${ECOMMERCE_BASE_URL}/products/per/${id(productUid)}`, token);
 };
 
+// ==================== CART & BUY NOW (/api/cart) ====================
+
+const CART_BASE_URL = `${API_BASE_ROOT}/api/cart`;
+
+export const addToCartApi = (product_id, quantity, currency, token) => {
+  return post(`${CART_BASE_URL}/cart`, token, { product_id, quantity, currency });
+};
+
+export const getMyCartApi = (token) => {
+  return get(`${CART_BASE_URL}/cart`, token);
+};
+
+export const updateCartItemQtyApi = (cartItemId, quantity, token) => {
+  return put(`${CART_BASE_URL}/cart/${id(cartItemId)}`, token, { quantity });
+};
+
+export const removeCartItemApi = (cartItemId, token) => {
+  return del(`${CART_BASE_URL}/cart/${id(cartItemId)}`, token);
+};
+
+export const clearMyCartApi = (token) => {
+  return del(`${CART_BASE_URL}/cart`, token);
+};
+
+export const createBuyNowApi = (product_id, quantity, currency, token) => {
+  return post(`${CART_BASE_URL}/buy-now`, token, { product_id, quantity, currency });
+};
+
+export const getBuyNowItemApi = (buyNowId, token) => {
+  return get(`${CART_BASE_URL}/buy-now/${id(buyNowId)}`, token);
+};
+
 // ==================== ADMIN AUTH & ROLE MANAGEMENT (/api/signuproute) ====================
 
 const SIGNUP_BASE_URL = `${API_BASE_ROOT}/api/signuproute`;
