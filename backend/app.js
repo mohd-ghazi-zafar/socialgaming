@@ -10,6 +10,7 @@
 
 
 // // const app = express();
+app.set("trust proxy", 1); // Respect X-Forwarded-Proto from Nginx/proxy so req.protocol is https
 
 // // /* ================= MIDDLEWARE ================= */
 
@@ -55,6 +56,7 @@
 // // // const authRoutes = require("./routes/AuthRoutes");
 
 // // // const app = express();
+app.set("trust proxy", 1); // Respect X-Forwarded-Proto from Nginx/proxy so req.protocol is https
 // // // const server = http.createServer(app);
 // // // const io = new Server(server, {
 // // //     cors: { origin: "*" }
@@ -97,6 +99,7 @@
 // const momentRoutes = require("./route/momentRoutes")
 
 // const app = express();
+app.set("trust proxy", 1); // Respect X-Forwarded-Proto from Nginx/proxy so req.protocol is https
 
 // /* ================= MIDDLEWARE ================= */
 
@@ -166,6 +169,7 @@
 // const momentRoutes = require("./route/momentRoutes");
 
 // const app = express();
+app.set("trust proxy", 1); // Respect X-Forwarded-Proto from Nginx/proxy so req.protocol is https
 
 // /* ================= MIDDLEWARE ================= */
 // app.use(cors({
@@ -222,6 +226,7 @@ const roomLiveChatRoutes = require("./route/Room/roomLiveChatRoutes");
 const gameChatRoutes = require("./games/routes/chat/gameLiveChatRoutes");
 
 const app = express();
+app.set("trust proxy", 1); // Respect X-Forwarded-Proto from Nginx/proxy so req.protocol is https
 
 /* ================= MIDDLEWARE ================= */
 app.use(cors({
