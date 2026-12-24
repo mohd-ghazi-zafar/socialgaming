@@ -193,7 +193,6 @@ export const InlineStageVideo: React.FC<InlineStageVideoProps> = ({ url, onFloat
   }
 
   const isPortraitEmbed = videoInfo.kind === 'instagram' || videoInfo.kind === 'tiktok'
-  const isInstagramEmbed = videoInfo.kind === 'instagram'
 
   return (
     <div
@@ -219,25 +218,6 @@ export const InlineStageVideo: React.FC<InlineStageVideoProps> = ({ url, onFloat
           autoPlay
           playsInline
           className="w-full h-full object-contain object-center"
-        />
-      ) : isInstagramEmbed ? (
-        <iframe
-          key={videoInfo.embedUrl}
-          src={videoInfo.embedUrl}
-          title="Room Stage Video"
-          width="100%"
-          scrolling="no"
-          allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
-          style={{
-            position: 'absolute',
-            left: 0,
-            right: 0,
-            top: '-58px',
-            width: '100%',
-            height: 'calc(100% + 198px)',
-            border: 0,
-          }}
-          className="block"
         />
       ) : (
         <iframe
