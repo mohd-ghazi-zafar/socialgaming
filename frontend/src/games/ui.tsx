@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react'
+import { sfx } from './sfx'
 import { Bot, WifiOff, Crown, Coins, X, Smile } from 'lucide-react'
 import { avatarSrc, QUICK_EMOJI, QUICK_PHRASES, serverNow } from './gameSocket'
-import type { GamePlayer, GameResult, ServerGame } from './gameSocket'
+import type { GameContext, GameMode, GamePlayer, GameResult, GameRole, GameUpdate, ServerGame } from './gameSocket'
 
 export interface GameMeta {
   id: ServerGame
@@ -85,6 +86,101 @@ export const GAME_META: Record<ServerGame, GameMeta> = {
       'No playable card? Burn one. When your marbles are home you move your partner’s. First team with all 8 home wins.',
     ],
   },
+}
+
+// ------------------------------------------------------------------ modes
+
+export interface ModeMeta {
+  id: GameMode
+  label: string
+  short: string
+  desc: string
+  /** fixed seat count for this mode (undefined = game's seat options) */
+  seats?: number[]
+  teams?: boolean
+}
+
+/** Which modes are offered in the Game Center ('game') and inside voice rooms ('room'). Mirrors server MODE_RULES. */
+export const MODE_RULES: Record<GameContext, Record<ServerGame, GameMode[]>> = {
+  game: { ludo: ['normal'], chess: ['normal'], domino: ['normal', 'fasuly'], jakaro: ['normal', 'crazy'] },
+  room: { ludo: ['normal'], chess: ['normal'], domino: ['fasuly', 'fifty'], jakaro: ['normal', 'crazy'] },
+}
+
+export const MODE_META: Record<ServerGame, Partial<Record<GameMode, ModeMeta>>> = {
+  ludo: { normal: { id: 'normal', label: 'Classic', short: 'Classic', desc: 'Race all 4 tokens home' } },
+  chess: { normal: { id: 'normal', label: 'Classic', short: '10 min', desc: '1v1 with a 10-minute clock' } },
+  domino: {
+    normal: { id: 'normal', label: 'Normal', short: 'Normal', desc: 'Standard rules · first to 61' },
+    fasuly: { id: 'fasuly', label: 'Fasuly', short: '2 vs 2', desc: 'Partners sit opposite · team to 61', seats: [4], teams: true },
+    fifty: { id: 'fifty', label: '50', short: 'To 50', desc: 'Room match · first to 50 points' },
+  },
+  jakaro: {
+    normal: { id: 'normal', label: 'Normal', short: 'Normal', desc: 'Classic 2 vs 2 · 25 s turns', teams: true },
+    crazy: { id: 'crazy', label: 'Crazy', short: 'Jokers', desc: '2 Jokers play as any card · 15 s turns', teams: true },
+  },
+}
+
+export const modeLabel = (game: ServerGame, mode?: GameMode | null) => MODE_META[game]?.[mode || 'normal']?.label || 'Classic'
+
+export const GAME_ICON: Record<ServerGame, string> = { ludo: '🎲', chess: '♞', domino: '🁫', jakaro: '🃏' }
+
+export const ROLE_META: Record<GameRole, { label: string; color: string; icon: string }> = {
+  player: { label: 'Player', color: '#22c55e', icon: '🎮' },
+  umpire: { label: 'Umpire', color: '#f59e0b', icon: '🧑‍⚖️' },
+  viewer: { label: 'Viewer', color: '#38bdf8', icon: '👁' },
+}
+
+// ------------------------------------------------------------------ scoreboard
+
+export interface ScoreEntry {
+  seat: number
+  value: number
+  text: string
+}
+
+const CHESS_VALUE: Record<string, number> = { P: 1, N: 3, B: 3, R: 5, Q: 9, K: 0 }
+
+/** Live standings for the RESULT / SCOREBOARD strip (P1..P4). */
+export function scoreboard(u: GameUpdate): { entries: ScoreEntry[]; teams?: [number[], number[]]; teamText?: [string, string]; title: string } {
+  const v = u.view || {}
+  const n = u.seatsCount
+  const seats = Array.from({ length: n }, (_, s) => s)
+  switch (u.game) {
+    case 'ludo': {
+      const entries = seats.map((s) => {
+        const home = ((v.tokens?.[s] as number[]) || []).filter((p) => p >= 56).length
+        return { seat: s, value: home, text: `${home}/4` }
+      })
+      return { entries, title: 'Tokens home' }
+    }
+    case 'chess': {
+      const mat = (c: 'w' | 'b') => ((v.captured?.[c] as string[]) || []).reduce((a, p) => a + (CHESS_VALUE[p[1]] || 0), 0)
+      const entries = seats.map((s) => {
+        const m = mat(s === 0 ? 'w' : 'b')
+        return { seat: s, value: m, text: `+${m}` }
+      })
+      return { entries, title: 'Material' }
+    }
+    case 'domino': {
+      const entries = seats.map((s) => ({ seat: s, value: v.scores?.[s] ?? 0, text: `${v.scores?.[s] ?? 0}` }))
+      if (v.teams) {
+        const ts = (v.teamScores as number[]) || [0, 0]
+        return { entries, teams: [[0, 2], [1, 3]], teamText: [`${ts[0]}`, `${ts[1]}`], title: `Target ${v.target ?? ''}` }
+      }
+      return { entries, title: `Target ${v.target ?? ''}` }
+    }
+    case 'jakaro': {
+      const homeOf = (s: number) => ((v.marbles?.[s] as number[]) || []).filter((p) => p >= 76).length
+      const entries = seats.map((s) => ({ seat: s, value: homeOf(s), text: `${homeOf(s)}/4` }))
+      return {
+        entries,
+        teams: [[0, 2], [1, 3]],
+        teamText: [`${homeOf(0) + homeOf(2)}/8`, `${homeOf(1) + homeOf(3)}/8`],
+        title: 'Marbles home',
+      }
+    }
+  }
+  return { entries: [], title: '' }
 }
 
 export const SEAT_COLORS: Record<ServerGame, string[]> = {
@@ -320,19 +416,27 @@ export const ResultModal: React.FC<{
   mySeat: number
   colors: string[]
   teams?: boolean
-  onPlayAgain: () => void
+  onPlayAgain?: () => void
   onExit: () => void
-}> = ({ result, players, mySeat, colors, teams, onPlayAgain, onExit }) => {
-  const won = result.winners.includes(mySeat)
-  const reward = result.rewards?.[mySeat] || 0
-  const title = result.draw ? 'Draw' : won ? 'You Win!' : 'You Lose'
+  exitLabel?: string
+}> = ({ result, players, mySeat, colors, teams, onPlayAgain, onExit, exitLabel = 'Lobby' }) => {
+  const watching = mySeat < 0
+  const won = !watching && result.winners.includes(mySeat)
+  const reward = watching ? 0 : result.rewards?.[mySeat] || 0
+  const winnerNames = result.winners.map((s) => players[s]?.name).filter(Boolean).join(' & ')
+  const title = result.draw ? (result.winners.length ? 'Draw' : 'Match Over') : watching ? `${winnerNames || 'Winner'} wins!` : won ? 'You Win!' : 'You Lose'
+  useEffect(() => {
+    if (won || (watching && !result.draw)) sfx.win()
+    else if (!watching && !result.draw) sfx.lose()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   return (
     <div className="absolute inset-0 z-[80] flex items-center justify-center bg-black/70 p-5">
-      {won && <Confetti />}
+      {(won || (watching && !result.draw)) && <Confetti />}
       <div className="gc-pop-in relative w-full max-w-[340px] rounded-[28px] p-[3px]" style={{ background: 'linear-gradient(180deg,#ffe58a,#c58b1c)' }}>
         <div className="rounded-[26px] bg-gradient-to-b from-[#3b1a7a] to-[#1a0b3d] px-5 pb-5 pt-10 text-center">
           <div className="absolute -top-9 left-1/2 -translate-x-1/2 flex h-[72px] w-[72px] items-center justify-center rounded-full gc-gold-btn text-4xl">
-            {result.draw ? '🤝' : won ? '🏆' : '💔'}
+            {result.draw ? '🤝' : won || watching ? '🏆' : '💔'}
           </div>
           <h2 className="gc-gold-text text-3xl font-black tracking-tight">{title}</h2>
           <p className="mt-1 text-xs font-semibold text-purple-200/80">{result.reason}</p>
@@ -366,13 +470,15 @@ export const ResultModal: React.FC<{
             </div>
           )}
 
-          <div className="mt-5 grid grid-cols-2 gap-3">
+          <div className={`mt-5 grid gap-3 ${onPlayAgain ? 'grid-cols-2' : 'grid-cols-1'}`}>
             <button type="button" onClick={onExit} className="rounded-2xl gc-purple-btn py-3 text-sm font-black text-white transition">
-              Lobby
+              {exitLabel}
             </button>
-            <button type="button" onClick={onPlayAgain} className="rounded-2xl gc-gold-btn py-3 text-sm font-black transition">
-              Play Again
-            </button>
+            {onPlayAgain && (
+              <button type="button" onClick={onPlayAgain} className="rounded-2xl gc-gold-btn py-3 text-sm font-black transition">
+                Play Again
+              </button>
+            )}
           </div>
         </div>
       </div>

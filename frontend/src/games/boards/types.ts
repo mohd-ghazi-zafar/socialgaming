@@ -12,4 +12,6 @@ export interface BoardProps {
   onMove: (key: string) => void
   renderSeat: (seat: number, opts?: SeatOpts) => React.ReactNode
   toast: (text: string) => void
+  /** true when the local user is a viewer/umpire (u.mySeat === -1): board is read-only, no hand is shown */
+  spectator?: boolean
 }

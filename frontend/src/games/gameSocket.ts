@@ -2,6 +2,42 @@ import { getChatSocket } from '../services/chatSocket'
 import { getAuthToken, normalizeImageUrl } from '../services/api'
 
 export type ServerGame = 'ludo' | 'chess' | 'domino' | 'jakaro'
+/** normal everywhere; domino: fasuly (2v2) / fifty (to 50); jakaro: crazy (jokers, fast) */
+export type GameMode = 'normal' | 'fasuly' | 'fifty' | 'crazy'
+/** 'game' = Game Center tables, 'room' = tables inside a voice room */
+export type GameContext = 'game' | 'room'
+export type GameRole = 'player' | 'umpire' | 'viewer'
+
+export interface Watcher {
+  userId: string
+  name: string
+  avatar: string | null
+}
+
+export interface ChatMsg {
+  id: string
+  userId?: string
+  name?: string
+  avatar?: string | null
+  role?: GameRole
+  seat?: number
+  text: string
+  ts: number
+  system?: boolean
+}
+
+export interface RoomTable {
+  tableId: string
+  game: ServerGame
+  mode: GameMode
+  status: 'waiting' | 'playing' | 'finished'
+  seatsCount: number
+  players: (GamePlayer | null)[]
+  umpire: Watcher | null
+  viewers: number
+  code: string | null
+  createdAt: number
+}
 
 export interface GamePlayer {
   seat: number
@@ -23,6 +59,14 @@ export interface GameResult {
 export interface GameUpdate {
   tableId: string
   game: ServerGame
+  mode?: GameMode
+  context?: GameContext
+  roomId?: string | null
+  umpire?: Watcher | null
+  myRole?: GameRole
+  canSpeak?: boolean
+  viewers?: number
+  viewerList?: Watcher[]
   code: string | null
   private: boolean
   hostId: string
@@ -51,6 +95,8 @@ export interface Ack {
 
 const updateSubs = new Set<(u: GameUpdate) => void>()
 const emojiSubs = new Set<(e: { tableId: string; seat: number; emoji: string }) => void>()
+const chatSubs = new Set<(e: { tableId: string; msg: ChatMsg }) => void>()
+const closedSubs = new Set<(e: { tableId: string; reason: string }) => void>()
 let wired = false
 let helloPromise: Promise<Ack> | null = null
 let clockSkew = 0
@@ -67,6 +113,8 @@ function socket() {
       updateSubs.forEach((cb) => cb(u))
     })
     s.on('game:emoji', (e: any) => emojiSubs.forEach((cb) => cb(e)))
+    s.on('game:chat', (e: any) => chatSubs.forEach((cb) => cb(e)))
+    s.on('game:closed', (e: any) => closedSubs.forEach((cb) => cb(e)))
     // re-authenticate after every reconnect so the server re-attaches us to our table
     s.on('connect', () => {
       helloPromise = null
@@ -117,8 +165,32 @@ async function authed(event: string, payload: any = {}) {
   return call(event, payload)
 }
 
-export const quickMatch = (game: ServerGame, seats: number) => authed('game:quick', { game, seats })
-export const createTable = (game: ServerGame, seats: number) => authed('game:create', { game, seats })
+export const quickMatch = (game: ServerGame, seats: number, mode: GameMode = 'normal') => authed('game:quick', { game, seats, mode })
+export const createTable = (game: ServerGame, seats: number, mode: GameMode = 'normal', asUmpire = false) =>
+  authed('game:create', { game, seats, mode, asUmpire })
+/** public Game Center tables that can be watched */
+export const listLiveTables = (game?: ServerGame) => authed('game:live:list', { game })
+export const watchByCode = (code: string) => authed('game:watch', { code })
+
+// table voice (WebRTC signalling relayed by the game server) ------------------
+export interface VoicePeer {
+  userId: string
+  canSpeak: boolean
+  mic: boolean
+}
+export const voiceJoin = (tableId: string) => authed('game:voice:join', { tableId })
+export const voiceLeave = (tableId: string) => call('game:voice:leave', { tableId }, 3000)
+export const voiceSignal = (tableId: string, to: string, data: any) => call('game:voice:signal', { tableId, to, data })
+export const voiceMic = (tableId: string, on: boolean) => call('game:voice:mic', { tableId, on })
+
+/** subscribe to a raw game-socket event (voice signalling); also fires `connect` on reconnects */
+export function onGameEvent(event: string, cb: (e: any) => void) {
+  const s = socket()
+  s.on(event, cb)
+  return () => {
+    s.off(event, cb)
+  }
+}
 export const joinByCode = (code: string) => authed('game:join', { code })
 export const startTable = (tableId: string) => authed('game:start', { tableId })
 export const leaveTable = (tableId: string) => authed('game:leave', { tableId })
@@ -126,6 +198,33 @@ export const sendMove = (tableId: string, key: string) => authed('game:move', { 
 export const sendEmoji = (tableId: string, emoji: string) => authed('game:emoji', { tableId, emoji })
 export const resync = () => authed('game:resync')
 export const fetchStats = () => authed('game:stats')
+
+// room games ---------------------------------------------------------------
+export const createRoomTable = (roomId: string, game: ServerGame, mode: GameMode, asPlayer = false) =>
+  authed('game:room:create', { roomId, game, mode, asPlayer })
+export const listRoomTables = (roomId: string) => authed('game:room:list', { roomId })
+export const sitAtTable = (tableId: string) => authed('game:sit', { tableId })
+export const watchTable = (tableId: string) => authed('game:watch', { tableId })
+export const umpireAction = (tableId: string, action: 'start' | 'kick' | 'end', seat?: number) =>
+  authed('game:umpire', { tableId, action, seat })
+export const sendTableChat = (tableId: string, text: string) => authed('game:chat', { tableId, text })
+export const fetchTableChat = (tableId: string) => authed('game:chat:history', { tableId })
+
+export function onTableChat(cb: (e: { tableId: string; msg: ChatMsg }) => void) {
+  socket()
+  chatSubs.add(cb)
+  return () => {
+    chatSubs.delete(cb)
+  }
+}
+
+export function onTableClosed(cb: (e: { tableId: string; reason: string }) => void) {
+  socket()
+  closedSubs.add(cb)
+  return () => {
+    closedSubs.delete(cb)
+  }
+}
 
 export function onGameUpdate(cb: (u: GameUpdate) => void) {
   socket()

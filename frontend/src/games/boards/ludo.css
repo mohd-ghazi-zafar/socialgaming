@@ -1,0 +1,180 @@
+/* ===== Ludo — premium board, 3D dice, effects ===== */
+
+.ludo-stage {
+  perspective: 1100px;
+}
+.ludo-tilt {
+  transform: rotateX(7deg);
+  transform-origin: 50% 60%;
+}
+.ludo-frame {
+  border-radius: 22px;
+  padding: 7px;
+  background: linear-gradient(145deg, #fff1b8 0%, #f2c14e 22%, #b7791f 50%, #f6d77a 78%, #9a5b12 100%);
+  box-shadow:
+    0 18px 36px rgba(0, 0, 0, 0.55),
+    0 0 28px rgba(250, 204, 21, 0.25),
+    inset 0 1px 0 rgba(255, 255, 255, 0.7);
+}
+.ludo-frame-inner {
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: inset 0 0 0 2px rgba(80, 40, 0, 0.5), inset 0 6px 14px rgba(0, 0, 0, 0.25);
+}
+
+/* --- seats --- */
+.ludo-seat {
+  border-radius: 20px;
+  padding: 4px 6px;
+  transition: background 0.3s ease, box-shadow 0.3s ease, opacity 0.3s ease;
+}
+.ludo-seat-active {
+  background: radial-gradient(circle at 50% 40%, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.04));
+  box-shadow: 0 0 0 2px var(--seat), 0 0 18px var(--seat);
+}
+.ludo-seat-idle {
+  opacity: 0.8;
+}
+
+/* --- 3D dice --- */
+.ludo-dice {
+  position: relative;
+  perspective: 420px;
+  -webkit-tap-highlight-color: transparent;
+}
+.ludo-dice-tilt {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+  transform: rotateX(-16deg) rotateY(20deg);
+}
+.ludo-dice-bounce-a { animation: ludo-bounce-a 0.78s cubic-bezier(0.3, 0.7, 0.4, 1) both; }
+.ludo-dice-bounce-b { animation: ludo-bounce-b 0.78s cubic-bezier(0.3, 0.7, 0.4, 1) both; }
+@keyframes ludo-bounce-a {
+  0% { translate: 0 0; }
+  25% { translate: 0 -34%; }
+  50% { translate: 0 0; }
+  68% { translate: 0 -10%; }
+  84% { translate: 0 0; }
+  92% { translate: 0 -2%; }
+  100% { translate: 0 0; }
+}
+@keyframes ludo-bounce-b {
+  0% { translate: 0 0; }
+  25% { translate: 0 -34%; }
+  50% { translate: 0 0; }
+  68% { translate: 0 -10%; }
+  84% { translate: 0 0; }
+  92% { translate: 0 -2%; }
+  100% { translate: 0 0; }
+}
+.ludo-cube {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+  transition: transform 0.76s cubic-bezier(0.17, 0.84, 0.3, 1.06);
+  will-change: transform;
+}
+.ludo-face {
+  position: absolute;
+  inset: 0;
+  border-radius: 20%;
+  background: radial-gradient(circle at 30% 25%, #ffffff 0%, #f4f5fa 45%, #d5d9e6 100%);
+  box-shadow: inset 0 0 0 1px rgba(150, 160, 185, 0.6), inset 0 -3px 6px rgba(90, 100, 130, 0.25);
+  backface-visibility: hidden;
+}
+.ludo-pip {
+  position: absolute;
+  width: 19%;
+  height: 19%;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(circle at 35% 30%, #4b5563, #0b0f19 70%);
+  box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.6);
+}
+.ludo-pip-red {
+  background: radial-gradient(circle at 35% 30%, #fb7185, #9f1239 75%);
+  width: 26%;
+  height: 26%;
+}
+.ludo-dice-shadow {
+  position: absolute;
+  left: 12%;
+  right: 12%;
+  bottom: -14%;
+  height: 16%;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, rgba(0, 0, 0, 0.5), transparent 70%);
+}
+.ludo-dice-ring {
+  position: absolute;
+  inset: -26%;
+  border-radius: 50%;
+  pointer-events: none;
+  background: radial-gradient(circle, rgba(255, 214, 90, 0.45) 0%, rgba(255, 190, 40, 0.18) 45%, transparent 68%);
+  box-shadow: 0 0 0 3px rgba(255, 213, 79, 0.85), 0 0 22px 6px rgba(255, 196, 0, 0.55), inset 0 0 16px rgba(255, 220, 120, 0.6);
+  animation: ludo-ring 1.3s ease-in-out infinite;
+}
+.ludo-dice-ring::after {
+  content: '';
+  position: absolute;
+  inset: -10%;
+  border-radius: 50%;
+  border: 2px dashed rgba(255, 230, 150, 0.7);
+  animation: ludo-spin 6s linear infinite;
+}
+.ludo-dice-ring-soft {
+  position: absolute;
+  inset: -16%;
+  border-radius: 50%;
+  pointer-events: none;
+  box-shadow: 0 0 0 2px var(--ring), 0 0 14px var(--ring);
+  opacity: 0.75;
+}
+@keyframes ludo-ring {
+  0%, 100% { transform: scale(0.96); opacity: 0.85; }
+  50% { transform: scale(1.06); opacity: 1; }
+}
+@keyframes ludo-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* --- board effects (SVG; px = board units) --- */
+.ludo-particle {
+  animation: ludo-particle 0.85s cubic-bezier(0.2, 0.8, 0.3, 1) forwards;
+  transform-box: fill-box;
+}
+@keyframes ludo-particle {
+  0% { transform: translate(0, 0) scale(1); opacity: 1; }
+  100% { transform: translate(var(--dx), var(--dy)) scale(0.2); opacity: 0; }
+}
+.ludo-sparkle {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ludo-sparkle 1s ease-out forwards;
+}
+@keyframes ludo-sparkle {
+  0% { transform: translate(0, 0) scale(0) rotate(0deg); opacity: 1; }
+  60% { opacity: 1; }
+  100% { transform: translate(var(--dx), var(--dy)) scale(1.1) rotate(160deg); opacity: 0; }
+}
+.ludo-win-glow {
+  animation: ludo-win 1.2s ease-in-out infinite;
+}
+@keyframes ludo-win {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 0.9; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ludo-cube { transition-duration: 0.01s; }
+  .ludo-dice-bounce-a,
+  .ludo-dice-bounce-b,
+  .ludo-dice-ring,
+  .ludo-dice-ring::after,
+  .ludo-particle,
+  .ludo-sparkle,
+  .ludo-win-glow { animation: none; }
+  .ludo-particle,
+  .ludo-sparkle { opacity: 0; }
+}

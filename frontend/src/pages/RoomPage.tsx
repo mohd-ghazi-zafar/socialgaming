@@ -28,6 +28,7 @@ import {
   Maximize2,
   PictureInPicture2,
 } from 'lucide-react'
+import { RoomGames } from '../games/RoomGames'
 import {
   viewAllUsers,
   getAuthToken,
@@ -147,6 +148,8 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
   const [activeRoom, setActiveRoom] = useState<DynamicVoiceRoom | null>(null)
   const [seats, setSeats] = useState<SeatMember[]>([])
   const [isMicOn, setIsMicOn] = useState(false)
+  const [roomGamesOpen, setRoomGamesOpen] = useState(false)
+  const micBtnRef = useRef<HTMLButtonElement>(null)
   const [isCameraOn, setIsCameraOn] = useState(false)
   const [isSpeakerOn, setIsSpeakerOn] = useState(true)
   const [remoteVideoStreams, setRemoteVideoStreams] = useState<Record<string, MediaStream>>({})
@@ -2779,6 +2782,16 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
 
             <button
               type="button"
+              onClick={() => setRoomGamesOpen(true)}
+              className="w-9 h-9 rounded-full flex items-center justify-center cursor-pointer text-yellow-950 shadow-[0_0_12px_rgba(250,204,21,0.45)]"
+              style={{ background: 'linear-gradient(180deg,#ffe58a,#f5b437)' }}
+              title="Room games"
+            >
+              <Gamepad2 className="w-4 h-4" />
+            </button>
+
+            <button
+              type="button"
               onClick={async () => {
                 const next = !isMicOn
                 if (next) {
@@ -2909,6 +2922,7 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                   ? 'bg-[#00dfb6] text-[#06201a]'
                   : 'bg-[#0a2921] text-slate-300 border border-emerald-800/50'
                 }`}
+              ref={micBtnRef}
               title={isMicOn ? 'Mute Mic' : 'Unmute Mic'}
             >
               {isMicOn ? <Mic className="w-4 h-4" /> : <MicOff className="w-4 h-4" />}
@@ -2932,7 +2946,14 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
               <Gift className="w-4 h-4" />
             </button>
           </form>
-        </div>
+
+          {roomGamesOpen && (
+            <RoomGames
+              roomId={activeRoom.id}
+              onClose={() => setRoomGamesOpen(false)}
+              voice={{ on: isMicOn, toggle: () => micBtnRef.current?.click() }}
+            />
+          )}        </div>
       )}
     </div>
   )

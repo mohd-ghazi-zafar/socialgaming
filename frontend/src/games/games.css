@@ -129,3 +129,90 @@
 
 .gc-scroll-x { scrollbar-width: none; }
 .gc-scroll-x::-webkit-scrollbar { display: none; }
+
+/* ===== Premium table shell (header / scoreboard / arena / action bar) ===== */
+.gc-root { -webkit-tap-highlight-color: transparent; }
+
+.gc-icon-btn {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.05));
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  transition: transform 0.15s ease, background 0.2s ease;
+}
+.gc-icon-btn:hover { background: linear-gradient(180deg, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0.08)); }
+.gc-mic-on {
+  background: linear-gradient(180deg, #4ade80, #15803d);
+  border-color: rgba(187, 247, 208, 0.7);
+  box-shadow: 0 0 0 3px rgba(74, 222, 128, 0.25), 0 0 16px rgba(74, 222, 128, 0.55);
+}
+
+.gc-game-badge {
+  background: linear-gradient(180deg, rgba(25, 10, 60, 0.85), rgba(12, 5, 32, 0.85));
+  border: 1px solid rgba(250, 204, 21, 0.45);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4), 0 6px 18px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 236, 160, 0.2);
+}
+.gc-coin-pill {
+  background: linear-gradient(180deg, rgba(60, 30, 0, 0.75), rgba(30, 14, 0, 0.75));
+  border: 1px solid rgba(250, 204, 21, 0.55);
+  box-shadow: inset 0 1px 0 rgba(255, 230, 140, 0.25), 0 4px 12px rgba(0, 0, 0, 0.35);
+}
+
+.gc-frame,
+.gc-scoreboard,
+.gc-actionbar {
+  background: linear-gradient(180deg, rgba(40, 16, 86, 0.82), rgba(18, 7, 44, 0.88));
+  border: 1px solid rgba(250, 204, 21, 0.35);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 236, 160, 0.16);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.gc-score-chip {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  transition: background 0.3s ease, box-shadow 0.3s ease;
+}
+.gc-score-active {
+  background: color-mix(in srgb, var(--seat) 22%, transparent);
+  border-color: color-mix(in srgb, var(--seat) 70%, transparent);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--seat) 45%, transparent);
+}
+
+/* the gold-rimmed game arena that hosts every board */
+.gc-arena {
+  padding: 3px;
+  background: linear-gradient(140deg, #ffe58a 0%, #c58b1c 28%, #7e22ce 60%, #f5c74f 100%);
+  box-shadow: 0 0 22px rgba(168, 85, 247, 0.35), 0 14px 30px rgba(0, 0, 0, 0.5);
+}
+.gc-arena-inner {
+  background: radial-gradient(120% 90% at 50% 20%, rgba(76, 29, 149, 0.55), rgba(10, 4, 30, 0.92));
+  box-shadow: inset 0 0 30px rgba(0, 0, 0, 0.55);
+}
+.gc-bg-domino .gc-arena-inner { background: radial-gradient(120% 90% at 50% 30%, rgba(6, 78, 59, 0.6), rgba(2, 24, 18, 0.94)); }
+.gc-bg-chess .gc-arena-inner { background: radial-gradient(120% 90% at 50% 30%, rgba(49, 64, 94, 0.6), rgba(8, 12, 26, 0.94)); }
+
+.gc-sheet {
+  max-width: 471px;
+  background: linear-gradient(180deg, #2d1366 0%, #170838 100%);
+  border-top: 1px solid rgba(250, 204, 21, 0.4);
+  box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.55);
+}
+
+.gc-scroll-y { scrollbar-width: none; }
+.gc-scroll-y::-webkit-scrollbar { display: none; }
+
+/* lobby game tiles & mode pills */
+.gc-mode-pill {
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  transition: all 0.2s ease;
+}
+.gc-mode-pill[data-on='true'] {
+  background: linear-gradient(180deg, rgba(250, 204, 21, 0.25), rgba(197, 139, 28, 0.18));
+  border-color: rgba(250, 204, 21, 0.85);
+  box-shadow: 0 0 16px rgba(250, 204, 21, 0.3), inset 0 1px 0 rgba(255, 240, 180, 0.3);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gc-bob, .gc-glow, .gc-shine::after, .gc-radar::before, .gc-radar::after, .gc-dice-rolling { animation: none !important; }
+}
