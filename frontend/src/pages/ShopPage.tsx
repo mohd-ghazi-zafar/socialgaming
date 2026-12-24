@@ -28,6 +28,10 @@ interface CartItem {
 
 const CART_KEY = 'uada_shop_cart'
 
+function isVideoMediaUrl(url: string): boolean {
+  return /\.(mp4|webm|mov|mkv|ogg|m4v)(\?.*)?$/i.test(url)
+}
+
 function getProductMediaUrls(product: any): string[] {
   if (!Array.isArray(product?.media)) return []
   return product.media
@@ -267,7 +271,17 @@ export const ShopPage: React.FC<ShopPageProps> = ({ onClose }) => {
                 >
                   <div className="relative aspect-square bg-black/5 dark:bg-black/30 overflow-hidden">
                     {media[0] ? (
-                      <img src={media[0]} alt={p.name} className="w-full h-full object-cover" loading="lazy" />
+                      isVideoMediaUrl(media[0]) ? (
+                        <video
+                          src={media[0]}
+                          muted
+                          playsInline
+                          preload="metadata"
+                          className="w-full h-full object-cover bg-black"
+                        />
+                      ) : (
+                        <img src={media[0]} alt={p.name} className="w-full h-full object-cover" loading="lazy" />
+                      )
                     ) : (
                       <div className="w-full h-full flex items-center justify-center text-[var(--text-muted)]">
                         <Package className="w-7 h-7" />
@@ -334,7 +348,7 @@ export const ShopPage: React.FC<ShopPageProps> = ({ onClose }) => {
             >
               <div className="relative aspect-[4/3] bg-black/10 dark:bg-black/40 shrink-0">
                 {currentUrl ? (
-                  /\.(mp4|webm|ogg|mov)$/i.test(currentUrl) ? (
+                  /\.(mp4|webm|ogg|mov|mkv|m4v)(\?.*)?$/i.test(currentUrl) ? (
                     <video src={currentUrl} controls className="w-full h-full object-contain bg-black" />
                   ) : (
                     <img src={currentUrl} alt={activeProduct.name} className="w-full h-full object-contain" />
@@ -364,7 +378,11 @@ export const ShopPage: React.FC<ShopPageProps> = ({ onClose }) => {
                         i === activeMediaIdx ? 'border-[var(--accent)]' : 'border-transparent opacity-60'
                       }`}
                     >
-                      <img src={u} alt="" className="w-full h-full object-cover" />
+                      {isVideoMediaUrl(u) ? (
+                        <video src={u} muted playsInline preload="metadata" className="w-full h-full object-cover bg-black" />
+                      ) : (
+                        <img src={u} alt="" className="w-full h-full object-cover" />
+                      )}
                     </button>
                   ))}
                 </div>

@@ -68,7 +68,7 @@ interface ProductFormState {
   is_active: boolean
   replace_media: boolean
   files: File[]
-  previews: string[]
+  previews: { url: string; isVideo: boolean }[]
 }
 
 const EMPTY_PRODUCT_FORM: ProductFormState = {
@@ -473,9 +473,16 @@ export const AdminDashboardPage: React.FC = () => {
   const openEditProduct = (p: any) => {
     const firstPrice = Array.isArray(p.pricing) && p.pricing.length > 0 ? p.pricing[0] : null
     const existingPreviews = Array.isArray(p.media)
-      ? p.media
-          .map((m: any) => normalizeImageUrl(typeof m === 'string' ? m : m?.url || m?.path))
-          .filter(Boolean) as string[]
+      ? (p.media
+          .map((m: any) => {
+            const url = normalizeImageUrl(typeof m === 'string' ? m : m?.url || m?.path)
+            if (!url) return null
+            const isVideo =
+              (typeof m === 'object' && m?.type === 'video') ||
+              /\.(mp4|webm|mov|mkv|ogg|m4v)(\?.*)?$/i.test(url)
+            return { url, isVideo }
+          })
+          .filter(Boolean) as { url: string; isVideo: boolean }[])
       : []
     setProductForm({
       product_uid: p.product_uid,
@@ -1484,15 +1491,29 @@ export const AdminDashboardPage: React.FC = () => {
             <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
               {filteredProducts.map((p) => {
                 const firstMedia = Array.isArray(p.media) && p.media.length > 0 ? p.media[0] : null
-                const img = normalizeImageUrl(
+                const mediaUrl = normalizeImageUrl(
                   typeof firstMedia === 'string' ? firstMedia : firstMedia?.url || firstMedia?.path
                 )
+                const isFirstVideo =
+                  Boolean(mediaUrl) &&
+                  ((typeof firstMedia === 'object' && firstMedia?.type === 'video') ||
+                    /\.(mp4|webm|mov|mkv|ogg|m4v)(\?.*)?$/i.test(mediaUrl || ''))
                 const priceObj = Array.isArray(p.pricing) && p.pricing.length > 0 ? p.pricing[0] : null
                 return (
                   <div key={p.product_uid} className={`rounded-2xl overflow-hidden flex flex-col ${card}`}>
                     <div className="aspect-[16/10] bg-black/5 dark:bg-black/30 overflow-hidden relative">
-                      {img ? (
-                        <img src={img} alt={p.name} className="w-full h-full object-cover" />
+                      {mediaUrl ? (
+                        isFirstVideo ? (
+                          <video
+                            src={mediaUrl}
+                            controls
+                            playsInline
+                            preload="metadata"
+                            className="w-full h-full object-cover bg-black"
+                          />
+                        ) : (
+                          <img src={mediaUrl} alt={p.name} className="w-full h-full object-cover" />
+                        )
                       ) : (
                         <div className={`w-full h-full flex items-center justify-center text-xs ${muted}`}>
                           No media
@@ -1596,9 +1617,20 @@ export const AdminDashboardPage: React.FC = () => {
               >
                 {productForm.previews.length > 0 ? (
                   <div className="flex flex-wrap gap-2 justify-center">
-                    {productForm.previews.map((url, idx) => (
-                      <img key={idx} src={url} alt="" className="w-16 h-16 rounded-lg object-cover" />
-                    ))}
+                    {productForm.previews.map((item, idx) =>
+                      item.isVideo ? (
+                        <video
+                          key={idx}
+                          src={item.url}
+                          muted
+                          playsInline
+                          preload="metadata"
+                          className="w-16 h-16 rounded-lg object-cover bg-black"
+                        />
+                      ) : (
+                        <img key={idx} src={item.url} alt="" className="w-16 h-16 rounded-lg object-cover" />
+                      )
+                    )}
                   </div>
                 ) : (
                   <div className={`flex flex-col items-center gap-1 py-2 text-xs ${muted}`}>
@@ -1618,7 +1650,10 @@ export const AdminDashboardPage: React.FC = () => {
                     setProductForm((prev) => ({
                       ...prev,
                       files,
-                      previews: files.map((f) => URL.createObjectURL(f)),
+                      previews: files.map((f) => ({
+                        url: URL.createObjectURL(f),
+                        isVideo: f.type.startsWith('video/'),
+                      })),
                     }))
                   }
                 }}
