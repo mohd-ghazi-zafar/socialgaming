@@ -65,6 +65,7 @@ export const MomentPage: React.FC = () => {
   const [isPosting, setIsPosting] = useState(false)
   const [activeCommentPostId, setActiveCommentPostId] = useState<string | null>(null)
   const [commentsList, setCommentsList] = useState<any[]>([])
+  const [lightboxImage, setLightboxImage] = useState<{ urls: string[]; index: number } | null>(null)
   const [editingPhotoIdx, setEditingPhotoIdx] = useState<number | null>(null)
   const [photoTransforms, setPhotoTransforms] = useState<
     Record<
@@ -869,37 +870,97 @@ export const MomentPage: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Post Image(s) */}
+                {/* Post Image(s) — Single or Responsive Grid */}
                 {postImgUrls.length === 1 && (
-                  <div className="w-full rounded-xl overflow-hidden bg-black/5 dark:bg-black/30">
+                  <button
+                    type="button"
+                    onClick={() => setLightboxImage({ urls: postImgUrls, index: 0 })}
+                    className="block w-full rounded-xl overflow-hidden bg-black/5 dark:bg-black/30 cursor-pointer"
+                  >
                     <img
                       src={postImgUrls[0]}
                       alt={post.caption || 'Moment photo'}
                       className="w-full h-auto max-h-[480px] object-contain mx-auto"
                       loading="lazy"
                     />
+                  </button>
+                )}
+                {postImgUrls.length === 2 && (
+                  <div className="grid grid-cols-2 gap-1.5 rounded-xl overflow-hidden">
+                    {postImgUrls.map((url, idx) => (
+                      <button
+                        key={`${post.id}-img-${idx}`}
+                        type="button"
+                        onClick={() => setLightboxImage({ urls: postImgUrls, index: idx })}
+                        className="relative aspect-[4/5] w-full overflow-hidden bg-black/5 dark:bg-black/30 cursor-pointer"
+                      >
+                        <img
+                          src={url}
+                          alt={`${post.caption || 'Moment photo'} ${idx + 1}`}
+                          className="w-full h-full object-cover hover:scale-[1.03] transition-transform duration-200"
+                          loading="lazy"
+                        />
+                      </button>
+                    ))}
                   </div>
                 )}
-                {postImgUrls.length > 1 && (
-                  <div className="relative w-full">
-                    <div className="flex overflow-x-auto snap-x snap-mandatory gap-2 no-scrollbar rounded-xl">
-                      {postImgUrls.map((url, idx) => (
-                        <div
-                          key={`${post.id}-img-${idx}`}
-                          className="relative w-full shrink-0 snap-center rounded-xl overflow-hidden bg-black/5 dark:bg-black/30"
-                        >
-                          <img
-                            src={url}
-                            alt={`${post.caption || 'Moment photo'} ${idx + 1}`}
-                            className="w-full h-auto max-h-[480px] object-contain mx-auto"
-                            loading="lazy"
-                          />
-                          <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full bg-black/60 text-white text-[10px] font-semibold backdrop-blur-xs">
-                            {idx + 1}/{postImgUrls.length}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
+                {postImgUrls.length === 3 && (
+                  <div className="grid grid-cols-2 grid-rows-2 gap-1.5 h-[280px] rounded-xl overflow-hidden">
+                    {postImgUrls.map((url, idx) => (
+                      <button
+                        key={`${post.id}-img-${idx}`}
+                        type="button"
+                        onClick={() => setLightboxImage({ urls: postImgUrls, index: idx })}
+                        className={`relative w-full h-full overflow-hidden bg-black/5 dark:bg-black/30 cursor-pointer ${
+                          idx === 0 ? 'row-span-2' : ''
+                        }`}
+                      >
+                        <img
+                          src={url}
+                          alt={`${post.caption || 'Moment photo'} ${idx + 1}`}
+                          className="w-full h-full object-cover hover:scale-[1.03] transition-transform duration-200"
+                          loading="lazy"
+                        />
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {postImgUrls.length === 4 && (
+                  <div className="grid grid-cols-2 gap-1.5 rounded-xl overflow-hidden">
+                    {postImgUrls.map((url, idx) => (
+                      <button
+                        key={`${post.id}-img-${idx}`}
+                        type="button"
+                        onClick={() => setLightboxImage({ urls: postImgUrls, index: idx })}
+                        className="relative aspect-square w-full overflow-hidden bg-black/5 dark:bg-black/30 cursor-pointer"
+                      >
+                        <img
+                          src={url}
+                          alt={`${post.caption || 'Moment photo'} ${idx + 1}`}
+                          className="w-full h-full object-cover hover:scale-[1.03] transition-transform duration-200"
+                          loading="lazy"
+                        />
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {postImgUrls.length >= 5 && (
+                  <div className="grid grid-cols-3 gap-1.5 rounded-xl overflow-hidden">
+                    {postImgUrls.map((url, idx) => (
+                      <button
+                        key={`${post.id}-img-${idx}`}
+                        type="button"
+                        onClick={() => setLightboxImage({ urls: postImgUrls, index: idx })}
+                        className="relative aspect-square w-full overflow-hidden bg-black/5 dark:bg-black/30 cursor-pointer"
+                      >
+                        <img
+                          src={url}
+                          alt={`${post.caption || 'Moment photo'} ${idx + 1}`}
+                          className="w-full h-full object-cover hover:scale-[1.03] transition-transform duration-200"
+                          loading="lazy"
+                        />
+                      </button>
+                    ))}
                   </div>
                 )}
 
@@ -1041,6 +1102,65 @@ export const MomentPage: React.FC = () => {
           }
         }}
       />
+      {/* Full-Screen Photo Lightbox */}
+      {lightboxImage && (
+        <div
+          className="fixed inset-0 z-[110] bg-black/95 flex flex-col items-center justify-center p-4"
+          onClick={() => setLightboxImage(null)}
+        >
+          <div className="w-full max-w-[471px] flex items-center justify-between mb-3 px-1" onClick={(e) => e.stopPropagation()}>
+            <span className="text-xs font-semibold text-white/80">
+              {lightboxImage.urls.length > 1
+                ? `${lightboxImage.index + 1} / ${lightboxImage.urls.length}`
+                : 'Photo'}
+            </span>
+            <button
+              type="button"
+              onClick={() => setLightboxImage(null)}
+              className="w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center cursor-pointer"
+              aria-label="Close photo"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+          <img
+            src={lightboxImage.urls[lightboxImage.index]}
+            alt="Full view"
+            onClick={(e) => e.stopPropagation()}
+            className="max-w-full max-h-[75vh] object-contain rounded-lg"
+          />
+          {lightboxImage.urls.length > 1 && (
+            <div className="flex items-center gap-3 mt-4" onClick={(e) => e.stopPropagation()}>
+              <button
+                type="button"
+                disabled={lightboxImage.index === 0}
+                onClick={() =>
+                  setLightboxImage((prev) =>
+                    prev ? { ...prev, index: Math.max(0, prev.index - 1) } : null
+                  )
+                }
+                className="px-4 py-1.5 rounded-full bg-white/15 text-white text-xs font-semibold disabled:opacity-30 cursor-pointer"
+              >
+                Prev
+              </button>
+              <button
+                type="button"
+                disabled={lightboxImage.index === lightboxImage.urls.length - 1}
+                onClick={() =>
+                  setLightboxImage((prev) =>
+                    prev
+                      ? { ...prev, index: Math.min(prev.urls.length - 1, prev.index + 1) }
+                      : null
+                  )
+                }
+                className="px-4 py-1.5 rounded-full bg-white/15 text-white text-xs font-semibold disabled:opacity-30 cursor-pointer"
+              >
+                Next
+              </button>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   )
 }
