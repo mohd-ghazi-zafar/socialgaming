@@ -10,6 +10,8 @@ import {
   Trash2,
   Loader2,
   Package,
+  Volume2,
+  VolumeX,
 } from 'lucide-react'
 import {
   getAuthToken,
@@ -72,6 +74,7 @@ export const ShopPage: React.FC<ShopPageProps> = ({ onClose }) => {
   const [selectedCategory, setSelectedCategory] = useState('All')
   const [activeProduct, setActiveProduct] = useState<any | null>(null)
   const [activeMediaIdx, setActiveMediaIdx] = useState(0)
+  const [productVideoMuted, setProductVideoMuted] = useState(false)
   const [cartOpen, setCartOpen] = useState(false)
   const [cartLoading, setCartLoading] = useState(false)
   const [buyNowSession, setBuyNowSession] = useState<any | null>(null)
@@ -474,14 +477,39 @@ export const ShopPage: React.FC<ShopPageProps> = ({ onClose }) => {
               <div className="relative aspect-[4/3] bg-black/10 dark:bg-black/40 shrink-0">
                 {currentUrl ? (
                   /\.(mp4|webm|ogg|mov|mkv|m4v)(\?.*)?$/i.test(currentUrl) ? (
-                    <video
-                      src={currentUrl}
-                      autoPlay
-                      loop
-                      muted
-                      playsInline
-                      className="w-full h-full object-contain bg-black"
-                    />
+                    <>
+                      <video
+                        key={currentUrl}
+                        src={currentUrl}
+                        autoPlay
+                        loop
+                        muted={productVideoMuted}
+                        playsInline
+                        onClick={() => setProductVideoMuted((m) => !m)}
+                        onCanPlay={(e) => {
+                          const v = e.currentTarget
+                          if (v.paused) {
+                            v.play().catch(() => {
+                              setProductVideoMuted(true)
+                              v.muted = true
+                              v.play().catch(() => { })
+                            })
+                          }
+                        }}
+                        className="w-full h-full object-contain bg-black cursor-pointer"
+                      />
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          setProductVideoMuted((m) => !m)
+                        }}
+                        className="absolute bottom-3 right-3 w-8 h-8 rounded-full bg-black/60 text-white flex items-center justify-center cursor-pointer backdrop-blur-sm"
+                        title={productVideoMuted ? 'Unmute' : 'Mute'}
+                      >
+                        {productVideoMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+                      </button>
+                    </>
                   ) : (
                     <img src={currentUrl} alt={activeProduct.name} className="w-full h-full object-contain" />
                   )
