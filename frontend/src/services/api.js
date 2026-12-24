@@ -1285,6 +1285,37 @@ export const adminDeleteRoomApi = (roomUid, token) => {
   return del(`${ADMIN_BASE_URL}/room/delete/${id(roomUid)}`, token);
 };
 
+// ==================== ADMIN PRODUCTS (/api/admin/products) ====================
+
+export const adminGetAllProductsApi = (token, params = {}) => {
+  const qs = new URLSearchParams();
+  if (params.search) qs.set('search', params.search);
+  if (params.category) qs.set('category', params.category);
+  if (params.country) qs.set('country', params.country);
+  if (params.product_type) qs.set('product_type', params.product_type);
+  if (params.is_active !== undefined && params.is_active !== '') qs.set('is_active', String(params.is_active));
+  if (params.limit) qs.set('limit', String(params.limit));
+  if (params.offset) qs.set('offset', String(params.offset));
+  const query = qs.toString() ? `?${qs.toString()}` : '';
+  return get(`${ADMIN_BASE_URL}/products/all${query}`, token);
+};
+
+export const adminGetProductByUidApi = (productUid, token) => {
+  return get(`${ADMIN_BASE_URL}/products/per/${id(productUid)}`, token);
+};
+
+export const adminCreateProductApi = (formData, token) => {
+  return post(`${ADMIN_BASE_URL}/products/create`, token, formData);
+};
+
+export const adminUpdateProductApi = (productUid, formData, token) => {
+  return put(`${ADMIN_BASE_URL}/products/update/${id(productUid)}`, token, formData);
+};
+
+export const adminDeleteProductApi = (productUid, token) => {
+  return del(`${ADMIN_BASE_URL}/products/delete/${id(productUid)}`, token);
+};
+
 // ============================================================
 // END OF API CLIENT
 // ============================================================

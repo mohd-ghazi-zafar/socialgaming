@@ -5,6 +5,7 @@ import {
   Flag,
   Radio,
   Image as ImageIcon,
+  ShoppingBag,
   Shield,
   LogOut,
   ArrowLeft,
@@ -25,14 +26,18 @@ import {
 import { useTheme } from '../services/themeContext'
 import {
   adminCreateBannerApi,
+  adminCreateProductApi,
   adminDeleteBannerApi,
+  adminDeleteProductApi,
   adminDeleteReportApi,
   adminDeleteRoomApi,
   adminEditBannerApi,
+  adminGetAllProductsApi,
   adminGetAllReportsApi,
   adminGetAllRoomsApi,
   adminGetAllUsersApi,
   adminToggleUserBanApi,
+  adminUpdateProductApi,
   adminUpdateReportStatusApi,
   adminUpdateRoomApi,
   clearStoredAuth,
@@ -44,7 +49,42 @@ import {
   setStoredAuth,
 } from '../services/api'
 
-type AdminTab = 'overview' | 'users' | 'reports' | 'rooms' | 'banners'
+type AdminTab = 'overview' | 'users' | 'reports' | 'rooms' | 'banners' | 'products'
+
+interface ProductFormState {
+  product_uid?: string
+  name: string
+  category: string
+  country: string
+  product_type: 'physical' | 'digital'
+  description: string
+  quantity: string
+  currency: string
+  price: string
+  discount: string
+  discount_type: 'flat' | 'percent'
+  is_active: boolean
+  replace_media: boolean
+  files: File[]
+  previews: string[]
+}
+
+const EMPTY_PRODUCT_FORM: ProductFormState = {
+  name: '',
+  category: '',
+  country: 'Saudi Arabia',
+  product_type: 'physical',
+  description: '',
+  quantity: '1',
+  currency: 'USD',
+  price: '',
+  discount: '0',
+  discount_type: 'percent',
+  is_active: true,
+  replace_media: false,
+  files: [],
+  previews: [],
+}
 
 interface BannerFormState {
   id?: number | string
@@ -93,16 +133,23 @@ export const AdminDashboardPage: React.FC = () => {
   const [reports, setReports] = useState<any[]>([])
   const [rooms, setRooms] = useState<any[]>([])
   const [banners, setBanners] = useState<any[]>([])
+  const [products, setProducts] = useState<any[]>([])
 
   // Filters
   const [userSearch, setUserSearch] = useState('')
   const [roomSearch, setRoomSearch] = useState('')
+  const [productSearch, setProductSearch] = useState('')
   const [reportFilter, setReportFilter] = useState<'all' | 'pending' | 'resolved' | 'dismissed'>('all')
 
   // Banner modal
   const [bannerModalOpen, setBannerModalOpen] = useState(false)
   const [bannerForm, setBannerForm] = useState<BannerFormState>(EMPTY_BANNER_FORM)
   const [bannerSaving, setBannerSaving] = useState(false)
+
+  // Product modal
+  const [productModalOpen, setProductModalOpen] = useState(false)
+  const [productForm, setProductForm] = useState<ProductFormState>(EMPTY_PRODUCT_FORM)
+  const [productSaving, setProductSaving] = useState(false)
 
   const showToast = useCallback((msg: string) => {
     setToast(msg)
@@ -114,11 +161,12 @@ export const AdminDashboardPage: React.FC = () => {
     setLoading(true)
     setErrorMsg(null)
     try {
-      const [uRes, rRes, rmRes, bRes] = await Promise.allSettled([
+      const [uRes, rRes, rmRes, bRes, pRes] = await Promise.allSettled([
         adminGetAllUsersApi(auth.token),
         adminGetAllReportsApi(auth.token),
         adminGetAllRoomsApi(auth.token),
         getAllBannersApi(auth.token),
+        adminGetAllProductsApi(auth.token, { limit: 100 }),
       ])
 
       const errors: string[] = []
@@ -148,6 +196,13 @@ export const AdminDashboardPage: React.FC = () => {
         setBanners(Array.isArray(list) ? list : [])
       } else {
         errors.push(`Banners: ${bRes.reason?.message || 'failed'}`)
+      }
+
+      if (pRes.status === 'fulfilled') {
+        const list = pRes.value?.products || pRes.value?.data || (Array.isArray(pRes.value) ? pRes.value : [])
+        setProducts(Array.isArray(list) ? list : [])
+      } else {
+        errors.push(`Products: ${pRes.reason?.message || 'failed'}`)
       }
 
       if (errors.length > 0) setErrorMsg(errors.join(' · '))
@@ -188,6 +243,7 @@ export const AdminDashboardPage: React.FC = () => {
     setReports([])
     setRooms([])
     setBanners([])
+    setProducts([])
   }
 
   // Actions
@@ -326,6 +382,106 @@ export const AdminDashboardPage: React.FC = () => {
     }
   }
 
+  // Product actions
+  const openCreateProduct = () => {
+    setProductForm(EMPTY_PRODUCT_FORM)
+    setProductModalOpen(true)
+  }
+
+  const openEditProduct = (p: any) => {
+    const firstPrice = Array.isArray(p.pricing) && p.pricing.length > 0 ? p.pricing[0] : null
+    const existingPreviews = Array.isArray(p.media)
+      ? p.media
+          .map((m: any) => normalizeImageUrl(typeof m === 'string' ? m : m?.url || m?.path))
+          .filter(Boolean) as string[]
+      : []
+    setProductForm({
+      product_uid: p.product_uid,
+      name: p.name || '',
+      category: p.category || '',
+      country: p.country || 'Saudi Arabia',
+      product_type: p.product_type === 'digital' ? 'digital' : 'physical',
+      description: p.description || '',
+      quantity: String(p.quantity ?? 0),
+      currency: firstPrice?.currency || 'USD',
+      price: firstPrice?.price !== undefined ? String(firstPrice.price) : '',
+      discount: firstPrice?.discount !== undefined ? String(firstPrice.discount) : '0',
+      discount_type: firstPrice?.discount_type === 'flat' ? 'flat' : 'percent',
+      is_active: p.is_active !== false,
+      replace_media: false,
+      files: [],
+      previews: existingPreviews,
+    })
+    setProductModalOpen(true)
+  }
+
+  const handleSaveProduct = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!auth?.token) return
+    if (!productForm.name.trim() || !productForm.category.trim() || !productForm.country.trim()) {
+      showToast('Name, category, and country are required')
+      return
+    }
+    const priceNum = Number(productForm.price)
+    if (!productForm.price || Number.isNaN(priceNum) || priceNum < 0) {
+      showToast('Please enter a valid price')
+      return
+    }
+    setProductSaving(true)
+    try {
+      const fd = new FormData()
+      fd.append('name', productForm.name.trim())
+      fd.append('category', productForm.category.trim())
+      fd.append('country', productForm.country.trim())
+      fd.append('product_type', productForm.product_type)
+      fd.append('description', productForm.description.trim())
+      fd.append('quantity', String(Math.max(0, Math.floor(Number(productForm.quantity) || 0))))
+      fd.append('is_active', String(productForm.is_active))
+      fd.append(
+        'pricing',
+        JSON.stringify([
+          {
+            currency: productForm.currency.trim().toUpperCase() || 'USD',
+            price: priceNum,
+            discount: Math.max(0, Number(productForm.discount) || 0),
+            discount_type: productForm.discount_type,
+          },
+        ])
+      )
+      if (productForm.product_uid && productForm.replace_media) {
+        fd.append('replace_media', 'true')
+      }
+      productForm.files.forEach((f) => fd.append('media', f))
+
+      if (productForm.product_uid) {
+        await adminUpdateProductApi(productForm.product_uid, fd, auth.token)
+        showToast('Product updated')
+      } else {
+        await adminCreateProductApi(fd, auth.token)
+        showToast('Product created')
+      }
+      setProductModalOpen(false)
+      setProductForm(EMPTY_PRODUCT_FORM)
+      loadAll()
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to save product')
+    } finally {
+      setProductSaving(false)
+    }
+  }
+
+  const handleDeleteProduct = async (productUid: string, name?: string) => {
+    if (!auth?.token) return
+    if (!window.confirm(`Delete product "${name || productUid}"?`)) return
+    try {
+      await adminDeleteProductApi(productUid, auth.token)
+      setProducts((prev) => prev.filter((p) => p.product_uid !== productUid))
+      showToast(`Deleted ${name || productUid}`)
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to delete product')
+    }
+  }
+
   // Computed lists
   const pendingReportsCount = useMemo(
     () => reports.filter((r) => (r.status || 'pending').toLowerCase() === 'pending').length,
@@ -366,6 +522,18 @@ export const AdminDashboardPage: React.FC = () => {
     if (reportFilter === 'all') return reports
     return reports.filter((r) => (r.status || 'pending').toLowerCase() === reportFilter)
   }, [reports, reportFilter])
+
+  const filteredProducts = useMemo(() => {
+    const q = productSearch.trim().toLowerCase()
+    if (!q) return products
+    return products.filter(
+      (p) =>
+        String(p.name || '').toLowerCase().includes(q) ||
+        String(p.product_uid || '').toLowerCase().includes(q) ||
+        String(p.category || '').toLowerCase().includes(q) ||
+        String(p.country || '').toLowerCase().includes(q)
+    )
+  }, [products, productSearch])
 
   // Theme tokens
   const surface = isDark ? 'bg-[#0b1210] text-slate-100' : 'bg-[#F4F6F9] text-slate-900'
@@ -455,6 +623,7 @@ export const AdminDashboardPage: React.FC = () => {
     },
     { id: 'rooms', label: 'Rooms', icon: <Radio className="w-4 h-4" />, badge: rooms.length || undefined },
     { id: 'banners', label: 'Banners', icon: <ImageIcon className="w-4 h-4" />, badge: banners.length || undefined },
+    { id: 'products', label: 'Products', icon: <ShoppingBag className="w-4 h-4" />, badge: products.length || undefined },
   ]
 
   return (
@@ -593,6 +762,16 @@ export const AdminDashboardPage: React.FC = () => {
               >
                 <Plus className="w-3.5 h-3.5" />
                 New Banner
+              </button>
+            )}
+            {tab === 'products' && (
+              <button
+                type="button"
+                onClick={openCreateProduct}
+                className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#007AFF] hover:bg-[#0066D6] text-white text-xs font-bold cursor-pointer shadow-xs"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                New Product
               </button>
             )}
           </div>
@@ -1069,7 +1248,327 @@ export const AdminDashboardPage: React.FC = () => {
             )}
           </div>
         )}
+        {/* PRODUCTS */}
+        {tab === 'products' && (
+          <div className="space-y-4">
+            <div className={`rounded-2xl p-3.5 flex items-center gap-2 ${card}`}>
+              <div className="relative flex-1 max-w-sm">
+                <Search className={`w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 ${muted}`} />
+                <input
+                  type="text"
+                  value={productSearch}
+                  onChange={(e) => setProductSearch(e.target.value)}
+                  placeholder="Search name, UID, category, or country..."
+                  className={`w-full rounded-xl pl-9 pr-3 py-2 text-xs outline-none ${inputCls}`}
+                />
+              </div>
+              <span className={`text-xs font-semibold ${muted}`}>{filteredProducts.length} products</span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+              {filteredProducts.map((p) => {
+                const firstMedia = Array.isArray(p.media) && p.media.length > 0 ? p.media[0] : null
+                const img = normalizeImageUrl(
+                  typeof firstMedia === 'string' ? firstMedia : firstMedia?.url || firstMedia?.path
+                )
+                const priceObj = Array.isArray(p.pricing) && p.pricing.length > 0 ? p.pricing[0] : null
+                return (
+                  <div key={p.product_uid} className={`rounded-2xl overflow-hidden flex flex-col ${card}`}>
+                    <div className="aspect-[16/10] bg-black/5 dark:bg-black/30 overflow-hidden relative">
+                      {img ? (
+                        <img src={img} alt={p.name} className="w-full h-full object-cover" />
+                      ) : (
+                        <div className={`w-full h-full flex items-center justify-center text-xs ${muted}`}>
+                          No media
+                        </div>
+                      )}
+                      <span
+                        className={`absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                          p.is_active !== false
+                            ? 'bg-emerald-500/90 text-white'
+                            : 'bg-slate-600/90 text-white'
+                        }`}
+                      >
+                        {p.is_active !== false ? 'Active' : 'Hidden'}
+                      </span>
+                    </div>
+                    <div className="p-4 flex-1 flex flex-col gap-2">
+                      <div>
+                        <div className="text-sm font-black truncate">{p.name}</div>
+                        <div className={`text-[11px] font-mono ${muted}`}>
+                          {p.product_uid} · {p.category} · {p.country}
+                        </div>
+                      </div>
+                      <div className="flex items-center justify-between text-xs pt-1">
+                        <span className="font-black text-[#007AFF]">
+                          {priceObj
+                            ? `${priceObj.currency} ${priceObj.final_price ?? priceObj.price}`
+                            : 'No price'}
+                          {priceObj && Number(priceObj.discount) > 0 && (
+                            <span className={`ml-1.5 text-[10px] line-through font-normal ${muted}`}>
+                              {priceObj.price}
+                            </span>
+                          )}
+                        </span>
+                        <span className={`text-[11px] font-semibold ${muted}`}>
+                          Qty: {p.quantity ?? 0} · {p.product_type || 'physical'}
+                        </span>
+                      </div>
+                      <div className="mt-auto pt-2 flex items-center gap-2 border-t border-black/5 dark:border-white/10">
+                        <button
+                          type="button"
+                          onClick={() => openEditProduct(p)}
+                          className={`flex-1 py-1.5 rounded-lg text-xs font-bold cursor-pointer ${
+                            isDark ? 'bg-white/10 text-white' : 'bg-slate-100 text-slate-700'
+                          }`}
+                        >
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteProduct(p.product_uid, p.name)}
+                          className="p-1.5 rounded-lg bg-rose-500/15 text-rose-500 cursor-pointer"
+                          title="Delete product"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )
+              })}
+              {filteredProducts.length === 0 && (
+                <div className={`col-span-full rounded-2xl p-10 text-center text-xs ${card} ${muted}`}>
+                  No products yet. Click <strong>New Product</strong> to add one.
+                </div>
+              )}
+            </div>
+          </div>
+        )}
       </main>
+
+      {/* Product Create/Edit Modal */}
+      {productModalOpen && (
+        <div
+          className="fixed inset-0 z-[110] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto"
+          onClick={() => setProductModalOpen(false)}
+        >
+          <form
+            onSubmit={handleSaveProduct}
+            onClick={(e) => e.stopPropagation()}
+            className={`w-full max-w-lg rounded-3xl p-5 space-y-3.5 my-auto ${card}`}
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-black">
+                {productForm.product_uid ? `Edit ${productForm.product_uid}` : 'Create Product'}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setProductModalOpen(false)}
+                className="p-1.5 rounded-full hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Media upload */}
+            <label className="block cursor-pointer">
+              <div
+                className={`rounded-2xl border-2 border-dashed p-3 flex flex-col items-center justify-center gap-2 ${
+                  isDark ? 'border-white/20 bg-white/5' : 'border-slate-300 bg-slate-50'
+                }`}
+              >
+                {productForm.previews.length > 0 ? (
+                  <div className="flex flex-wrap gap-2 justify-center">
+                    {productForm.previews.map((url, idx) => (
+                      <img key={idx} src={url} alt="" className="w-16 h-16 rounded-lg object-cover" />
+                    ))}
+                  </div>
+                ) : (
+                  <div className={`flex flex-col items-center gap-1 py-2 text-xs ${muted}`}>
+                    <Upload className="w-5 h-5" />
+                    <span>Upload up to 6 product images / videos</span>
+                  </div>
+                )}
+              </div>
+              <input
+                type="file"
+                accept="image/*,video/*"
+                multiple
+                className="hidden"
+                onChange={(e) => {
+                  const files = Array.from(e.target.files || []).slice(0, 6)
+                  if (files.length > 0) {
+                    setProductForm((prev) => ({
+                      ...prev,
+                      files,
+                      previews: files.map((f) => URL.createObjectURL(f)),
+                    }))
+                  }
+                }}
+              />
+            </label>
+
+            {productForm.product_uid && (
+              <label className="flex items-center gap-2 text-xs font-semibold cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={productForm.replace_media}
+                  onChange={(e) => setProductForm((p) => ({ ...p, replace_media: e.target.checked }))}
+                />
+                <span>Replace existing media on upload</span>
+              </label>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className={`block text-[11px] font-bold mb-1 ${muted}`}>Name *</label>
+                <input
+                  type="text"
+                  value={productForm.name}
+                  onChange={(e) => setProductForm((p) => ({ ...p, name: e.target.value }))}
+                  placeholder="Pro Domino Set"
+                  className={`w-full rounded-xl px-3 py-2 text-xs outline-none ${inputCls}`}
+                />
+              </div>
+              <div>
+                <label className={`block text-[11px] font-bold mb-1 ${muted}`}>Category *</label>
+                <input
+                  type="text"
+                  value={productForm.category}
+                  onChange={(e) => setProductForm((p) => ({ ...p, category: e.target.value }))}
+                  placeholder="Board Games"
+                  className={`w-full rounded-xl px-3 py-2 text-xs outline-none ${inputCls}`}
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2.5">
+              <div>
+                <label className={`block text-[11px] font-bold mb-1 ${muted}`}>Country *</label>
+                <input
+                  type="text"
+                  value={productForm.country}
+                  onChange={(e) => setProductForm((p) => ({ ...p, country: e.target.value }))}
+                  className={`w-full rounded-xl px-3 py-2 text-xs outline-none ${inputCls}`}
+                />
+              </div>
+              <div>
+                <label className={`block text-[11px] font-bold mb-1 ${muted}`}>Type</label>
+                <select
+                  value={productForm.product_type}
+                  onChange={(e) =>
+                    setProductForm((p) => ({ ...p, product_type: e.target.value as 'physical' | 'digital' }))
+                  }
+                  className={`w-full rounded-xl px-3 py-2 text-xs outline-none ${inputCls}`}
+                >
+                  <option value="physical">physical</option>
+                  <option value="digital">digital</option>
+                </select>
+              </div>
+              <div>
+                <label className={`block text-[11px] font-bold mb-1 ${muted}`}>Quantity</label>
+                <input
+                  type="number"
+                  min={0}
+                  value={productForm.quantity}
+                  onChange={(e) => setProductForm((p) => ({ ...p, quantity: e.target.value }))}
+                  className={`w-full rounded-xl px-3 py-2 text-xs outline-none ${inputCls}`}
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-4 gap-2">
+              <div>
+                <label className={`block text-[11px] font-bold mb-1 ${muted}`}>Currency</label>
+                <input
+                  type="text"
+                  value={productForm.currency}
+                  onChange={(e) => setProductForm((p) => ({ ...p, currency: e.target.value }))}
+                  placeholder="USD"
+                  className={`w-full rounded-xl px-2.5 py-2 text-xs outline-none ${inputCls}`}
+                />
+              </div>
+              <div>
+                <label className={`block text-[11px] font-bold mb-1 ${muted}`}>Price *</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min={0}
+                  value={productForm.price}
+                  onChange={(e) => setProductForm((p) => ({ ...p, price: e.target.value }))}
+                  placeholder="29.99"
+                  className={`w-full rounded-xl px-2.5 py-2 text-xs outline-none ${inputCls}`}
+                />
+              </div>
+              <div>
+                <label className={`block text-[11px] font-bold mb-1 ${muted}`}>Discount</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min={0}
+                  value={productForm.discount}
+                  onChange={(e) => setProductForm((p) => ({ ...p, discount: e.target.value }))}
+                  className={`w-full rounded-xl px-2.5 py-2 text-xs outline-none ${inputCls}`}
+                />
+              </div>
+              <div>
+                <label className={`block text-[11px] font-bold mb-1 ${muted}`}>Type</label>
+                <select
+                  value={productForm.discount_type}
+                  onChange={(e) =>
+                    setProductForm((p) => ({ ...p, discount_type: e.target.value as 'flat' | 'percent' }))
+                  }
+                  className={`w-full rounded-xl px-2 py-2 text-xs outline-none ${inputCls}`}
+                >
+                  <option value="percent">%</option>
+                  <option value="flat">flat</option>
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label className={`block text-[11px] font-bold mb-1 ${muted}`}>Description</label>
+              <textarea
+                rows={2}
+                value={productForm.description}
+                onChange={(e) => setProductForm((p) => ({ ...p, description: e.target.value }))}
+                placeholder="Optional product details..."
+                className={`w-full rounded-xl px-3 py-2 text-xs outline-none resize-none ${inputCls}`}
+              />
+            </div>
+
+            <label className="flex items-center gap-2 text-xs font-bold cursor-pointer">
+              <input
+                type="checkbox"
+                checked={productForm.is_active}
+                onChange={(e) => setProductForm((p) => ({ ...p, is_active: e.target.checked }))}
+              />
+              <span>Active (visible in store)</span>
+            </label>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setProductModalOpen(false)}
+                className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer ${
+                  isDark ? 'bg-white/10 text-slate-200' : 'bg-slate-100 text-slate-700'
+                }`}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={productSaving}
+                className="px-4 py-2 rounded-xl bg-[#007AFF] hover:bg-[#0066D6] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                {productSaving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                {productForm.product_uid ? 'Save Changes' : 'Create Product'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
 
       {/* Banner Create/Edit Modal */}
       {bannerModalOpen && (
