@@ -1228,6 +1228,10 @@ export const postMomentCommentApi = (momentId, content, token) => {
   return post(`${MOMENT_BASE_URL}/moments/${id(momentId)}/comments`, token, { content, comment: content });
 };
 
+export const deleteMomentCommentApi = (commentId, token) => {
+  return del(`${MOMENT_BASE_URL}/moments/comments/${id(commentId)}`, token);
+};
+
 // ============================================================
 // END OF API CLIENT
 // ============================================================

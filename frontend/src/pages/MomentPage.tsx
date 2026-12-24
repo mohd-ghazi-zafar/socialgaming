@@ -25,12 +25,29 @@ import {
   reactToMoment,
   getMomentCommentsApi,
   postMomentCommentApi,
+  deleteMomentCommentApi,
   removeMoment,
   getAuthToken,
   getStoredAuth,
   normalizeImageUrl,
   sendFollowRequest,
 } from '../services/api'
+import { getChatSocket } from '../services/chatSocket'
+
+function formatRelativeTime(dateStr?: string): string {
+  if (!dateStr) return 'Recently'
+  const ts = new Date(dateStr).getTime()
+  if (Number.isNaN(ts)) return 'Recently'
+  const diffSec = Math.floor((Date.now() - ts) / 1000)
+  if (diffSec < 60) return 'Just now'
+  const diffMin = Math.floor(diffSec / 60)
+  if (diffMin < 60) return `${diffMin}m ago`
+  const diffHr = Math.floor(diffMin / 60)
+  if (diffHr < 24) return `${diffHr}h ago`
+  const diffDay = Math.floor(diffHr / 24)
+  if (diffDay < 7) return `${diffDay}d ago`
+  return new Date(ts).toLocaleDateString([], { month: 'short', day: 'numeric' })
+}
 
 interface MomentItem {
   id: number
@@ -65,7 +82,13 @@ export const MomentPage: React.FC = () => {
   const [isPosting, setIsPosting] = useState(false)
   const [activeCommentPostId, setActiveCommentPostId] = useState<string | null>(null)
   const [commentsList, setCommentsList] = useState<any[]>([])
+  const [commentsLoading, setCommentsLoading] = useState(false)
+  const [commentsError, setCommentsError] = useState<string | null>(null)
+  const [expandedCaptions, setExpandedCaptions] = useState<Record<number, boolean>>({})
+  const [heartBurstId, setHeartBurstId] = useState<number | null>(null)
   const [lightboxImage, setLightboxImage] = useState<{ urls: string[]; index: number } | null>(null)
+  const lightboxTouchStartX = useRef<number | null>(null)
+  const lastImageTapRef = useRef<{ id: number; ts: number }>({ id: -1, ts: 0 })
   const [editingPhotoIdx, setEditingPhotoIdx] = useState<number | null>(null)
   const [photoTransforms, setPhotoTransforms] = useState<
     Record<
@@ -126,6 +149,97 @@ export const MomentPage: React.FC = () => {
   useEffect(() => {
     loadMoments()
   }, [activeSubTab])
+
+  // Real-time Socket.IO sync for new moments & live comments
+  useEffect(() => {
+    const socket = getChatSocket()
+    if (!socket) return
+
+    const onMomentCreated = (moment: any) => {
+      if (!moment?.id) return
+      setMoments((prev) => {
+        if (prev.some((m) => Number(m.id) === Number(moment.id))) return prev
+        return [moment, ...prev]
+      })
+    }
+
+    const onCommentAdded = (payload: any) => {
+      const mId = Number(payload?.moment_id)
+      const c = payload?.comment
+      if (!mId || !c) return
+      setMoments((prev) =>
+        prev.map((m) =>
+          Number(m.id) === mId
+            ? { ...m, total_comments: Number((m as any).total_comments || 0) + 1 }
+            : m
+        )
+      )
+      setActiveCommentPostId((openId) => {
+        if (openId && Number(openId) === mId) {
+          setCommentsList((prev) => {
+            if (prev.some((item) => String(item.id) === String(c.id))) return prev
+            return [
+              ...prev,
+              {
+                id: String(c.id),
+                userId: Number(c.user_id || 0),
+                authorName: c.user_name || 'Player',
+                authorAvatar: normalizeImageUrl(c.user_profile_image || c.profile_image) || '/avatars/glasses-boy.webp',
+                text: c.comment || c.content || '',
+                createdAt: formatRelativeTime(c.created_at),
+                likesCount: 0,
+                isLiked: false,
+              },
+            ]
+          })
+        }
+        return openId
+      })
+    }
+
+    const onCommentDeleted = (payload: any) => {
+      const mId = Number(payload?.moment_id)
+      const cId = String(payload?.comment_id || '')
+      if (!cId) return
+      setCommentsList((prev) => prev.filter((item) => String(item.id) !== cId))
+      if (mId) {
+        setMoments((prev) =>
+          prev.map((m) =>
+            Number(m.id) === mId
+              ? { ...m, total_comments: Math.max(0, Number((m as any).total_comments || 0) - 1) }
+              : m
+          )
+        )
+      }
+    }
+
+    socket.on('moment_created', onMomentCreated)
+    socket.on('moment_comment_added', onCommentAdded)
+    socket.on('moment_comment_deleted', onCommentDeleted)
+    return () => {
+      socket.off('moment_created', onMomentCreated)
+      socket.off('moment_comment_added', onCommentAdded)
+      socket.off('moment_comment_deleted', onCommentDeleted)
+    }
+  }, [])
+
+  // Keyboard support for full-screen lightbox
+  useEffect(() => {
+    if (!lightboxImage) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setLightboxImage(null)
+      if (e.key === 'ArrowLeft') {
+        setLightboxImage((prev) => (prev ? { ...prev, index: Math.max(0, prev.index - 1) } : null))
+      }
+      if (e.key === 'ArrowRight') {
+        setLightboxImage((prev) =>
+          prev ? { ...prev, index: Math.min(prev.urls.length - 1, prev.index + 1) } : null
+        )
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [lightboxImage])
 
   // Handle Multi-Image Selection (up to 9 photos)
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -711,32 +825,27 @@ export const MomentPage: React.FC = () => {
         </form>
       )}
 
-      {/* Skeleton Moments Feed Loading */}
+      {/* Skeleton Moments Feed Loading (Theme-Aware) */}
       {isLoading && (
         <div className="space-y-3 p-3">
           {[1, 2].map((i) => (
             <div
               key={i}
-              className="bg-[#0c1f1b]/90 border border-emerald-900/30 rounded-2xl p-3.5 shadow-sm space-y-3 animate-pulse"
+              className="neu-card rounded-2xl p-4 space-y-3 animate-pulse"
             >
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2.5">
-                  <div className="w-10 h-10 rounded-full bg-emerald-950/70 border border-emerald-800/40 shrink-0" />
+                  <div className="w-10 h-10 rounded-full bg-black/10 dark:bg-white/10 shrink-0" />
                   <div className="space-y-1.5">
-                    <div className="h-3.5 bg-emerald-900/50 rounded-md w-28" />
-                    <div className="h-2.5 bg-emerald-900/30 rounded-md w-16" />
+                    <div className="h-3.5 bg-black/10 dark:bg-white/10 rounded-md w-28" />
+                    <div className="h-2.5 bg-black/5 dark:bg-white/5 rounded-md w-16" />
                   </div>
                 </div>
-                <div className="h-3 w-8 bg-emerald-900/30 rounded-md" />
+                <div className="h-3 w-10 bg-black/5 dark:bg-white/5 rounded-md" />
               </div>
+              <div className="w-full h-48 bg-black/5 dark:bg-white/5 rounded-xl" />
               <div className="space-y-1.5">
-                <div className="h-3 bg-emerald-900/40 rounded-md w-3/4" />
-                <div className="h-3 bg-emerald-900/30 rounded-md w-1/2" />
-              </div>
-              <div className="w-full h-48 bg-emerald-950/60 border border-emerald-800/30 rounded-xl" />
-              <div className="flex items-center justify-between pt-1">
-                <div className="h-6 w-16 bg-emerald-900/40 rounded-full" />
-                <div className="h-6 w-14 bg-emerald-900/40 rounded-full" />
+                <div className="h-3 bg-black/10 dark:bg-white/10 rounded-md w-3/4" />
               </div>
             </div>
           ))}
@@ -807,12 +916,7 @@ export const MomentPage: React.FC = () => {
               .map((img) => normalizeImageUrl(img))
               .filter(Boolean) as string[]
             const initial = post.user_name ? post.user_name.trim().charAt(0).toUpperCase() : 'U'
-            const formattedTime = post.created_at
-              ? new Date(post.created_at).toLocaleDateString([], {
-                  month: 'short',
-                  day: 'numeric',
-                })
-              : 'Recently'
+            const formattedTime = formatRelativeTime(post.created_at)
 
             return (
               <div
@@ -870,7 +974,29 @@ export const MomentPage: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Post Image(s) — Single or Responsive Grid */}
+                {/* Post Image(s) — Single or Responsive Grid (Double-tap to like) */}
+                {postImgUrls.length > 0 && (
+                  <div
+                    className="relative"
+                    onClick={() => {
+                      const now = Date.now()
+                      if (lastImageTapRef.current.id === post.id && now - lastImageTapRef.current.ts < 300) {
+                        lastImageTapRef.current = { id: -1, ts: 0 }
+                        setHeartBurstId(post.id)
+                        setTimeout(() => setHeartBurstId((cur) => (cur === post.id ? null : cur)), 650)
+                        if (post.my_reaction !== 'like') {
+                          handleReact(post.id, 'like')
+                        }
+                      } else {
+                        lastImageTapRef.current = { id: post.id, ts: now }
+                      }
+                    }}
+                  >
+                    {heartBurstId === post.id && (
+                      <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
+                        <Heart className="w-16 h-16 text-white fill-rose-500 drop-shadow-2xl animate-ping" />
+                      </div>
+                    )}
                 {postImgUrls.length === 1 && (
                   <button
                     type="button"
@@ -963,11 +1089,26 @@ export const MomentPage: React.FC = () => {
                     ))}
                   </div>
                 )}
+                  </div>
+                )}
 
-                {/* Post Caption */}
+                {/* Post Caption (Expandable) */}
                 {post.caption && (
-                  <p className="text-xs text-[var(--text-primary)] leading-relaxed font-medium">
-                    {post.caption}
+                  <p className="text-xs text-[var(--text-primary)] leading-relaxed font-medium break-words">
+                    {post.caption.length > 140 && !expandedCaptions[post.id]
+                      ? `${post.caption.slice(0, 140)}... `
+                      : `${post.caption} `}
+                    {post.caption.length > 140 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpandedCaptions((prev) => ({ ...prev, [post.id]: !prev[post.id] }))
+                        }
+                        className="text-[var(--text-muted)] font-semibold hover:text-[var(--text-primary)] cursor-pointer"
+                      >
+                        {expandedCaptions[post.id] ? 'less' : 'more'}
+                      </button>
+                    )}
                   </p>
                 )}
 
@@ -1023,6 +1164,9 @@ export const MomentPage: React.FC = () => {
                       onClick={() => {
                         const pid = String(post.id)
                         setActiveCommentPostId(pid)
+                        setCommentsList([])
+                        setCommentsError(null)
+                        setCommentsLoading(true)
                         const token = getAuthToken()
                         if (token) {
                           getMomentCommentsApi(pid, token)
@@ -1032,19 +1176,23 @@ export const MomentPage: React.FC = () => {
                                 setCommentsList(
                                   list.map((c: any, idx: number) => ({
                                     id: String(c.id || idx),
+                                    userId: Number(c.user_id || 0),
                                     authorName: c.user_name || c.author_name || 'Player',
                                     authorAvatar: normalizeImageUrl(c.user_profile_image || c.profile_image) || '/avatars/glasses-boy.webp',
                                     text: c.content || c.comment || '',
-                                    createdAt: c.created_at
-                                      ? new Date(c.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-                                      : 'Now',
+                                    createdAt: formatRelativeTime(c.created_at),
                                     likesCount: Number(c.likes_count || 0),
                                     isLiked: false,
                                   }))
                                 )
                               }
                             })
-                            .catch(() => {})
+                            .catch((err: any) => {
+                              setCommentsError(err?.message || 'Could not load comments.')
+                            })
+                            .finally(() => setCommentsLoading(false))
+                        } else {
+                          setCommentsLoading(false)
                         }
                       }}
                       className="flex items-center gap-1 hover:text-[var(--text-primary)] transition-colors cursor-pointer"
@@ -1066,47 +1214,97 @@ export const MomentPage: React.FC = () => {
         onClose={() => {
           setActiveCommentPostId(null)
           setCommentsList([])
+          setCommentsError(null)
         }}
         momentId={activeCommentPostId || ''}
         comments={commentsList}
+        currentUserId={Number(currentUserId || 0)}
+        isLoading={commentsLoading}
+        errorMsg={commentsError}
         onAddComment={async (momentId, text) => {
           const token = getAuthToken()
-          if (token && momentId) {
-            try {
-              const res: any = await postMomentCommentApi(momentId, text, token)
-              const saved = res?.comment || res?.data
-              setCommentsList((prev) => [
+          if (!token || !momentId) return
+          setCommentsError(null)
+          try {
+            const res: any = await postMomentCommentApi(momentId, text, token)
+            const saved = res?.comment || res?.data
+            setCommentsList((prev) => {
+              if (saved?.id && prev.some((c) => String(c.id) === String(saved.id))) return prev
+              return [
                 ...prev,
                 {
                   id: String(saved?.id || Date.now()),
-                  authorName: saved?.user_name || 'You',
-                  authorAvatar: normalizeImageUrl(saved?.user_profile_image || saved?.profile_image) || '/avatars/glasses-boy.webp',
+                  userId: Number(saved?.user_id || currentUserId || 0),
+                  authorName: saved?.user_name || getStoredAuth()?.user?.name || 'You',
+                  authorAvatar:
+                    normalizeImageUrl(
+                      saved?.user_profile_image ||
+                        saved?.profile_image ||
+                        getStoredAuth()?.user?.profile_image
+                    ) || '/avatars/glasses-boy.webp',
                   text: saved?.comment || text,
-                  createdAt: saved?.created_at
-                    ? new Date(saved.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-                    : 'Just now',
+                  createdAt: formatRelativeTime(saved?.created_at),
                   likesCount: 0,
                   isLiked: false,
                 },
-              ])
+              ]
+            })
+            setMoments((prev) =>
+              prev.map((m) =>
+                String(m.id) === String(momentId)
+                  ? { ...m, total_comments: Number((m as any).total_comments || 0) + 1 }
+                  : m
+              )
+            )
+          } catch (err: any) {
+            setCommentsError(err?.message || 'Failed to post comment. Please try again.')
+          }
+        }}
+        onDeleteComment={async (commentId) => {
+          const token = getAuthToken()
+          if (!token) return
+          setCommentsError(null)
+          try {
+            await deleteMomentCommentApi(commentId, token)
+            setCommentsList((prev) => prev.filter((c) => String(c.id) !== String(commentId)))
+            if (activeCommentPostId) {
               setMoments((prev) =>
                 prev.map((m) =>
-                  String(m.id) === String(momentId)
-                    ? { ...m, total_comments: Number(m.total_comments || 0) + 1 }
+                  String(m.id) === String(activeCommentPostId)
+                    ? { ...m, total_comments: Math.max(0, Number((m as any).total_comments || 0) - 1) }
                     : m
                 )
               )
-            } catch {
-              // ignore failed post so it doesn't show fake comment
             }
+          } catch (err: any) {
+            setCommentsError(err?.message || 'Could not delete comment.')
           }
         }}
       />
-      {/* Full-Screen Photo Lightbox */}
+      {/* Full-Screen Photo Lightbox (Swipe + Keyboard) */}
       {lightboxImage && (
         <div
-          className="fixed inset-0 z-[110] bg-black/95 flex flex-col items-center justify-center p-4"
+          className="fixed inset-0 z-[110] bg-black/95 flex flex-col items-center justify-center p-4 touch-pan-y"
           onClick={() => setLightboxImage(null)}
+          onTouchStart={(e) => {
+            lightboxTouchStartX.current = e.touches[0]?.clientX ?? null
+          }}
+          onTouchEnd={(e) => {
+            const startX = lightboxTouchStartX.current
+            const endX = e.changedTouches[0]?.clientX ?? null
+            lightboxTouchStartX.current = null
+            if (startX === null || endX === null || lightboxImage.urls.length < 2) return
+            const dx = endX - startX
+            if (dx > 50) {
+              setLightboxImage((prev) =>
+                prev ? { ...prev, index: Math.max(0, prev.index - 1) } : null
+              )
+            } else if (dx < -50) {
+              setLightboxImage((prev) =>
+                prev ? { ...prev, index: Math.min(prev.urls.length - 1, prev.index + 1) } : null
+              )
+            }
+          }}
         >
           <div className="w-full max-w-[471px] flex items-center justify-between mb-3 px-1" onClick={(e) => e.stopPropagation()}>
             <span className="text-xs font-semibold text-white/80">
