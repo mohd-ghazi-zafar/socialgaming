@@ -397,6 +397,8 @@ export const ShopPage: React.FC<ShopPageProps> = ({ onClose }) => {
                       isVideoMediaUrl(media[0]) ? (
                         <video
                           src={media[0]}
+                          autoPlay
+                          loop
                           muted
                           playsInline
                           preload="metadata"
@@ -472,7 +474,14 @@ export const ShopPage: React.FC<ShopPageProps> = ({ onClose }) => {
               <div className="relative aspect-[4/3] bg-black/10 dark:bg-black/40 shrink-0">
                 {currentUrl ? (
                   /\.(mp4|webm|ogg|mov|mkv|m4v)(\?.*)?$/i.test(currentUrl) ? (
-                    <video src={currentUrl} controls className="w-full h-full object-contain bg-black" />
+                    <video
+                      src={currentUrl}
+                      autoPlay
+                      loop
+                      muted
+                      playsInline
+                      className="w-full h-full object-contain bg-black"
+                    />
                   ) : (
                     <img src={currentUrl} alt={activeProduct.name} className="w-full h-full object-contain" />
                   )

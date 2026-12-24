@@ -1506,7 +1506,9 @@ export const AdminDashboardPage: React.FC = () => {
                         isFirstVideo ? (
                           <video
                             src={mediaUrl}
-                            controls
+                            autoPlay
+                            loop
+                            muted
                             playsInline
                             preload="metadata"
                             className="w-full h-full object-cover bg-black"
@@ -1622,6 +1624,8 @@ export const AdminDashboardPage: React.FC = () => {
                         <video
                           key={idx}
                           src={item.url}
+                          autoPlay
+                          loop
                           muted
                           playsInline
                           preload="metadata"
