@@ -105,12 +105,24 @@ export function parseVideoUrl(raw: string): ParsedVideo | null {
 
   // Facebook Watch / Video
   if (host === 'facebook.com' || host === 'fb.watch') {
+    if (host === 'facebook.com' && /^\/share\//i.test(parsed.pathname)) {
+      return {
+        kind: 'facebook',
+        embedUrl: withProto,
+        openUrl: withProto,
+        label: 'Facebook Video',
+        warning:
+          'Facebook /share/ links cannot be embedded directly. Open the link, copy the full URL (facebook.com/watch?v=... or /videos/... or /reel/...), and paste it here.',
+      }
+    }
+    const isReel = /^\/reel\//i.test(parsed.pathname)
     return {
       kind: 'facebook',
       embedUrl: `https://www.facebook.com/plugins/video.php?href=${encodeURIComponent(withProto)}&show_text=false&autoplay=true`,
       openUrl: withProto,
-      label: 'Facebook Video',
+      label: isReel ? 'Facebook Reel' : 'Facebook Video',
       isEmbedConverted: true,
+      isVertical: isReel,
     }
   }
 
