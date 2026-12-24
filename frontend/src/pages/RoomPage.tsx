@@ -65,7 +65,7 @@ import {
   emitRoomMicToggle,
 } from '../services/chatSocket'
 import { RoomVideoCallView } from '../components/room/RoomVideoCallView'
-import { FloatingPipVideo } from '../components/room/FloatingPipVideo'
+import { FloatingPipVideo, InlineStageVideo, parseVideoUrl } from '../components/room/FloatingPipVideo'
 import { FlagSA, FlagEG } from '../components/common/SvgIcons'
 
 interface RoomPageProps {
@@ -152,6 +152,7 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
   const [roomGamesOpen, setRoomGamesOpen] = useState(false)
   const [pipVideoUrl, setPipVideoUrl] = useState<string | null>(null)
   const [pipHiddenLocally, setPipHiddenLocally] = useState(false)
+  const [pipMode, setPipMode] = useState<'inline' | 'floating'>('inline')
   const [pipSheetOpen, setPipSheetOpen] = useState(false)
   const [pipUrlInput, setPipUrlInput] = useState('')
   const micBtnRef = useRef<HTMLButtonElement>(null)
@@ -1834,8 +1835,86 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
               </div>
             </div>
           )}
-          {/* 2 + 5 + 5 Neumorphic Stage Container */}
+          {/* Stage Container: Watch Party (Video + Horizontal Seats) OR 2 + 5 + 5 Grid */}
           <div className="neu-card relative mx-3 mt-2 rounded-3xl p-3.5 flex flex-col gap-3 shrink-0 ring-1 ring-slate-900/25 dark:ring-white/25">
+            {pipVideoUrl && !pipHiddenLocally && pipMode === 'inline' ? (
+              <>
+                <InlineStageVideo
+                  url={pipVideoUrl}
+                  onFloat={() => setPipMode('floating')}
+                  onClose={() => setPipHiddenLocally(true)}
+                />
+                {/* Horizontal Scrollable Seats Carousel */}
+                <div className="flex items-start gap-2.5 overflow-x-auto no-scrollbar pb-0.5 pt-0.5">
+                  {seats.map((seat) => {
+                    const isOccupied = Boolean(seat.name)
+                    return (
+                      <button
+                        key={seat.seatNumber}
+                        type="button"
+                        onClick={() => handleSeatClick(seat)}
+                        className="flex flex-col items-center gap-1 shrink-0 w-12 cursor-pointer group focus:outline-none"
+                      >
+                        <div
+                          className={`relative w-10 h-10 rounded-full flex items-center justify-center transition-all ${
+                            isOccupied
+                              ? seat.isSpeaking && !seat.isMuted
+                                ? 'ring-2 ring-[var(--accent)] shadow-[0_0_12px_rgba(0,122,255,0.4)] bg-[#1D1D1F] text-white'
+                                : 'ring-1 ring-black/15 dark:ring-white/20 bg-[#1D1D1F] text-white'
+                              : 'neu-inset border border-dashed border-[var(--text-muted)]/35 group-hover:border-[var(--accent)]'
+                          }`}
+                        >
+                          {isOccupied ? (
+                            seat.avatarImage ? (
+                              <img
+                                src={seat.avatarImage}
+                                alt={seat.name}
+                                className="w-full h-full rounded-full object-cover"
+                              />
+                            ) : (
+                              <span className="font-black text-white text-sm">{seat.avatarInitial}</span>
+                            )
+                          ) : seat.isLocked ? (
+                            <Lock className="w-3.5 h-3.5 text-amber-400" />
+                          ) : (
+                            <Mic className="w-3.5 h-3.5 text-emerald-500/70" />
+                          )}
+                          {seat.isHost && (
+                            <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-amber-400 text-amber-950 flex items-center justify-center shadow-sm">
+                              <Crown className="w-2.5 h-2.5" />
+                            </span>
+                          )}
+                          {isOccupied && (
+                            <span
+                              className={`absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full flex items-center justify-center border border-white/20 ${
+                                seat.isMuted ? 'bg-rose-500 text-white' : 'bg-[#00dfb6] text-[#06201a]'
+                              }`}
+                            >
+                              {seat.isMuted ? <MicOff className="w-2 h-2" /> : <Mic className="w-2 h-2" />}
+                            </span>
+                          )}
+                        </div>
+                        <span className="text-[9.5px] font-semibold text-[var(--text-muted)] truncate w-full text-center">
+                          {seat.name || `${seat.seatNumber}`}
+                        </span>
+                      </button>
+                    )
+                  })}
+                  <button
+                    type="button"
+                    onClick={() => setIsMembersModalOpen(true)}
+                    className="flex flex-col items-center gap-1 shrink-0 w-12 cursor-pointer"
+                    title="Invite & Manage Members"
+                  >
+                    <span className="neu-btn w-10 h-10 rounded-full flex items-center justify-center text-[var(--accent)]">
+                      <Users className="w-4 h-4" />
+                    </span>
+                    <span className="text-[9.5px] font-semibold text-[var(--accent)]">Invite</span>
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
             {/* Top-right Invite Button inside Stage */}
             <div className="absolute top-3 right-3 z-10 flex items-center gap-1.5">
               <button
@@ -1977,6 +2056,8 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
               )
             })}
             </div>
+              </>
+            )}
           </div>
 
           {/* 3. Quick Game / PK Action Strip removed */}
@@ -3057,12 +3138,13 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
             </button>
           </form>
 
-          {pipVideoUrl && !pipHiddenLocally && (
+          {pipVideoUrl && !pipHiddenLocally && pipMode === 'floating' && (
             <FloatingPipVideo
               url={pipVideoUrl}
               title={activeRoom.title}
               onClose={() => {
                 setPipHiddenLocally(true)
+                setPipMode('inline')
               }}
             />
           )}
@@ -3097,9 +3179,32 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                   type="url"
                   value={pipUrlInput}
                   onChange={(e) => setPipUrlInput(e.target.value)}
-                  placeholder="https://youtu.be/... or https://.../video.mp4"
+                  placeholder="YouTube, Instagram Reel, TikTok, Vimeo, Facebook, or .mp4"
                   className="neu-inset w-full rounded-2xl px-3.5 py-2.5 text-xs text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-[#007AFF]/40"
                 />
+
+                {pipUrlInput.trim() && (() => {
+                  const preview = parseVideoUrl(pipUrlInput)
+                  if (!preview) {
+                    return (
+                      <p className="text-[11px] font-medium text-rose-500">
+                        Enter a valid video URL or uploaded /uploads/... path
+                      </p>
+                    )
+                  }
+                  if (preview.warning) {
+                    return (
+                      <p className="text-[11px] font-medium text-amber-600 dark:text-amber-400">
+                        ⚠ {preview.warning}
+                      </p>
+                    )
+                  }
+                  return (
+                    <p className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+                      ✓ {preview.label} {preview.isEmbedConverted ? '(auto-converted to embed)' : 'ready'}
+                    </p>
+                  )
+                })()}
 
                 <div className="flex items-center gap-2">
                   {pipVideoUrl && activeRoom.isMine && (
