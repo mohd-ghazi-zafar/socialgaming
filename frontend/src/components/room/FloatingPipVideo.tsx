@@ -197,7 +197,6 @@ export const FloatingPipVideo: React.FC<FloatingPipVideoProps> = ({ url, onClose
             src={videoInfo.embedUrl}
             title="Floating Room Video"
             allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
-            allowFullScreen
             className="w-full h-full border-0"
           />
         )}
