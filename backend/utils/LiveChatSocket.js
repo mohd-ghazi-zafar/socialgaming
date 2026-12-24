@@ -55,20 +55,11 @@ const initRoomSocket = (io) => {
                     group_role: member.group_role
                 });
 
-                const currentPip = activeRoomPipVideos.get(room_uid) || null;
-                if (currentPip) {
-                    socket.emit("room_pip_video_updated", {
-                        room_uid,
-                        ...currentPip
-                    });
-                }
-
                 if (callback) {
                     callback({
                         success: true,
                         my_member: member,
-                        stage: stageState,
-                        pip_video: currentPip
+                        stage: stageState
                     });
                 }
             } catch (err) {
@@ -249,12 +240,24 @@ const initRoomSocket = (io) => {
         // =====================================================
         // 6b. ROOM-WIDE FLOATING PIP VIDEO SYNC
         // =====================================================
+        socket.on("get_room_pip_video", ({ room_uid }, callback) => {
+            const rUid = room_uid || socket.roomUid;
+            if (!rUid) {
+                if (callback) callback({ success: false, pip_video: null });
+                return;
+            }
+            socket.join(`room_${rUid}`);
+            const currentPip = activeRoomPipVideos.get(rUid) || null;
+            if (callback) callback({ success: true, pip_video: currentPip });
+        });
+
         socket.on("set_room_pip_video", ({ room_uid, url, started_by }, callback) => {
             const rUid = room_uid || socket.roomUid;
             if (!rUid) {
                 if (callback) callback({ success: false, message: "room_uid is required" });
                 return;
             }
+            socket.join(`room_${rUid}`);
             const cleanUrl = typeof url === "string" ? url.trim() : "";
             if (cleanUrl) {
                 const entry = {

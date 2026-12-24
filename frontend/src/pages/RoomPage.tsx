@@ -217,8 +217,26 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
 
     socketForPip.on('room_pip_video_updated', applyPipState)
 
+    const fetchActivePip = () => {
+      socketForPip.emit('get_room_pip_video', { room_uid: roomUid }, (ack: any) => {
+        if (!ack?.success) return
+        const pv = ack.pip_video
+        if (pv?.url) {
+          applyPipState({ room_uid: roomUid, url: pv.url, started_by: pv.started_by })
+        } else {
+          setPipVideoUrl(null)
+          setPipHiddenLocally(false)
+          try {
+            localStorage.removeItem(`uada_room_pip_${roomUid}`)
+          } catch { }
+        }
+      })
+    }
+    fetchActivePip()
+
     let joinRetryTimer: number | null = null
     const doJoinLive = (retriesLeft = 2) => {
+      fetchActivePip()
       joinLiveRoom(roomUid, myId, (ack: any) => {
         if (ack?.success === false && retriesLeft > 0) {
           joinRetryTimer = window.setTimeout(() => doJoinLive(retriesLeft - 1), 1200)
