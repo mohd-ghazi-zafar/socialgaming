@@ -1186,7 +1186,7 @@ export const AdminDashboardPage: React.FC = () => {
                             >
                               <option value="user">user</option>
                               <option value="agent">agent</option>
-                              <option value="coin">coin</option>
+                              <option value="coin" disabled>coin (disabled)</option>
                               <option value="support">support</option>
                             </select>
                           )}
