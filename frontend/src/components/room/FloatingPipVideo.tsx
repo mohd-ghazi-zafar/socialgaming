@@ -1,5 +1,6 @@
 import React, { useMemo, useRef, useState } from 'react'
 import { X, Maximize2, Minimize2, PictureInPicture2, ExternalLink, GripHorizontal } from 'lucide-react'
+import { normalizeImageUrl } from '../../services/api'
 
 interface FloatingPipVideoProps {
   url: string
@@ -8,14 +9,19 @@ interface FloatingPipVideoProps {
 }
 
 type ParsedVideo =
-  | { kind: 'youtube'; embedUrl: string; openUrl: string }
-  | { kind: 'vimeo'; embedUrl: string; openUrl: string }
+  | { kind: 'youtube' | 'vimeo' | 'instagram' | 'tiktok' | 'dailymotion' | 'iframe'; embedUrl: string; openUrl: string }
   | { kind: 'direct'; src: string; openUrl: string }
-  | { kind: 'iframe'; embedUrl: string; openUrl: string }
 
 function parseVideoUrl(raw: string): ParsedVideo | null {
   const trimmed = raw.trim()
   if (!trimmed) return null
+
+  // Handle uploaded server/gallery videos (/uploads/...)
+  if (trimmed.startsWith('/uploads/') || trimmed.startsWith('uploads/')) {
+    const normalized = normalizeImageUrl(trimmed.startsWith('/') ? trimmed : `/${trimmed}`)
+    if (normalized) return { kind: 'direct', src: normalized, openUrl: normalized }
+  }
+
   const withProto = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`
   let parsed: URL
   try {
@@ -51,6 +57,46 @@ function parseVideoUrl(raw: string): ParsedVideo | null {
     }
   }
 
+  // Instagram (posts & reels require /embed/ to avoid X-Frame-Options: deny)
+  if (host === 'instagram.com' || host === 'm.instagram.com') {
+    const match = parsed.pathname.match(/^\/(p|reel|reels|tv)\/([a-zA-Z0-9_-]+)/)
+    if (match) {
+      const kind = match[1] === 'reels' ? 'reel' : match[1]
+      return {
+        kind: 'instagram',
+        embedUrl: `https://www.instagram.com/${kind}/${match[2]}/embed/`,
+        openUrl: withProto,
+      }
+    }
+  }
+
+  // TikTok
+  if (host === 'tiktok.com' || host === 'm.tiktok.com') {
+    const match = parsed.pathname.match(/\/video\/(\d+)/)
+    if (match?.[1]) {
+      return {
+        kind: 'tiktok',
+        embedUrl: `https://www.tiktok.com/embed/v2/${match[1]}`,
+        openUrl: withProto,
+      }
+    }
+  }
+
+  // Dailymotion
+  if (host === 'dailymotion.com' || host === 'dai.ly') {
+    const match =
+      host === 'dai.ly'
+        ? [null, parsed.pathname.replace(/^\//, '').split('/')[0]]
+        : parsed.pathname.match(/\/video\/([a-zA-Z0-9]+)/)
+    if (match?.[1]) {
+      return {
+        kind: 'dailymotion',
+        embedUrl: `https://www.dailymotion.com/embed/video/${match[1]}?autoplay=1`,
+        openUrl: withProto,
+      }
+    }
+  }
+
   // Vimeo
   if (host === 'vimeo.com' || host === 'player.vimeo.com') {
     const match = parsed.pathname.match(/\/(?:video\/)?(\d+)/)
@@ -64,7 +110,7 @@ function parseVideoUrl(raw: string): ParsedVideo | null {
   }
 
   // Direct video files
-  if (/\.(mp4|webm|ogg|mov|m4v)(\?.*)?$/i.test(parsed.pathname)) {
+  if (/\.(mp4|webm|ogg|mov|m4v|mkv)(\?.*)?$/i.test(parsed.pathname)) {
     return { kind: 'direct', src: withProto, openUrl: withProto }
   }
 
