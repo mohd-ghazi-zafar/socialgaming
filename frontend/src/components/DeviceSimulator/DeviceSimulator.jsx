@@ -321,7 +321,7 @@ export default function DeviceSimulator({ children }) {
         <div
           className="device-scale-wrapper"
           style={{
-            transform: scale === 1 ? 'none' : `scale(${scale})`,
+            zoom: scale === 1 ? undefined : scale,
           }}
         >
           {/* Android Device Chassis */}
