@@ -3194,8 +3194,16 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                   }
                   if (preview.warning) {
                     return (
-                      <p className="text-[11px] font-medium text-amber-600 dark:text-amber-400">
-                        ⚠ {preview.warning}
+                      <p className="text-[11px] font-medium text-amber-700 dark:text-amber-300 leading-snug">
+                        ⚠ {preview.warning}{' '}
+                        <a
+                          href={preview.openUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="underline font-bold hover:opacity-80"
+                        >
+                          Open link ↗
+                        </a>
                       </p>
                     )
                   }
