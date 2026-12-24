@@ -14,6 +14,12 @@
  * cell is protected: it cannot be passed, landed on or swapped.
  * If no card can be played you must burn one. When all your marbles are home
  * you play your partner's marbles. First team with all 8 marbles home wins.
+ *
+ * Modes:
+ *   normal — the rules above, 25 s turns.
+ *   crazy  — the deck gets 2 Jokers ({ rank: "JK", suit: "X" }). A Joker can be
+ *            played as ANY card (out, move, back 4, push 5, split 7, swap…), and
+ *            turns are faster (15 s).
  */
 
 const LOOP = 76;
@@ -27,10 +33,16 @@ const DEAL_CYCLE = [5, 4, 4];
 const absCell = (seat, p) => (seat * SEG + p) % LOOP;
 const partner = (s) => (s + 2) % 4;
 
-function newDeck() {
+const MODES = {
+    normal: { jokers: 0, turnMs: 25000 },
+    crazy: { jokers: 2, turnMs: 15000 },
+};
+
+function newDeck(jokers = 0) {
     const d = [];
     let id = 0;
     for (const s of SUITS) for (const r of RANKS) d.push({ id: id++, rank: r, suit: s });
+    for (let j = 0; j < jokers; j++) d.push({ id: id++, rank: "JK", suit: "X" });
     for (let i = d.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
         [d[i], d[j]] = [d[j], d[i]];
@@ -39,7 +51,7 @@ function newDeck() {
 }
 
 function deal(st) {
-    if (st.dealIndex % DEAL_CYCLE.length === 0) st.deck = newDeck();
+    if (st.dealIndex % DEAL_CYCLE.length === 0) st.deck = newDeck((MODES[st.mode] || MODES.normal).jokers);
     const n = DEAL_CYCLE[st.dealIndex % DEAL_CYCLE.length];
     st.hands = [0, 1, 2, 3].map(() => st.deck.splice(0, n));
     st.dealIndex += 1;
@@ -160,6 +172,19 @@ function actionsForCard(st, seat, card) {
         if (i >= 0) add("out", "Bring out", tryOut(st.marbles, owner, i), [{ seat: owner, i }]);
     };
 
+    if (card.rank === "JK") {
+        // Joker: every action any real rank could make, labelled and de-duplicated
+        const seen = new Set();
+        for (const r of RANKS) {
+            for (const a of actionsForCard(st, seat, { ...card, rank: r })) {
+                if (seen.has(a.key)) continue;
+                seen.add(a.key);
+                acts.push({ ...a, label: `Joker → ${a.label}`, as: r });
+            }
+        }
+        return acts;
+    }
+
     switch (card.rank) {
         case "A": out(); forward(1); forward(11); break;
         case "K": out(); forward(13); break;
@@ -238,9 +263,14 @@ module.exports = {
     seatOptions: [4],
     defaultSeats: 4,
     turnMs: 25000,
+    modes: MODES,
+    turnMsFor(st) {
+        return (MODES[st.mode] || MODES.normal).turnMs;
+    },
 
-    create() {
+    create(_seats, opts = {}) {
         const st = {
+            mode: MODES[opts.mode] ? opts.mode : "normal",
             marbles: [0, 1, 2, 3].map(() => [-1, -1, -1, -1]),
             hands: [[], [], [], []],
             deck: [],
@@ -318,7 +348,7 @@ module.exports = {
             let score;
             if (a.kind === "burn") {
                 const c = st.hands[seat].find((x) => x.id === a.card);
-                score = -RANKS.indexOf(c.rank);
+                score = c.rank === "JK" ? -99 : -RANKS.indexOf(c.rank);
             } else {
                 const m = a._result.marbles;
                 score = 0;
@@ -326,6 +356,7 @@ module.exports = {
                 // keep powerful cards when the move is weak
                 const c = st.hands[seat].find((x) => x.id === a.card);
                 if (["A", "K", "J", "7", "4"].includes(c.rank)) score -= 3;
+                if (c.rank === "JK") score -= 6;
             }
             score += Math.random() * 2;
             if (score > bestScore) { bestScore = score; best = a; }
@@ -335,6 +366,7 @@ module.exports = {
 
     view(st, seat) {
         return {
+            mode: st.mode || "normal",
             marbles: st.marbles,
             myHand: seat >= 0 ? st.hands[seat] : [],
             handCounts: st.hands.map((h) => h.length),

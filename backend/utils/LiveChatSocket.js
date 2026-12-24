@@ -6,8 +6,25 @@ const {
 
 // Track active sockets inside rooms: room_member_uid -> socket.id
 const activeRoomSockets = new Map();
-// Track active floating PiP video per room: room_uid -> { url, started_by, updated_at }
-const activeRoomPipVideos = new Map();
+// Track active floating PiP video per room: room_uid -> { url, started_by, updated_at } // ghazi edited
+const activeRoomPipVideos = new Map(); // ghazi edited
+
+// Validate video URLs from all social platforms and uploaded gallery files // ghazi edited
+const isValidPipVideoUrl = (raw) => { // ghazi edited
+    if (typeof raw !== "string") return false; // ghazi edited
+    const trimmed = raw.trim(); // ghazi edited
+    if (!trimmed) return false; // ghazi edited
+    // Allow relative uploaded gallery/server paths like /uploads/room/... or /uploads/moments/... // ghazi edited
+    if (trimmed.startsWith("/uploads/") || trimmed.startsWith("uploads/")) return true; // ghazi edited
+    // Allow direct http/https links from social platforms (YouTube, Vimeo, TikTok, Instagram, Facebook, X/Twitter, Twitch, Dailymotion, etc.) or direct video files // ghazi edited
+    const withProto = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`; // ghazi edited
+    try { // ghazi edited
+        const parsed = new URL(withProto); // ghazi edited
+        return ["http:", "https:"].includes(parsed.protocol) && Boolean(parsed.hostname); // ghazi edited
+    } catch { // ghazi edited
+        return false; // ghazi edited
+    } // ghazi edited
+}; // ghazi edited
 
 const initRoomSocket = (io) => {
     io.on("connection", (socket) => {
@@ -55,11 +72,20 @@ const initRoomSocket = (io) => {
                     group_role: member.group_role
                 });
 
+                const currentPip = activeRoomPipVideos.get(room_uid) || null; // ghazi edited
+                if (currentPip) { // ghazi edited
+                    socket.emit("room_pip_video_updated", { // ghazi edited
+                        room_uid, // ghazi edited
+                        ...currentPip // ghazi edited
+                    }); // ghazi edited
+                } // ghazi edited
+
                 if (callback) {
                     callback({
                         success: true,
                         my_member: member,
-                        stage: stageState
+                        stage: stageState,
+                        pip_video: currentPip // ghazi edited
                     });
                 }
             } catch (err) {
@@ -237,50 +263,55 @@ const initRoomSocket = (io) => {
             });
         });
 
-        // =====================================================
-        // 6b. ROOM-WIDE FLOATING PIP VIDEO SYNC
-        // =====================================================
-        socket.on("get_room_pip_video", ({ room_uid }, callback) => {
-            const rUid = room_uid || socket.roomUid;
-            if (!rUid) {
-                if (callback) callback({ success: false, pip_video: null });
-                return;
-            }
-            socket.join(`room_${rUid}`);
-            const currentPip = activeRoomPipVideos.get(rUid) || null;
-            if (callback) callback({ success: true, pip_video: currentPip });
-        });
+        // ===================================================== // ghazi edited
+        // 6b. ROOM-WIDE FLOATING PIP VIDEO SYNC // ghazi edited
+        // ===================================================== // ghazi edited
+        socket.on("get_room_pip_video", ({ room_uid }, callback) => { // ghazi edited
+            const rUid = room_uid || socket.roomUid; // ghazi edited
+            if (!rUid) { // ghazi edited
+                if (callback) callback({ success: false, pip_video: null }); // ghazi edited
+                return; // ghazi edited
+            } // ghazi edited
+            socket.join(`room_${rUid}`); // ghazi edited
+            const currentPip = activeRoomPipVideos.get(rUid) || null; // ghazi edited
+            if (callback) callback({ success: true, pip_video: currentPip }); // ghazi edited
+        }); // ghazi edited
 
-        socket.on("set_room_pip_video", ({ room_uid, url, started_by }, callback) => {
-            const rUid = room_uid || socket.roomUid;
-            if (!rUid) {
-                if (callback) callback({ success: false, message: "room_uid is required" });
-                return;
-            }
-            socket.join(`room_${rUid}`);
-            const cleanUrl = typeof url === "string" ? url.trim() : "";
-            if (cleanUrl) {
-                const entry = {
-                    url: cleanUrl,
-                    started_by: started_by || null,
-                    updated_at: Date.now()
-                };
-                activeRoomPipVideos.set(rUid, entry);
-                io.to(`room_${rUid}`).emit("room_pip_video_updated", {
-                    room_uid: rUid,
-                    ...entry
-                });
-            } else {
-                activeRoomPipVideos.delete(rUid);
-                io.to(`room_${rUid}`).emit("room_pip_video_updated", {
-                    room_uid: rUid,
-                    url: null,
-                    started_by: null,
-                    updated_at: Date.now()
-                });
-            }
-            if (callback) callback({ success: true });
-        });
+        socket.on("set_room_pip_video", ({ room_uid, url, started_by }, callback) => { // ghazi edited
+            const rUid = room_uid || socket.roomUid; // ghazi edited
+            if (!rUid) { // ghazi edited
+                if (callback) callback({ success: false, message: "room_uid is required" }); // ghazi edited
+                return; // ghazi edited
+            } // ghazi edited
+            socket.join(`room_${rUid}`); // ghazi edited
+            const cleanUrl = typeof url === "string" ? url.trim() : ""; // ghazi edited
+            if (cleanUrl) { // ghazi edited
+                if (!isValidPipVideoUrl(cleanUrl)) { // ghazi edited
+                    if (callback) callback({ success: false, message: "Invalid video URL or uploaded file path" }); // ghazi edited
+                    return; // ghazi edited
+                } // ghazi edited
+                const normalizedUrl = cleanUrl.startsWith("uploads/") ? `/${cleanUrl}` : cleanUrl; // ghazi edited
+                const entry = { // ghazi edited
+                    url: normalizedUrl, // ghazi edited
+                    started_by: started_by || null, // ghazi edited
+                    updated_at: Date.now() // ghazi edited
+                }; // ghazi edited
+                activeRoomPipVideos.set(rUid, entry); // ghazi edited
+                io.to(`room_${rUid}`).emit("room_pip_video_updated", { // ghazi edited
+                    room_uid: rUid, // ghazi edited
+                    ...entry // ghazi edited
+                }); // ghazi edited
+            } else { // ghazi edited
+                activeRoomPipVideos.delete(rUid); // ghazi edited
+                io.to(`room_${rUid}`).emit("room_pip_video_updated", { // ghazi edited
+                    room_uid: rUid, // ghazi edited
+                    url: null, // ghazi edited
+                    started_by: null, // ghazi edited
+                    updated_at: Date.now() // ghazi edited
+                }); // ghazi edited
+            } // ghazi edited
+            if (callback) callback({ success: true }); // ghazi edited
+        }); // ghazi edited
 
         // =====================================================
         // 7. DISCONNECT CLEANUP

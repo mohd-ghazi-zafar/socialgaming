@@ -10,7 +10,6 @@
 
 
 // // const app = express();
-app.set("trust proxy", 1); // Respect X-Forwarded-Proto from Nginx/proxy so req.protocol is https
 
 // // /* ================= MIDDLEWARE ================= */
 
@@ -56,7 +55,6 @@ app.set("trust proxy", 1); // Respect X-Forwarded-Proto from Nginx/proxy so req.
 // // // const authRoutes = require("./routes/AuthRoutes");
 
 // // // const app = express();
-app.set("trust proxy", 1); // Respect X-Forwarded-Proto from Nginx/proxy so req.protocol is https
 // // // const server = http.createServer(app);
 // // // const io = new Server(server, {
 // // //     cors: { origin: "*" }
@@ -99,7 +97,6 @@ app.set("trust proxy", 1); // Respect X-Forwarded-Proto from Nginx/proxy so req.
 // const momentRoutes = require("./route/momentRoutes")
 
 // const app = express();
-app.set("trust proxy", 1); // Respect X-Forwarded-Proto from Nginx/proxy so req.protocol is https
 
 // /* ================= MIDDLEWARE ================= */
 
@@ -169,7 +166,6 @@ app.set("trust proxy", 1); // Respect X-Forwarded-Proto from Nginx/proxy so req.
 // const momentRoutes = require("./route/momentRoutes");
 
 // const app = express();
-app.set("trust proxy", 1); // Respect X-Forwarded-Proto from Nginx/proxy so req.protocol is https
 
 // /* ================= MIDDLEWARE ================= */
 // app.use(cors({
@@ -224,9 +220,11 @@ const groupChatRoutes = require("./route/chat/groupChat");
 const roomRoutes = require("./route/Room/roomRoutes");
 const roomLiveChatRoutes = require("./route/Room/roomLiveChatRoutes");
 const gameChatRoutes = require("./games/routes/chat/gameLiveChatRoutes");
-
+const productRoutes = require("./e-commerce/routes/productRoutes");
+const userProfileRoutes = require("./route/userprofileRoutes");
+const cartDirectRoutes = require("./e-commerce/routes/cart_directRoutes");
+const videoResolverRoutes = require("./utils/room/videoResolver"); // ghazi edited
 const app = express();
-app.set("trust proxy", 1); // Respect X-Forwarded-Proto from Nginx/proxy so req.protocol is https
 
 /* ================= MIDDLEWARE ================= */
 app.use(cors({
@@ -256,6 +254,11 @@ app.use("/api/groupchat", groupChatRoutes);
 app.use("/api/rooms", roomRoutes);
 app.use("/api/roomlive", roomLiveChatRoutes);
 app.use("/api/gamelive", gameChatRoutes);
+app.use("/api/products", productRoutes);
+app.use("/api/userprofile", userProfileRoutes);
+app.use("/api/cart", cartDirectRoutes);
+app.use("/api/video", videoResolverRoutes); // ghazi edited
+
 /* ================= DEFAULT ROUTE ================= */
 app.get("/", (req, res) => {
     return res.status(200).json({

@@ -3,9 +3,21 @@
  * 2–4 players, 7 tiles each. If you cannot play you draw from the boneyard;
  * when the boneyard is empty you pass. Round winner scores the pips left in
  * every other hand. A blocked round goes to the lowest hand.
+ *
+ * Modes:
+ *   normal — 2–4 players, first to 61.
+ *   fasuly — 4 players in two teams (seats 0&2 vs 1&3, partners sit opposite).
+ *            A round is won by a team; it scores the pips left in the opposing
+ *            team's hands. Blocked round → team with the lowest combined pips.
+ *   fifty  — same as normal, first to 50.
  */
 
-const TARGET = 61;
+const MODES = {
+    normal: { target: 61, teams: false, seatOptions: [2, 3, 4], defaultSeats: 2 },
+    fasuly: { target: 61, teams: true, seatOptions: [4], defaultSeats: 4 },
+    fifty: { target: 50, teams: false, seatOptions: [2, 3, 4], defaultSeats: 2 },
+};
+const teamOf = (s) => s % 2;
 
 function fullSet() {
     const tiles = [];
@@ -31,6 +43,7 @@ function deal(st, starter) {
     st.ends = null;
     st.passes = 0;
     st.lastPlay = null;
+    st.firstId = null;
     if (starter === undefined || starter === null) {
         // holder of the highest double starts the first round
         let best = -1;
@@ -62,8 +75,14 @@ function playable(st, seat) {
 function endRound(st, winner, reason, events) {
     const n = st.hands.length;
     let points = 0;
-    for (let s = 0; s < n; s++) if (s !== winner) points += pips(st.hands[s]);
-    st.scores[winner] += points;
+    if (st.teams) {
+        for (let s = 0; s < n; s++) if (teamOf(s) !== teamOf(winner)) points += pips(st.hands[s]);
+        st.teamScores[teamOf(winner)] += points;
+        for (let s = 0; s < n; s++) st.scores[s] = st.teamScores[teamOf(s)];
+    } else {
+        for (let s = 0; s < n; s++) if (s !== winner) points += pips(st.hands[s]);
+        st.scores[winner] += points;
+    }
     st.roundResult = {
         round: st.round,
         winner,
@@ -73,7 +92,8 @@ function endRound(st, winner, reason, events) {
     };
     events.push({ type: "round", seat: winner, points, reason });
     if (st.scores[winner] >= st.target) {
-        st.result = { winners: [winner], reason: `Reached ${st.target} points` };
+        const winners = st.teams ? [0, 1, 2, 3].filter((s) => teamOf(s) === teamOf(winner)) : [winner];
+        st.result = { winners, reason: st.teams ? `Team reached ${st.target} points` : `Reached ${st.target} points` };
         return;
     }
     st.round += 1;
@@ -86,9 +106,17 @@ module.exports = {
     seatOptions: [2, 3, 4],
     defaultSeats: 2,
     turnMs: 20000,
+    modes: MODES,
 
-    create(seatCount) {
+    create(seatCount, opts = {}) {
+        const mode = MODES[opts.mode] ? opts.mode : "normal";
+        const cfg = MODES[mode];
+        if (cfg.teams) seatCount = 4;
         const st = {
+            mode,
+            teams: cfg.teams,
+            teamScores: cfg.teams ? [0, 0] : undefined,
+            firstId: null,
             hands: new Array(seatCount).fill(null).map(() => []),
             boneyard: [],
             chain: [],
@@ -96,7 +124,7 @@ module.exports = {
             turnSeat: 0,
             passes: 0,
             scores: new Array(seatCount).fill(0),
-            target: TARGET,
+            target: cfg.target,
             round: 1,
             roundResult: null,
             lastPlay: null,
@@ -137,7 +165,15 @@ module.exports = {
             if (st.passes >= n) {
                 // blocked: lowest pip count wins the round
                 let winner = 0;
-                for (let s = 1; s < n; s++) if (pips(st.hands[s]) < pips(st.hands[winner])) winner = s;
+                if (st.teams) {
+                    const teamPips = [0, 1].map((t) => st.hands.reduce((a, h, s) => a + (teamOf(s) === t ? pips(h) : 0), 0));
+                    const t = teamPips[0] <= teamPips[1] ? 0 : 1;
+                    // within the winning team, the player with the lighter hand takes the next lead
+                    const mates = [0, 1, 2, 3].filter((s) => teamOf(s) === t);
+                    winner = pips(st.hands[mates[0]]) <= pips(st.hands[mates[1]]) ? mates[0] : mates[1];
+                } else {
+                    for (let s = 1; s < n; s++) if (pips(st.hands[s]) < pips(st.hands[winner])) winner = s;
+                }
                 endRound(st, winner, "Blocked", events);
             } else {
                 st.turnSeat = (seat + 1) % n;
@@ -153,6 +189,7 @@ module.exports = {
         if (!st.ends) {
             placed = { id: tile.id, l: tile.a, r: tile.b };
             st.chain.push(placed);
+            st.firstId = tile.id;
             st.ends = [tile.a, tile.b];
         } else if (m.side === "L") {
             const L = st.ends[0];
@@ -178,6 +215,10 @@ module.exports = {
     },
 
     forfeit(st, seat, reason) {
+        if (st.teams) {
+            const winners = [0, 1, 2, 3].filter((s) => teamOf(s) !== teamOf(seat));
+            return { ...st, result: { winners, reason } };
+        }
         const others = st.scores.map((_, s) => s).filter((s) => s !== seat);
         others.sort((a, b) => st.scores[b] - st.scores[a]);
         return { ...st, result: { winners: [others[0]], reason } };

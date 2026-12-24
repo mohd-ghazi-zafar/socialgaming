@@ -21,6 +21,17 @@ const { verifyToken, authorizeRoles } = require("../middleware/jwtauthication");
 
 const {viewAllRooms,editRoom,removeRoom} = require ("../controller/Room/roomControllers")
 
+const {
+    addProduct,
+    viewAllProducts,
+    viewProductByUid,
+    editProduct,
+    removeProduct
+} = require("../e-commerce/controller/productController");
+
+
+const uploadProductMedia = require("../middleware/uploadproduct");
+
 
 const uploadBanner = require("../middleware/uploadbanner"); // Multer middleware saving to uploads/banners
 
@@ -84,4 +95,17 @@ router.get("/room/allrooms", verifyToken, authorizeRoles("admin") ,viewAllRooms)
 router.put("/room/update/:room_uid", verifyToken, authorizeRoles("admin"),editRoom);            // PUT    /api/rooms/:room_uid
 
 router.delete("/room/delete/:room_uid", verifyToken, authorizeRoles("admin"),removeRoom);     // DELETE /api/rooms/:room_uid
+
+
+// // =====================================================
+// // ADMIN ROUTES PRODUCTS
+// // =====================================================
+
+
+router.post("/products/create", verifyToken,  authorizeRoles("admin"),uploadProductMedia, addProduct);
+router.get("/products/all", verifyToken,  authorizeRoles("admin"),viewAllProducts);
+router.get("/products/per/:product_uid", verifyToken,  authorizeRoles("admin"),viewProductByUid);;
+router.put("/products/update/:product_uid", verifyToken,  authorizeRoles("admin"),uploadProductMedia, editProduct);
+router.delete("/products/delete/:product_uid", verifyToken,  authorizeRoles("admin"),removeProduct);
+
 module.exports = router;
