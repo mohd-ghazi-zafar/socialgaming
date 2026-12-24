@@ -621,7 +621,19 @@ export const ShopPage: React.FC<ShopPageProps> = ({ onClose }) => {
                 cart.map((item) => (
                   <div key={item.cart_item_id || item.product_uid} className="neu-card rounded-2xl p-2.5 flex items-center gap-3">
                     {item.image ? (
-                      <img src={item.image} alt="" className="w-12 h-12 rounded-xl object-cover shrink-0" />
+                      isVideoMediaUrl(item.image) ? (
+                        <video
+                          src={item.image}
+                          autoPlay
+                          loop
+                          muted
+                          playsInline
+                          preload="metadata"
+                          className="w-12 h-12 rounded-xl object-cover bg-black shrink-0"
+                        />
+                      ) : (
+                        <img src={item.image} alt={item.name} className="w-12 h-12 rounded-xl object-cover shrink-0" />
+                      )
                     ) : (
                       <div className="w-12 h-12 rounded-xl bg-black/5 dark:bg-white/10 flex items-center justify-center shrink-0">
                         <Package className="w-5 h-5 text-[var(--text-muted)]" />
