@@ -193,78 +193,37 @@ export const InlineStageVideo: React.FC<InlineStageVideoProps> = ({ url, onFloat
   }
 
   return (
-    <div className="w-full rounded-2xl overflow-hidden bg-black border border-white/10 shadow-md">
-      <div className="flex items-center justify-between px-2.5 py-1.5 bg-[#121417] text-white">
-        <span className="text-[10.5px] font-bold text-white/90 truncate">{videoInfo.label}</span>
-        <div className="flex items-center gap-1 shrink-0">
-          {videoInfo.kind === 'direct' && (
-            <button
-              type="button"
-              onClick={handleNativePip}
-              className="w-6 h-6 rounded-full hover:bg-white/15 flex items-center justify-center cursor-pointer"
-              title="System PiP"
-            >
-              <PictureInPicture2 className="w-3.5 h-3.5" />
-            </button>
-          )}
+    <div className="relative w-full aspect-video rounded-2xl overflow-hidden bg-black">
+      {videoInfo.warning ? (
+        <div className="w-full h-full flex flex-col items-center justify-center p-4 text-center gap-2 text-white/80 text-xs">
+          <p>{videoInfo.warning}</p>
           <a
             href={videoInfo.openUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="w-6 h-6 rounded-full hover:bg-white/15 flex items-center justify-center"
-            title="Open link"
+            className="px-3 py-1.5 rounded-full bg-white/15 hover:bg-white/25 text-white text-[11px] font-bold"
           >
-            <ExternalLink className="w-3.5 h-3.5" />
+            Open in New Tab
           </a>
-          <button
-            type="button"
-            onClick={onFloat}
-            className="px-2 py-0.5 rounded-full bg-white/10 hover:bg-white/20 text-[10px] font-bold cursor-pointer"
-            title="Pop out as floating PiP"
-          >
-            Float
-          </button>
-          <button
-            type="button"
-            onClick={onClose}
-            className="w-6 h-6 rounded-full hover:bg-rose-500/80 flex items-center justify-center cursor-pointer"
-            title="Hide video"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
         </div>
-      </div>
-      <div className="relative w-full aspect-video bg-black">
-        {videoInfo.warning ? (
-          <div className="w-full h-full flex flex-col items-center justify-center p-4 text-center gap-2 text-white/80 text-xs">
-            <p>{videoInfo.warning}</p>
-            <a
-              href={videoInfo.openUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="px-3 py-1.5 rounded-full bg-white/15 hover:bg-white/25 text-white text-[11px] font-bold"
-            >
-              Open in New Tab
-            </a>
-          </div>
-        ) : videoInfo.kind === 'direct' ? (
-          <video
-            ref={videoRef}
-            src={videoInfo.src}
-            controls
-            autoPlay
-            playsInline
-            className="w-full h-full object-contain"
-          />
-        ) : (
-          <iframe
-            src={videoInfo.embedUrl}
-            title="Room Stage Video"
-            allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
-            className="w-full h-full border-0"
-          />
-        )}
-      </div>
+      ) : videoInfo.kind === 'direct' ? (
+        <video
+          ref={videoRef}
+          src={videoInfo.src}
+          controls
+          autoPlay
+          playsInline
+          className="absolute inset-0 w-full h-full object-cover"
+        />
+      ) : (
+        <iframe
+          src={videoInfo.embedUrl}
+          title="Room Stage Video"
+          allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+          className="absolute inset-0 w-full h-full border-0 block"
+          style={{ width: '100%', height: '100%' }}
+        />
+      )}
     </div>
   )
 }
