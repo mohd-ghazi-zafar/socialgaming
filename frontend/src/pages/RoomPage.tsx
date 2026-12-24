@@ -57,6 +57,7 @@ import {
   reactToRoomMessageApi,
   pinRoomMessageApi,
   removeRoomMessageApi,
+  resolveRoomVideoApi,
 } from '../services/api'
 import {
   getChatSocket,
@@ -155,6 +156,7 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
   const [pipMode, setPipMode] = useState<'inline' | 'floating'>('inline')
   const [pipSheetOpen, setPipSheetOpen] = useState(false)
   const [pipUrlInput, setPipUrlInput] = useState('')
+  const [pipResolving, setPipResolving] = useState(false)
   const micBtnRef = useRef<HTMLButtonElement>(null)
   const [isCameraOn, setIsCameraOn] = useState(false)
   const [isSpeakerOn, setIsSpeakerOn] = useState(true)
@@ -3249,22 +3251,54 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                   {activeRoom.isMine && (
                     <button
                       type="button"
-                      disabled={!pipUrlInput.trim()}
-                      onClick={() => {
+                      disabled={!pipUrlInput.trim() || pipResolving}
+                      onClick={async () => {
                         const clean = pipUrlInput.trim()
                         if (!clean) return
-                        setPipVideoUrl(clean)
+                        const preview = parseVideoUrl(clean)
+                        let finalUrl = clean
+
+                        // If it's a social media link (not already a direct .mp4 or /uploads/ file),
+                        // ask the VPS backend to download & cache it as a clean MP4 for everyone.
+                        if (preview && preview.kind !== 'direct') {
+                          setPipResolving(true)
+                          try {
+                            const token = getAuthToken()
+                            const res = await resolveRoomVideoApi(clean, token)
+                            if (res?.videoUrl) {
+                              finalUrl = res.videoUrl
+                              showToast(
+                                res.cached
+                                  ? 'Playing cached HD video for everyone'
+                                  : 'Downloaded video! Playing for everyone'
+                              )
+                            }
+                          } catch (err: any) {
+                            // Gracefully fall back to embed iframe if yt-dlp isn't installed or fails
+                            if (preview.warning) {
+                              setPipResolving(false)
+                              showToast(err?.message || 'Could not download this link on server')
+                              return
+                            }
+                            showToast('Using embed player (server downloader unavailable)')
+                          } finally {
+                            setPipResolving(false)
+                          }
+                        } else {
+                          showToast('Playing video for everyone')
+                        }
+
+                        setPipVideoUrl(finalUrl)
                         setPipHiddenLocally(false)
                         try {
-                          localStorage.setItem(`uada_room_pip_${activeRoom.id}`, clean)
+                          localStorage.setItem(`uada_room_pip_${activeRoom.id}`, finalUrl)
                         } catch { }
-                        emitPipVideo(clean)
+                        emitPipVideo(finalUrl)
                         setPipSheetOpen(false)
-                        showToast('Playing video for everyone')
                       }}
                       className="flex-1 py-2.5 rounded-2xl bg-[#007AFF] hover:bg-[#0066D6] text-white text-xs font-bold disabled:opacity-40 cursor-pointer"
                     >
-                      Play for Everyone
+                      {pipResolving ? 'Downloading MP4...' : 'Play for Everyone'}
                     </button>
                   )}
                 </div>

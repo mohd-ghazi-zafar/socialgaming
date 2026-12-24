@@ -1365,5 +1365,13 @@ export const completeProfileApi = (payload, token) => {
 };
 
 // ============================================================
+// ROOM VIDEO MP4 RESOLVER / DOWNLOADER (VPS yt-dlp)
+// ============================================================
+
+export const resolveRoomVideoApi = (url, token = null) => {
+  return post(`${API_BASE_ROOT}/api/video/download`, token, { url });
+};
+
+// ============================================================
 // END OF API CLIENT
 // ============================================================
