@@ -65,6 +65,7 @@ import {
   emitRoomMicToggle,
 } from '../services/chatSocket'
 import { RoomVideoCallView } from '../components/room/RoomVideoCallView'
+import { FloatingPipVideo } from '../components/room/FloatingPipVideo'
 import { FlagSA, FlagEG } from '../components/common/SvgIcons'
 
 interface RoomPageProps {
@@ -149,6 +150,9 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
   const [seats, setSeats] = useState<SeatMember[]>([])
   const [isMicOn, setIsMicOn] = useState(false)
   const [roomGamesOpen, setRoomGamesOpen] = useState(false)
+  const [pipVideoUrl, setPipVideoUrl] = useState<string | null>(null)
+  const [pipSheetOpen, setPipSheetOpen] = useState(false)
+  const [pipUrlInput, setPipUrlInput] = useState('')
   const micBtnRef = useRef<HTMLButtonElement>(null)
   const [isCameraOn, setIsCameraOn] = useState(false)
   const [isSpeakerOn, setIsSpeakerOn] = useState(true)
@@ -2780,6 +2784,24 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
               )}
             </div>
 
+            {(activeRoom.isMine || pipVideoUrl) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setPipUrlInput(pipVideoUrl || '')
+                  setPipSheetOpen(true)
+                }}
+                className={`w-9 h-9 rounded-full flex items-center justify-center cursor-pointer transition-colors ${
+                  pipVideoUrl
+                    ? 'bg-[#007AFF] text-white shadow-sm'
+                    : 'neu-btn text-[var(--text-primary)]'
+                }`}
+                title="Floating PiP Video"
+              >
+                <PictureInPicture2 className="w-4 h-4" />
+              </button>
+            )}
+
             <button
               type="button"
               onClick={() => setRoomGamesOpen(true)}
@@ -2946,6 +2968,93 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
               <Gift className="w-4 h-4" />
             </button>
           </form>
+
+          {pipVideoUrl && (
+            <FloatingPipVideo
+              url={pipVideoUrl}
+              title={activeRoom.title}
+              onClose={() => {
+                setPipVideoUrl(null)
+                try {
+                  localStorage.removeItem(`uada_room_pip_${activeRoom.id}`)
+                } catch { }
+              }}
+            />
+          )}
+
+          {pipSheetOpen && (
+            <div
+              className="fixed inset-0 z-[105] bg-black/50 backdrop-blur-[2px] flex items-end justify-center animate-fade-in"
+              onClick={() => setPipSheetOpen(false)}
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="w-full max-w-[471px] bg-[var(--bg-primary)] text-[var(--text-primary)] rounded-t-[28px] px-5 pt-2.5 pb-6 shadow-[0_-10px_40px_rgba(0,0,0,0.2)] border-t border-black/5 dark:border-white/10 space-y-4"
+              >
+                <div className="w-10 h-1 rounded-full bg-black/15 dark:bg-white/20 mx-auto" />
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h3 className="text-[15px] font-black">Floating Video (PiP)</h3>
+                    <p className="text-[11px] text-[var(--text-muted)]">
+                      Paste a YouTube, Vimeo, or direct .mp4 video link
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setPipSheetOpen(false)}
+                    className="w-8 h-8 rounded-full bg-black/5 dark:bg-white/10 flex items-center justify-center cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <input
+                  type="url"
+                  value={pipUrlInput}
+                  onChange={(e) => setPipUrlInput(e.target.value)}
+                  placeholder="https://youtu.be/... or https://.../video.mp4"
+                  className="neu-inset w-full rounded-2xl px-3.5 py-2.5 text-xs text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-[#007AFF]/40"
+                />
+
+                <div className="flex items-center gap-2">
+                  {pipVideoUrl && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPipVideoUrl(null)
+                        setPipUrlInput('')
+                        setPipSheetOpen(false)
+                        try {
+                          localStorage.removeItem(`uada_room_pip_${activeRoom.id}`)
+                        } catch { }
+                        showToast('Video stopped')
+                      }}
+                      className="px-4 py-2.5 rounded-2xl bg-rose-500/15 text-rose-600 dark:text-rose-400 text-xs font-bold cursor-pointer"
+                    >
+                      Stop
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    disabled={!pipUrlInput.trim()}
+                    onClick={() => {
+                      const clean = pipUrlInput.trim()
+                      if (!clean) return
+                      setPipVideoUrl(clean)
+                      try {
+                        localStorage.setItem(`uada_room_pip_${activeRoom.id}`, clean)
+                      } catch { }
+                      setPipSheetOpen(false)
+                      showToast('Playing video in PiP')
+                    }}
+                    className="flex-1 py-2.5 rounded-2xl bg-[#007AFF] hover:bg-[#0066D6] text-white text-xs font-bold disabled:opacity-40 cursor-pointer"
+                  >
+                    Play in PiP
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
 
           {roomGamesOpen && (
             <RoomGames

@@ -1,0 +1,207 @@
+import React, { useMemo, useRef, useState } from 'react'
+import { X, Maximize2, Minimize2, PictureInPicture2, ExternalLink, GripHorizontal } from 'lucide-react'
+
+interface FloatingPipVideoProps {
+  url: string
+  onClose: () => void
+  title?: string
+}
+
+type ParsedVideo =
+  | { kind: 'youtube'; embedUrl: string; openUrl: string }
+  | { kind: 'vimeo'; embedUrl: string; openUrl: string }
+  | { kind: 'direct'; src: string; openUrl: string }
+  | { kind: 'iframe'; embedUrl: string; openUrl: string }
+
+function parseVideoUrl(raw: string): ParsedVideo | null {
+  const trimmed = raw.trim()
+  if (!trimmed) return null
+  const withProto = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`
+  let parsed: URL
+  try {
+    parsed = new URL(withProto)
+  } catch {
+    return null
+  }
+  if (!['http:', 'https:'].includes(parsed.protocol)) return null
+
+  const host = parsed.hostname.replace(/^www\./i, '').toLowerCase()
+
+  // YouTube (watch, youtu.be, shorts, embed, live)
+  if (host === 'youtube.com' || host === 'm.youtube.com' || host === 'youtube-nocookie.com') {
+    const v = parsed.searchParams.get('v')
+    const match = parsed.pathname.match(/^\/(?:embed|shorts|live)\/([a-zA-Z0-9_-]{6,})/)
+    const id = v || match?.[1]
+    if (id) {
+      return {
+        kind: 'youtube',
+        embedUrl: `https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?autoplay=1&rel=0&playsinline=1`,
+        openUrl: withProto,
+      }
+    }
+  }
+  if (host === 'youtu.be') {
+    const id = parsed.pathname.replace(/^\//, '').split('/')[0]
+    if (id) {
+      return {
+        kind: 'youtube',
+        embedUrl: `https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?autoplay=1&rel=0&playsinline=1`,
+        openUrl: withProto,
+      }
+    }
+  }
+
+  // Vimeo
+  if (host === 'vimeo.com' || host === 'player.vimeo.com') {
+    const match = parsed.pathname.match(/\/(?:video\/)?(\d+)/)
+    if (match?.[1]) {
+      return {
+        kind: 'vimeo',
+        embedUrl: `https://player.vimeo.com/video/${match[1]}?autoplay=1`,
+        openUrl: withProto,
+      }
+    }
+  }
+
+  // Direct video files
+  if (/\.(mp4|webm|ogg|mov|m4v)(\?.*)?$/i.test(parsed.pathname)) {
+    return { kind: 'direct', src: withProto, openUrl: withProto }
+  }
+
+  return { kind: 'iframe', embedUrl: withProto, openUrl: withProto }
+}
+
+export const FloatingPipVideo: React.FC<FloatingPipVideoProps> = ({ url, onClose, title }) => {
+  const videoInfo = useMemo(() => parseVideoUrl(url), [url])
+  const videoRef = useRef<HTMLVideoElement | null>(null)
+  const dragRef = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(null)
+  const [expanded, setExpanded] = useState(false)
+  const [pos, setPos] = useState<{ x: number; y: number }>({ x: 12, y: 76 })
+
+  if (!videoInfo) return null
+
+  const width = expanded ? 320 : 220
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if ((e.target as HTMLElement).closest('button, a')) return
+    e.currentTarget.setPointerCapture(e.pointerId)
+    dragRef.current = {
+      startX: e.clientX,
+      startY: e.clientY,
+      origX: pos.x,
+      origY: pos.y,
+    }
+  }
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!dragRef.current) return
+    const dx = e.clientX - dragRef.current.startX
+    const dy = e.clientY - dragRef.current.startY
+    const maxX = Math.max(8, window.innerWidth - width - 8)
+    const maxY = Math.max(8, window.innerHeight - 180)
+    setPos({
+      x: Math.min(maxX, Math.max(8, dragRef.current.origX + dx)),
+      y: Math.min(maxY, Math.max(8, dragRef.current.origY + dy)),
+    })
+  }
+
+  const handlePointerUp = () => {
+    dragRef.current = null
+  }
+
+  const handleNativePip = async () => {
+    const el = videoRef.current
+    if (!el || typeof el.requestPictureInPicture !== 'function') return
+    try {
+      if (document.pictureInPictureElement === el) {
+        await document.exitPictureInPicture()
+      } else {
+        await el.requestPictureInPicture()
+      }
+    } catch {
+      // Browser blocked PiP or unsupported
+    }
+  }
+
+  return (
+    <div
+      style={{ width, left: pos.x, top: pos.y }}
+      className="fixed z-[92] rounded-2xl overflow-hidden bg-[#0F1115] border border-white/15 shadow-[0_14px_38px_rgba(0,0,0,0.55)] select-none"
+    >
+      {/* Draggable header bar */}
+      <div
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerUp}
+        className="flex items-center justify-between gap-1 px-2.5 py-1.5 bg-black/80 text-white cursor-grab active:cursor-grabbing touch-none"
+      >
+        <div className="flex items-center gap-1 min-w-0">
+          <GripHorizontal className="w-3.5 h-3.5 text-white/50 shrink-0" />
+          <span className="text-[10px] font-bold truncate text-white/90">
+            {title || 'Room Video'}
+          </span>
+        </div>
+        <div className="flex items-center gap-1 shrink-0">
+          {videoInfo.kind === 'direct' && (
+            <button
+              type="button"
+              onClick={handleNativePip}
+              className="w-6 h-6 rounded-full hover:bg-white/15 flex items-center justify-center cursor-pointer"
+              title="System Picture-in-Picture"
+            >
+              <PictureInPicture2 className="w-3 h-3" />
+            </button>
+          )}
+          <a
+            href={videoInfo.openUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="w-6 h-6 rounded-full hover:bg-white/15 flex items-center justify-center"
+            title="Open video link"
+          >
+            <ExternalLink className="w-3 h-3" />
+          </a>
+          <button
+            type="button"
+            onClick={() => setExpanded((e) => !e)}
+            className="w-6 h-6 rounded-full hover:bg-white/15 flex items-center justify-center cursor-pointer"
+            title={expanded ? 'Shrink' : 'Expand'}
+          >
+            {expanded ? <Minimize2 className="w-3 h-3" /> : <Maximize2 className="w-3 h-3" />}
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            className="w-6 h-6 rounded-full hover:bg-rose-500/80 flex items-center justify-center cursor-pointer"
+            title="Close video"
+          >
+            <X className="w-3 h-3" />
+          </button>
+        </div>
+      </div>
+
+      {/* Video viewport */}
+      <div className="relative w-full aspect-video bg-black">
+        {videoInfo.kind === 'direct' ? (
+          <video
+            ref={videoRef}
+            src={videoInfo.src}
+            controls
+            autoPlay
+            playsInline
+            className="w-full h-full object-contain"
+          />
+        ) : (
+          <iframe
+            src={videoInfo.embedUrl}
+            title="Floating Room Video"
+            allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+            allowFullScreen
+            className="w-full h-full border-0"
+          />
+        )}
+      </div>
+    </div>
+  )
+}
