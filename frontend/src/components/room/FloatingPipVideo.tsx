@@ -9,8 +9,8 @@ interface FloatingPipVideoProps {
 }
 
 export type ParsedVideo =
-  | { kind: 'youtube' | 'vimeo' | 'instagram' | 'tiktok' | 'dailymotion' | 'facebook' | 'twitch' | 'iframe'; embedUrl: string; openUrl: string; label: string; isEmbedConverted?: boolean; warning?: string }
-  | { kind: 'direct'; src: string; openUrl: string; label: string; isEmbedConverted?: boolean; warning?: string }
+  | { kind: 'youtube' | 'vimeo' | 'instagram' | 'tiktok' | 'dailymotion' | 'facebook' | 'twitch' | 'iframe'; embedUrl: string; openUrl: string; label: string; isEmbedConverted?: boolean; isVertical?: boolean; warning?: string }
+  | { kind: 'direct'; src: string; openUrl: string; label: string; isEmbedConverted?: boolean; isVertical?: boolean; warning?: string }
 
 export function parseVideoUrl(raw: string): ParsedVideo | null {
   const trimmed = raw.trim()
@@ -39,24 +39,28 @@ export function parseVideoUrl(raw: string): ParsedVideo | null {
     const match = parsed.pathname.match(/^\/(?:embed|shorts|live)\/([a-zA-Z0-9_-]{6,})/)
     const id = v || match?.[1]
     if (id) {
+      const isShorts = parsed.pathname.startsWith('/shorts/')
       return {
         kind: 'youtube',
         embedUrl: `https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?autoplay=1&rel=0&playsinline=1&modestbranding=1&iv_load_policy=3`,
         openUrl: withProto,
-        label: 'YouTube',
+        label: isShorts ? 'YouTube Shorts' : 'YouTube',
         isEmbedConverted: true,
+        isVertical: isShorts,
       }
     }
   }
   if (host === 'youtu.be') {
     const id = parsed.pathname.replace(/^\//, '').split('/')[0]
     if (id) {
+      const isShorts = parsed.pathname.startsWith('/shorts/')
       return {
         kind: 'youtube',
         embedUrl: `https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?autoplay=1&rel=0&playsinline=1&modestbranding=1&iv_load_policy=3`,
         openUrl: withProto,
-        label: 'YouTube',
+        label: isShorts ? 'YouTube Shorts' : 'YouTube',
         isEmbedConverted: true,
+        isVertical: isShorts,
       }
     }
   }
@@ -72,6 +76,7 @@ export function parseVideoUrl(raw: string): ParsedVideo | null {
         openUrl: withProto,
         label: `Instagram ${kind === 'p' ? 'Post' : 'Reel'}`,
         isEmbedConverted: true,
+        isVertical: kind === 'reel',
       }
     }
     return {
@@ -93,6 +98,7 @@ export function parseVideoUrl(raw: string): ParsedVideo | null {
         openUrl: withProto,
         label: 'TikTok',
         isEmbedConverted: true,
+        isVertical: true,
       }
     }
   }
@@ -181,6 +187,7 @@ interface InlineStageVideoProps {
 export const InlineStageVideo: React.FC<InlineStageVideoProps> = ({ url, onFloat, onClose }) => {
   const videoInfo = useMemo(() => parseVideoUrl(url), [url])
   const videoRef = useRef<HTMLVideoElement | null>(null)
+  const [naturalAspect, setNaturalAspect] = useState<string | null>(null)
   if (!videoInfo) return null
 
   const handleNativePip = async () => {
@@ -192,14 +199,20 @@ export const InlineStageVideo: React.FC<InlineStageVideoProps> = ({ url, onFloat
     } catch { }
   }
 
-  const isPortraitEmbed = videoInfo.kind === 'instagram' || videoInfo.kind === 'tiktok'
+  // Pick a matching aspect ratio for each platform / video type
+  const aspectClass =
+    videoInfo.kind === 'direct' && naturalAspect
+      ? ''
+      : videoInfo.isVertical
+        ? 'aspect-[9/16] max-h-[420px] w-auto'
+        : videoInfo.kind === 'instagram'
+          ? 'aspect-[4/5] max-h-[420px] w-auto'
+          : 'aspect-video w-full'
 
   return (
-    <div
-      className={`relative w-full ${isPortraitEmbed ? 'h-[360px]' : 'h-[210px]'} rounded-2xl overflow-hidden bg-black flex items-center justify-center`}
-    >
+    <div className="relative w-full rounded-2xl overflow-hidden bg-black flex items-center justify-center">
       {videoInfo.warning ? (
-        <div className="w-full h-full flex flex-col items-center justify-center p-4 text-center gap-2 text-white/80 text-xs">
+        <div className="w-full h-[210px] flex flex-col items-center justify-center p-4 text-center gap-2 text-white/80 text-xs">
           <p>{videoInfo.warning}</p>
           <a
             href={videoInfo.openUrl}
@@ -211,25 +224,42 @@ export const InlineStageVideo: React.FC<InlineStageVideoProps> = ({ url, onFloat
           </a>
         </div>
       ) : videoInfo.kind === 'direct' ? (
-        <video
-          ref={videoRef}
-          src={videoInfo.src}
-          controls
-          autoPlay
-          playsInline
-          className="w-full h-full object-contain object-center"
-        />
+        <div
+          className={`relative flex items-center justify-center max-h-[420px] w-full ${aspectClass}`}
+          style={naturalAspect ? { aspectRatio: naturalAspect, maxHeight: '420px', width: 'auto', maxWidth: '100%' } : undefined}
+        >
+          <video
+            ref={videoRef}
+            src={videoInfo.src}
+            controls
+            autoPlay
+            playsInline
+            onLoadedMetadata={(e) => {
+              const v = e.currentTarget
+              if (v.videoWidth > 0 && v.videoHeight > 0) {
+                setNaturalAspect(`${v.videoWidth} / ${v.videoHeight}`)
+              }
+            }}
+            className="w-full h-full object-contain object-center"
+          />
+        </div>
       ) : (
-        <iframe
-          key={videoInfo.embedUrl}
-          src={videoInfo.embedUrl}
-          title="Room Stage Video"
-          width="100%"
-          height="100%"
-          scrolling="no"
-          allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
-          className="w-full h-full border-0 block"
-        />
+        <div
+          className={`relative ${aspectClass} max-w-full`}
+          style={{
+            height: videoInfo.isVertical || videoInfo.kind === 'instagram' ? 'min(420px, 60vh)' : undefined,
+          }}
+        >
+          <iframe
+            key={videoInfo.embedUrl}
+            src={videoInfo.embedUrl}
+            title="Room Stage Video"
+            width="100%"
+            height="100%"
+            allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+            className="w-full h-full border-0 block"
+          />
+        </div>
       )}
     </div>
   )
