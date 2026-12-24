@@ -26,6 +26,7 @@ import {
   setStoredAuth,
   clearStoredAuth,
   getAuthToken,
+  normalizeImageUrl,
   viewAllUsers,
   getBlockedUsersApi,
   unblockUserApi,
@@ -109,7 +110,7 @@ export const AccountPage: React.FC<AccountPageProps> = ({
   const displayName = currentUser?.name || 'Snapchat Player'
   const displayId = currentUser?.user_uid || currentUser?.unique_id || 'G-311060-2026'
   const avatarInitial = displayName.trim().charAt(0).toUpperCase() || 'S'
-  const profileImage = currentUser?.profile_image || null
+  const profileImage = normalizeImageUrl(currentUser?.profile_image)
 
   const handleCopyId = () => {
     navigator.clipboard.writeText(displayId)
