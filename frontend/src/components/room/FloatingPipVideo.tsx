@@ -193,7 +193,7 @@ export const InlineStageVideo: React.FC<InlineStageVideoProps> = ({ url, onFloat
   }
 
   return (
-    <div className="relative w-full aspect-video rounded-2xl overflow-hidden bg-black">
+    <div className="relative w-full h-[210px] rounded-2xl overflow-hidden bg-black">
       {videoInfo.warning ? (
         <div className="w-full h-full flex flex-col items-center justify-center p-4 text-center gap-2 text-white/80 text-xs">
           <p>{videoInfo.warning}</p>
@@ -217,11 +217,13 @@ export const InlineStageVideo: React.FC<InlineStageVideoProps> = ({ url, onFloat
         />
       ) : (
         <iframe
+          key={videoInfo.embedUrl}
           src={videoInfo.embedUrl}
           title="Room Stage Video"
+          width="100%"
+          height="100%"
           allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
           className="absolute inset-0 w-full h-full border-0 block"
-          style={{ width: '100%', height: '100%' }}
         />
       )}
     </div>
