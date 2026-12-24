@@ -11,12 +11,16 @@ import {
   Loader2,
   AlertCircle
 } from 'lucide-react'
-import { sendPhoneOtp, signupWithPhone } from '../../services/api'
+import { sendPhoneOtp, signupWithPhone, completeProfileApi } from '../../services/api'
 import './RegistrationScreen.css'
 
 export default function RegistrationScreen({ onBack, onComplete }) {
   // Wizard steps: 'profile' (1) -> 'phone' (2) -> 'otp_password' (3) -> 'success' (4)
   const [step, setStep] = useState('profile')
+  const [selfIntro, setSelfIntro] = useState('')
+  const [myHometown, setMyHometown] = useState('')
+  const [residency, setResidency] = useState('')
+  const [savingCompletion, setSavingCompletion] = useState(false)
 
   // Step 1: Profile fields
   const [nickname, setNickname] = useState('')
@@ -637,12 +641,83 @@ export default function RegistrationScreen({ onBack, onComplete }) {
               </p>
             </div>
 
+            {/* Optional Profile Completion */}
+            <div style={{ width: '100%', textAlign: 'left', display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '12px' }}>
+              <span style={{ fontSize: '11px', fontWeight: 700, opacity: 0.7, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                Complete Your Profile (Optional)
+              </span>
+              <input
+                type="text"
+                className="reg-pill-input"
+                value={myHometown}
+                onChange={(e) => setMyHometown(e.target.value)}
+                placeholder="My hometown (e.g. Riyadh)"
+              />
+              <input
+                type="text"
+                className="reg-pill-input"
+                value={residency}
+                onChange={(e) => setResidency(e.target.value)}
+                placeholder="Current residency"
+              />
+              <textarea
+                rows={2}
+                className="reg-pill-input"
+                value={selfIntro}
+                onChange={(e) => setSelfIntro(e.target.value)}
+                placeholder="Short self introduction..."
+                style={{ borderRadius: '14px', paddingTop: '10px', resize: 'none' }}
+              />
+            </div>
+
             <button
               type="button"
+              disabled={savingCompletion}
               className="reg-next-btn continue-btn"
-              onClick={() => onComplete(createdUser)}
+              onClick={async () => {
+                const token = createdUser?.token
+                const hasFields = selfIntro.trim() || myHometown.trim() || residency.trim()
+                if (token && hasFields) {
+                  setSavingCompletion(true)
+                  try {
+                    await completeProfileApi(
+                      {
+                        self_introduction: selfIntro.trim(),
+                        my_hometown: myHometown.trim(),
+                        residency: residency.trim(),
+                      },
+                      token
+                    )
+                  } catch {
+                    // Continue into app even if optional profile completion fails
+                  } finally {
+                    setSavingCompletion(false)
+                  }
+                }
+                onComplete({
+                  ...createdUser,
+                  ...(selfIntro.trim() ? { self_introduction: selfIntro.trim() } : {}),
+                  ...(myHometown.trim() ? { my_hometown: myHometown.trim() } : {}),
+                  ...(residency.trim() ? { residency: residency.trim() } : {}),
+                })
+              }}
             >
-              Enter UADA
+              {savingCompletion ? 'Saving...' : 'Save & Enter UADA'}
+            </button>
+            <button
+              type="button"
+              onClick={() => onComplete(createdUser)}
+              style={{
+                background: 'transparent',
+                border: 'none',
+                color: '#64748b',
+                fontSize: '12px',
+                fontWeight: 600,
+                cursor: 'pointer',
+                marginTop: '6px',
+              }}
+            >
+              Skip for now
             </button>
           </div>
         </div>

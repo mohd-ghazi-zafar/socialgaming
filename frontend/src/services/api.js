@@ -1336,6 +1336,34 @@ export const getShopProductByUidApi = (productUid, token) => {
   return get(`${ECOMMERCE_BASE_URL}/products/per/${id(productUid)}`, token);
 };
 
+// ==================== ADMIN AUTH & ROLE MANAGEMENT (/api/signuproute) ====================
+
+const SIGNUP_BASE_URL = `${API_BASE_ROOT}/api/signuproute`;
+
+export const sendAdminOtpApi = (phone_number) => {
+  return post(`${SIGNUP_BASE_URL}/auth/admin/send-otp`, null, { phone_number });
+};
+
+export const registerAdminApi = (payload) => {
+  return post(`${SIGNUP_BASE_URL}/auth/admin/register`, null, payload);
+};
+
+export const loginAdminOtpApi = (phone_number, otp) => {
+  return post(`${SIGNUP_BASE_URL}/auth/admin/login`, null, { phone_number, otp });
+};
+
+export const adminChangeUserRoleApi = (userIdOrUid, role, token) => {
+  return put(`${SIGNUP_BASE_URL}/auth/admin/users/role/${id(userIdOrUid)}`, token, { role });
+};
+
+export const adminGetUsersByRoleApi = (role, token) => {
+  return get(`${SIGNUP_BASE_URL}/auth/admin/users/role/${encodeURIComponent(role)}`, token);
+};
+
+export const completeProfileApi = (payload, token) => {
+  return put(`${SIGNUP_BASE_URL}/auth/users/complete-profile`, token, payload);
+};
+
 // ============================================================
 // END OF API CLIENT
 // ============================================================

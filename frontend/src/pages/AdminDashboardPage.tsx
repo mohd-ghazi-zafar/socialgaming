@@ -25,6 +25,7 @@ import {
 } from 'lucide-react'
 import { useTheme } from '../services/themeContext'
 import {
+  adminChangeUserRoleApi,
   adminCreateBannerApi,
   adminCreateProductApi,
   adminDeleteBannerApi,
@@ -42,9 +43,12 @@ import {
   adminUpdateRoomApi,
   getAllBannersApi,
   getStoredAuth,
+  loginAdminOtpApi,
   loginWithUniqueId,
   normalizeImageUrl,
   parseJwt,
+  registerAdminApi,
+  sendAdminOtpApi,
 } from '../services/api'
 
 type AdminTab = 'overview' | 'users' | 'reports' | 'rooms' | 'banners' | 'products'
@@ -124,8 +128,15 @@ export const AdminDashboardPage: React.FC = () => {
     }
     return null
   })
+  const [loginMode, setLoginMode] = useState<'id' | 'otp' | 'register'>('id')
   const [loginId, setLoginId] = useState('')
   const [loginPass, setLoginPass] = useState('')
+  const [otpPhone, setOtpPhone] = useState('')
+  const [otpCode, setOtpCode] = useState('')
+  const [regName, setRegName] = useState('')
+  const [regPass, setRegPass] = useState('')
+  const [otpSentHint, setOtpSentHint] = useState<string | null>(null)
+  const [otpBusy, setOtpBusy] = useState(false)
   const [loginBusy, setLoginBusy] = useState(false)
   const [loginError, setLoginError] = useState<string | null>(null)
 
@@ -148,6 +159,7 @@ export const AdminDashboardPage: React.FC = () => {
 
   // Filters
   const [userSearch, setUserSearch] = useState('')
+  const [userRoleFilter, setUserRoleFilter] = useState<'all' | 'user' | 'agent' | 'coin' | 'support' | 'admin'>('all')
   const [roomSearch, setRoomSearch] = useState('')
   const [productSearch, setProductSearch] = useState('')
   const [reportFilter, setReportFilter] = useState<'all' | 'pending' | 'resolved' | 'dismissed'>('all')
@@ -226,26 +238,63 @@ export const AdminDashboardPage: React.FC = () => {
     if (auth?.token) loadAll()
   }, [auth?.token, loadAll])
 
-  // Login handler (requires role: "admin")
+  const handleSendAdminOtp = async () => {
+    if (!otpPhone.trim()) {
+      setLoginError('Please enter a phone number')
+      return
+    }
+    setOtpBusy(true)
+    setLoginError(null)
+    setOtpSentHint(null)
+    try {
+      const res: any = await sendAdminOtpApi(otpPhone.trim())
+      const devOtp = res?.otp ? ` (OTP: ${res.otp})` : ''
+      setOtpSentHint(`6-digit OTP sent to ${otpPhone.trim()}${devOtp}`)
+    } catch (err: any) {
+      setLoginError(err?.message || 'Failed to send OTP')
+    } finally {
+      setOtpBusy(false)
+    }
+  }
+
+  // Login handler (supports Unique ID + Password, Phone + OTP Login, and Admin Register)
   const handleAdminLogin = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!loginId.trim() || !loginPass.trim()) return
     setLoginBusy(true)
     setLoginError(null)
     try {
-      const res: any = await loginWithUniqueId(loginId.trim(), loginPass.trim())
+      let res: any
+      if (loginMode === 'id') {
+        if (!loginId.trim() || !loginPass.trim()) throw new Error('Enter Unique ID and Password')
+        res = await loginWithUniqueId(loginId.trim(), loginPass.trim())
+      } else if (loginMode === 'otp') {
+        if (!otpPhone.trim() || !otpCode.trim()) throw new Error('Enter phone number and 6-digit OTP')
+        res = await loginAdminOtpApi(otpPhone.trim(), otpCode.trim())
+      } else {
+        if (!otpPhone.trim() || !regName.trim() || !otpCode.trim()) {
+          throw new Error('Phone number, name, and 6-digit OTP are required')
+        }
+        res = await registerAdminApi({
+          phone_number: otpPhone.trim(),
+          name: regName.trim(),
+          otp: otpCode.trim(),
+          ...(regPass.trim() ? { password: regPass.trim() } : {}),
+        })
+      }
       const token = res?.token || res?.accessToken
-      const user = res?.user || res?.data
-      if (!token) throw new Error(res?.message || 'Invalid credentials')
+      const user = res?.user || res?.admin || res?.data
+      if (!token) throw new Error(res?.message || 'Authentication failed')
       const role = user?.role || parseJwt(token)?.role
       if (role !== 'admin') {
-        throw new Error(`This account is not an admin (role: ${role || 'user'}). Please use an admin ID.`)
+        throw new Error(`This account is not an admin (role: ${role || 'user'}). Please use an admin account.`)
       }
       try {
         sessionStorage.setItem(ADMIN_AUTH_KEY, JSON.stringify({ token, user }))
       } catch { }
       setAuth({ token, user })
       setLoginPass('')
+      setOtpCode('')
+      setRegPass('')
       showToast('Signed in to Admin Console')
     } catch (err: any) {
       setLoginError(err?.message || 'Login failed')
@@ -267,6 +316,19 @@ export const AdminDashboardPage: React.FC = () => {
   }
 
   // Actions
+  const handleChangeUserRole = async (userId: number | string, newRole: string, label?: string) => {
+    if (!auth?.token) return
+    try {
+      await adminChangeUserRoleApi(userId, newRole, auth.token)
+      setUsers((prev) =>
+        prev.map((u) => (String(u.id) === String(userId) ? { ...u, role: newRole } : u))
+      )
+      showToast(`Updated ${label || `user #${userId}`} role to ${newRole}`)
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to update role')
+    }
+  }
+
   const handleToggleBan = async (userId: number | string, currentlyBanned: boolean, label?: string) => {
     if (!auth?.token) return
     try {
@@ -518,15 +580,19 @@ export const AdminDashboardPage: React.FC = () => {
 
   const filteredUsers = useMemo(() => {
     const q = userSearch.trim().toLowerCase()
-    if (!q) return users
-    return users.filter(
-      (u) =>
+    return users.filter((u) => {
+      if (userRoleFilter !== 'all' && String(u.role || 'user').toLowerCase() !== userRoleFilter) {
+        return false
+      }
+      if (!q) return true
+      return (
         String(u.name || '').toLowerCase().includes(q) ||
         String(u.user_uid || '').toLowerCase().includes(q) ||
         String(u.email || '').toLowerCase().includes(q) ||
         String(u.id || '').includes(q)
-    )
-  }, [users, userSearch])
+      )
+    })
+  }, [users, userSearch, userRoleFilter])
 
   const filteredRooms = useMemo(() => {
     const q = roomSearch.trim().toLowerCase()
@@ -580,31 +646,136 @@ export const AdminDashboardPage: React.FC = () => {
             </div>
           </div>
 
+          {/* Auth Mode Switcher */}
+          <div className={`grid grid-cols-3 gap-1 p-1 rounded-xl mb-4 ${isDark ? 'bg-white/5' : 'bg-slate-100'}`}>
+            {[
+              { id: 'id' as const, label: 'Unique ID' },
+              { id: 'otp' as const, label: 'Phone OTP' },
+              { id: 'register' as const, label: 'Register' },
+            ].map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => {
+                  setLoginMode(m.id)
+                  setLoginError(null)
+                  setOtpSentHint(null)
+                }}
+                className={`py-1.5 rounded-lg text-[11px] font-bold cursor-pointer transition ${
+                  loginMode === m.id
+                    ? 'bg-[#007AFF] text-white shadow-xs'
+                    : isDark
+                    ? 'text-slate-300'
+                    : 'text-slate-600'
+                }`}
+              >
+                {m.label}
+              </button>
+            ))}
+          </div>
+
           <form onSubmit={handleAdminLogin} className="space-y-3.5">
-            <div>
-              <label className={`block text-[11px] font-bold uppercase tracking-wider mb-1 ${muted}`}>
-                User ID / Unique ID
-              </label>
-              <input
-                type="text"
-                value={loginId}
-                onChange={(e) => setLoginId(e.target.value)}
-                placeholder="G-XXXXXX-2026"
-                className={`w-full rounded-xl px-3.5 py-2.5 text-sm outline-none transition ${inputCls}`}
-              />
-            </div>
-            <div>
-              <label className={`block text-[11px] font-bold uppercase tracking-wider mb-1 ${muted}`}>
-                Password
-              </label>
-              <input
-                type="password"
-                value={loginPass}
-                onChange={(e) => setLoginPass(e.target.value)}
-                placeholder="••••••••"
-                className={`w-full rounded-xl px-3.5 py-2.5 text-sm outline-none transition ${inputCls}`}
-              />
-            </div>
+            {loginMode === 'id' ? (
+              <>
+                <div>
+                  <label className={`block text-[11px] font-bold uppercase tracking-wider mb-1 ${muted}`}>
+                    User ID / Phone
+                  </label>
+                  <input
+                    type="text"
+                    value={loginId}
+                    onChange={(e) => setLoginId(e.target.value)}
+                    placeholder="G-XXXXXX-2026"
+                    className={`w-full rounded-xl px-3.5 py-2.5 text-sm outline-none transition ${inputCls}`}
+                  />
+                </div>
+                <div>
+                  <label className={`block text-[11px] font-bold uppercase tracking-wider mb-1 ${muted}`}>
+                    Password
+                  </label>
+                  <input
+                    type="password"
+                    value={loginPass}
+                    onChange={(e) => setLoginPass(e.target.value)}
+                    placeholder="••••••••"
+                    className={`w-full rounded-xl px-3.5 py-2.5 text-sm outline-none transition ${inputCls}`}
+                  />
+                </div>
+              </>
+            ) : (
+              <>
+                <div>
+                  <label className={`block text-[11px] font-bold uppercase tracking-wider mb-1 ${muted}`}>
+                    Phone Number
+                  </label>
+                  <div className="flex gap-2">
+                    <input
+                      type="tel"
+                      value={otpPhone}
+                      onChange={(e) => setOtpPhone(e.target.value)}
+                      placeholder="+966..."
+                      className={`flex-1 rounded-xl px-3.5 py-2.5 text-sm outline-none transition ${inputCls}`}
+                    />
+                    <button
+                      type="button"
+                      disabled={otpBusy || !otpPhone.trim()}
+                      onClick={handleSendAdminOtp}
+                      className="px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold whitespace-nowrap cursor-pointer disabled:opacity-50"
+                    >
+                      {otpBusy ? '...' : 'Send OTP'}
+                    </button>
+                  </div>
+                </div>
+                {loginMode === 'register' && (
+                  <>
+                    <div>
+                      <label className={`block text-[11px] font-bold uppercase tracking-wider mb-1 ${muted}`}>
+                        Admin Name
+                      </label>
+                      <input
+                        type="text"
+                        value={regName}
+                        onChange={(e) => setRegName(e.target.value)}
+                        placeholder="Admin name"
+                        className={`w-full rounded-xl px-3.5 py-2.5 text-sm outline-none transition ${inputCls}`}
+                      />
+                    </div>
+                    <div>
+                      <label className={`block text-[11px] font-bold uppercase tracking-wider mb-1 ${muted}`}>
+                        Password (optional)
+                      </label>
+                      <input
+                        type="password"
+                        value={regPass}
+                        onChange={(e) => setRegPass(e.target.value)}
+                        placeholder="Optional password"
+                        className={`w-full rounded-xl px-3.5 py-2.5 text-sm outline-none transition ${inputCls}`}
+                      />
+                    </div>
+                  </>
+                )}
+                <div>
+                  <label className={`block text-[11px] font-bold uppercase tracking-wider mb-1 ${muted}`}>
+                    6-Digit OTP
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={6}
+                    value={otpCode}
+                    onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    placeholder="••••••"
+                    className={`w-full rounded-xl px-3.5 py-2.5 text-sm font-mono tracking-[0.3em] outline-none transition ${inputCls}`}
+                  />
+                </div>
+              </>
+            )}
+
+            {otpSentHint && (
+              <p className="text-xs font-medium text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 rounded-xl px-3 py-2">
+                {otpSentHint}
+              </p>
+            )}
             {loginError && (
               <p className="text-xs font-medium text-rose-500 bg-rose-500/10 rounded-xl px-3 py-2">
                 {loginError}
@@ -616,7 +787,7 @@ export const AdminDashboardPage: React.FC = () => {
               className="w-full py-2.5 rounded-xl bg-[#007AFF] hover:bg-[#0066D6] text-white font-bold text-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
             >
               {loginBusy && <Loader2 className="w-4 h-4 animate-spin" />}
-              Sign In
+              {loginMode === 'register' ? 'Register Admin' : 'Sign In'}
             </button>
           </form>
 
@@ -929,18 +1100,38 @@ export const AdminDashboardPage: React.FC = () => {
         {/* USERS */}
         {tab === 'users' && (
           <div className={`rounded-2xl overflow-hidden ${card}`}>
-            <div className="p-4 border-b border-black/5 dark:border-white/10 flex items-center gap-2">
-              <div className="relative flex-1 max-w-sm">
-                <Search className={`w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 ${muted}`} />
-                <input
-                  type="text"
-                  value={userSearch}
-                  onChange={(e) => setUserSearch(e.target.value)}
-                  placeholder="Search name, UID, or email..."
-                  className={`w-full rounded-xl pl-9 pr-3 py-2 text-xs outline-none ${inputCls}`}
-                />
+            <div className="p-4 border-b border-black/5 dark:border-white/10 space-y-3">
+              <div className="flex items-center gap-2">
+                <div className="relative flex-1 max-w-sm">
+                  <Search className={`w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 ${muted}`} />
+                  <input
+                    type="text"
+                    value={userSearch}
+                    onChange={(e) => setUserSearch(e.target.value)}
+                    placeholder="Search name, UID, or email..."
+                    className={`w-full rounded-xl pl-9 pr-3 py-2 text-xs outline-none ${inputCls}`}
+                  />
+                </div>
+                <span className={`text-xs font-semibold ${muted}`}>{filteredUsers.length} users</span>
               </div>
-              <span className={`text-xs font-semibold ${muted}`}>{filteredUsers.length} users</span>
+              <div className="flex flex-wrap gap-1.5">
+                {(['all', 'user', 'agent', 'coin', 'support', 'admin'] as const).map((r) => (
+                  <button
+                    key={r}
+                    type="button"
+                    onClick={() => setUserRoleFilter(r)}
+                    className={`px-2.5 py-1 rounded-full text-[11px] font-bold capitalize cursor-pointer transition ${
+                      userRoleFilter === r
+                        ? 'bg-[#007AFF] text-white'
+                        : isDark
+                        ? 'bg-white/10 text-slate-300'
+                        : 'bg-slate-100 text-slate-600'
+                    }`}
+                  >
+                    {r}
+                  </button>
+                ))}
+              </div>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
@@ -976,17 +1167,22 @@ export const AdminDashboardPage: React.FC = () => {
                         </td>
                         <td className={`px-4 py-3 font-mono text-[11px] ${muted}`}>{u.user_uid || u.id}</td>
                         <td className="px-4 py-3">
-                          <span
-                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
-                              u.role === 'admin'
-                                ? 'bg-purple-500/15 text-purple-500'
-                                : isDark
-                                ? 'bg-white/10 text-slate-300'
-                                : 'bg-slate-100 text-slate-600'
-                            }`}
-                          >
-                            {u.role || 'user'}
-                          </span>
+                          {u.role === 'admin' ? (
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-purple-500/15 text-purple-500">
+                              admin
+                            </span>
+                          ) : (
+                            <select
+                              value={(u.role || 'user').toLowerCase()}
+                              onChange={(e) => handleChangeUserRole(u.id, e.target.value, u.name)}
+                              className={`rounded-lg px-2 py-1 text-[11px] font-bold outline-none cursor-pointer ${inputCls}`}
+                            >
+                              <option value="user">user</option>
+                              <option value="agent">agent</option>
+                              <option value="coin">coin</option>
+                              <option value="support">support</option>
+                            </select>
+                          )}
                         </td>
                         <td className="px-4 py-3">
                           <span
