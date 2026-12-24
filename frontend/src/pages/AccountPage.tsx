@@ -33,6 +33,7 @@ import {
   getMyReportsApi,
 } from '../services/api'
 import { EditProfilePage } from './EditProfilePage'
+import { ShopPage } from './ShopPage'
 
 interface AccountPageProps {
   user?: any
@@ -65,6 +66,7 @@ export const AccountPage: React.FC<AccountPageProps> = ({
   })
   const [copiedId, setCopiedId] = useState(false)
   const [isEditingProfile, setIsEditingProfile] = useState(false)
+  const [isShopOpen, setIsShopOpen] = useState(false)
   const [isBlockedModalOpen, setIsBlockedModalOpen] = useState(false)
   const [blockedUsers, setBlockedUsers] = useState<any[]>([])
   const [isReportsModalOpen, setIsReportsModalOpen] = useState(false)
@@ -302,7 +304,10 @@ export const AccountPage: React.FC<AccountPageProps> = ({
             <button
               key={item.id}
               type="button"
-              onClick={() => console.debug(`Opening ${item.label}...`)}
+              onClick={() => {
+              if (item.id === 'shop') setIsShopOpen(true)
+              else console.debug(`Opening ${item.label}...`)
+            }}
               className="neu-card w-full active:scale-[0.99] rounded-2xl px-4 py-3.5 flex items-center justify-between cursor-pointer"
             >
               <div className="flex items-center gap-3">
@@ -492,6 +497,7 @@ export const AccountPage: React.FC<AccountPageProps> = ({
           </div>
         </div>
       )}
+      {isShopOpen && <ShopPage onClose={() => setIsShopOpen(false)} />}
     </div>
   )
 }

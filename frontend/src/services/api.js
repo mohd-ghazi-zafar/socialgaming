@@ -1316,6 +1316,26 @@ export const adminDeleteProductApi = (productUid, token) => {
   return del(`${ADMIN_BASE_URL}/products/delete/${id(productUid)}`, token);
 };
 
+// ==================== PUBLIC SHOP (/api/ecommerce) ====================
+
+const ECOMMERCE_BASE_URL = `${API_BASE_ROOT}/api/ecommerce`;
+
+export const getShopProductsApi = (token, params = {}) => {
+  const qs = new URLSearchParams();
+  if (params.search) qs.set('search', params.search);
+  if (params.category) qs.set('category', params.category);
+  if (params.country) qs.set('country', params.country);
+  if (params.product_type) qs.set('product_type', params.product_type);
+  qs.set('is_active', 'true');
+  if (params.limit) qs.set('limit', String(params.limit));
+  if (params.offset) qs.set('offset', String(params.offset));
+  return get(`${ECOMMERCE_BASE_URL}/products/all?${qs.toString()}`, token);
+};
+
+export const getShopProductByUidApi = (productUid, token) => {
+  return get(`${ECOMMERCE_BASE_URL}/products/per/${id(productUid)}`, token);
+};
+
 // ============================================================
 // END OF API CLIENT
 // ============================================================
