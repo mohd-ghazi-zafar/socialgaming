@@ -1305,11 +1305,21 @@ export const adminGetProductByUidApi = (productUid, token) => {
 };
 
 export const adminCreateProductApi = (formData, token) => {
-  return post(`${ADMIN_BASE_URL}/products/create`, token, formData);
+  return request(`${ADMIN_BASE_URL}/products/create`, {
+    method: 'POST',
+    token,
+    body: formData,
+    timeout: 120000
+  });
 };
 
 export const adminUpdateProductApi = (productUid, formData, token) => {
-  return put(`${ADMIN_BASE_URL}/products/update/${id(productUid)}`, token, formData);
+  return request(`${ADMIN_BASE_URL}/products/update/${id(productUid)}`, {
+    method: 'PUT',
+    token,
+    body: formData,
+    timeout: 120000
+  });
 };
 
 export const adminDeleteProductApi = (productUid, token) => {

@@ -50,6 +50,7 @@ import {
   registerAdminApi,
   sendAdminOtpApi,
 } from '../services/api'
+import { formatBytes, MAX_TOTAL_UPLOAD_BYTES, prepareProductMediaFiles } from '../utils/mediaCompressor'
 
 type AdminTab = 'overview' | 'users' | 'reports' | 'rooms' | 'banners' | 'products'
 
@@ -173,6 +174,7 @@ export const AdminDashboardPage: React.FC = () => {
   const [productModalOpen, setProductModalOpen] = useState(false)
   const [productForm, setProductForm] = useState<ProductFormState>(EMPTY_PRODUCT_FORM)
   const [productSaving, setProductSaving] = useState(false)
+  const [productUploadStatus, setProductUploadStatus] = useState<string | null>(null)
 
   const showToast = useCallback((msg: string) => {
     setToast(msg)
@@ -517,7 +519,20 @@ export const AdminDashboardPage: React.FC = () => {
       return
     }
     setProductSaving(true)
+    setProductUploadStatus(null)
     try {
+      let uploadFiles = productForm.files
+      if (uploadFiles.length > 0) {
+        const prepared = await prepareProductMediaFiles(uploadFiles, (status) => {
+          setProductUploadStatus(status)
+        })
+        uploadFiles = prepared.files
+        if (prepared.notes.length > 0) {
+          showToast(`Compressed: ${prepared.notes.join(' | ')}`)
+        }
+      }
+      setProductUploadStatus('Uploading...')
+
       const fd = new FormData()
       fd.append('name', productForm.name.trim())
       fd.append('category', productForm.category.trim())
@@ -540,7 +555,7 @@ export const AdminDashboardPage: React.FC = () => {
       if (productForm.product_uid && productForm.replace_media) {
         fd.append('replace_media', 'true')
       }
-      productForm.files.forEach((f) => fd.append('media', f))
+      uploadFiles.forEach((f) => fd.append('media', f))
 
       if (productForm.product_uid) {
         await adminUpdateProductApi(productForm.product_uid, fd, auth.token)
@@ -556,6 +571,7 @@ export const AdminDashboardPage: React.FC = () => {
       showToast(err?.message || 'Failed to save product')
     } finally {
       setProductSaving(false)
+      setProductUploadStatus(null)
     }
   }
 
@@ -1664,6 +1680,19 @@ export const AdminDashboardPage: React.FC = () => {
               />
             </label>
 
+            {productForm.files.length > 0 && (() => {
+              const total = productForm.files.reduce((sum, f) => sum + f.size, 0)
+              const willCompress = total > MAX_TOTAL_UPLOAD_BYTES
+              return (
+                <p className={`text-[11px] font-medium ${willCompress ? 'text-amber-500' : muted}`}>
+                  Selected {productForm.files.length} file{productForm.files.length > 1 ? 's' : ''} ({formatBytes(total)})
+                  {willCompress
+                    ? ' — large files will be automatically compressed/trimmed to fit under the upload limit.'
+                    : ''}
+                </p>
+              )
+            })()}
+
             {productForm.product_uid && (
               <label className="flex items-center gap-2 text-xs font-semibold cursor-pointer">
                 <input
@@ -1818,7 +1847,11 @@ export const AdminDashboardPage: React.FC = () => {
                 className="px-4 py-2 rounded-xl bg-[#007AFF] hover:bg-[#0066D6] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
               >
                 {productSaving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                {productForm.product_uid ? 'Save Changes' : 'Create Product'}
+                {productSaving && productUploadStatus
+                  ? productUploadStatus
+                  : productForm.product_uid
+                    ? 'Save Changes'
+                    : 'Create Product'}
               </button>
             </div>
           </form>
