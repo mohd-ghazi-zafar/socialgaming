@@ -2206,9 +2206,10 @@ const kickMemberFromSeat = async (req, res) => {
             return res.status(400).json({ message: "target_user_id is required" });
         }
 
+        const isSelf = Number(target_user_id) === actorId; //ghazi added: allow members to leave their own seat
         const { roomExists, isSpecialMember, isGroupLeader } = await getRequesterRoles(room_uid, actorId);
         if (!roomExists) return res.status(404).json({ message: "Room not found" });
-        if (!isSpecialMember && !isGroupLeader) {
+        if (!isSelf && !isSpecialMember && !isGroupLeader) { //ghazi added
             return res.status(403).json({
                 message: "Only special_members or group_leader can kick a member from a seat"
             });

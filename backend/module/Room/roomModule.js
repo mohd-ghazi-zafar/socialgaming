@@ -3039,7 +3039,7 @@ const muteSeats = async (room_uid, seat_no) => {
                 WHEN $2::INT BETWEEN 1 AND 12 AND NOT ($2::INT = ANY(seats))
                 THEN array_append(seats, $2::INT)
                 ELSE seats
-            END,
+            END
             muted_seats = CASE
                 WHEN NOT ($2::INT = ANY(muted_seats))
                 THEN array_append(muted_seats, $2::INT)
