@@ -927,12 +927,29 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
 
     const alreadySeated = seats.find((s) => s.userId === myId && myId !== 0)
     if (seat.userId === myId && myId !== 0) {
-      // Leave seat
+      // Leave seat (persist to backend so 3s stage sync doesn't snap the user back)
+      const prevSeatSnapshot = { ...seat }
       setSeats((prev) =>
         prev.map((s) => (s.seatNumber === seat.seatNumber ? { seatNumber: s.seatNumber } : s))
       )
       setIsMicOn(false)
-      showToast(`Left Seat #${seat.seatNumber}`)
+      const token = getAuthToken()
+      if (token && activeRoom?.id?.startsWith('ROOM-')) {
+        kickMemberFromSeatApi(activeRoom.id, myId, token)
+          .then(() => {
+            showToast(`Left Seat #${seat.seatNumber}`)
+          })
+          .catch((err: any) => {
+            setSeats((prev) =>
+              prev.map((s) => (s.seatNumber === prevSeatSnapshot.seatNumber ? prevSeatSnapshot : s))
+            )
+            const msg = err?.message || 'Failed to leave seat'
+            setRoomDebugError(`Leave seat #${seat.seatNumber} failed: ${msg}`)
+            showToast(msg)
+          })
+      } else {
+        showToast(`Left Seat #${seat.seatNumber}`)
+      }
       return
     }
 
