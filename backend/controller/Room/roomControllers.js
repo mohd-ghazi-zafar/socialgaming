@@ -2164,10 +2164,10 @@ const assignGroupLeader = async (req, res) => {
             return res.status(400).json({ message: "target_user_id is required" });
         }
 
-        const { roomExists, isSpecialMember } = await getRequesterRoles(room_uid, actorId);
+        const { roomExists, isSpecialMember, isGroupLeader } = await getRequesterRoles(room_uid, actorId); //ghazi added: allow group_leader too
         if (!roomExists) return res.status(404).json({ message: "Room not found" });
-        if (!isSpecialMember) {
-            return res.status(403).json({ message: "Only special_members can assign a group_leader" });
+        if (!isSpecialMember && !isGroupLeader) { //ghazi added
+            return res.status(403).json({ message: "Only special_members or group_leader can assign a group_leader" });
         }
 
         const updatedMember = await makeGroupLeader(room_uid, Number(target_user_id));

@@ -2489,7 +2489,7 @@ const createRoom = async ({
     room_role,
     room_level,
     room_password = null,
-    total_seats =12,
+    total_seats = 12,
     seats,
     available_seats
 }) => {
@@ -2908,10 +2908,16 @@ const takeSeat = async (room_uid, user_id, seat_no) => {
 
 
 
+//ghazi added: auto-register seat 1..12 if missing in rooms.seats so lock never returns 400
 const lockSeat = async (room_uid, seat_no) => {
     const result = await pool.query(
         `UPDATE rooms
          SET
+            seats = CASE                                                -- //ghazi added
+                WHEN $2::INT BETWEEN 1 AND 12 AND NOT ($2::INT = ANY(seats))
+                THEN array_append(seats, $2::INT)
+                ELSE seats
+            END,
             locked_seats = CASE
                 WHEN NOT ($2::INT = ANY(locked_seats))
                 THEN array_append(locked_seats, $2::INT)
@@ -2919,7 +2925,7 @@ const lockSeat = async (room_uid, seat_no) => {
             END,
             available_seats = array_remove(available_seats, $2::INT),
             updated_at = CURRENT_TIMESTAMP
-         WHERE room_uid = $1 AND $2::INT = ANY(seats)
+         WHERE room_uid = $1 AND ($2::INT = ANY(seats) OR $2::INT BETWEEN 1 AND 12) -- //ghazi added
          RETURNING *`,
         [room_uid, seat_no]
     );
@@ -2931,6 +2937,7 @@ const lockSeat = async (room_uid, seat_no) => {
 // =====================================================
 // 12. UNLOCK SEAT
 // =====================================================
+//ghazi added: auto-register seat 1..12 if missing in rooms.seats so unlock never returns 400
 const unlockSeat = async (room_uid, seat_no) => {
     const occupiedRes = await pool.query(
         `SELECT id FROM room_members WHERE room_uid = $1 AND seat_no = $2`,
@@ -2941,6 +2948,11 @@ const unlockSeat = async (room_uid, seat_no) => {
     const result = await pool.query(
         `UPDATE rooms
          SET
+            seats = CASE                                                -- //ghazi added
+                WHEN $2::INT BETWEEN 1 AND 12 AND NOT ($2::INT = ANY(seats))
+                THEN array_append(seats, $2::INT)
+                ELSE seats
+            END,
             locked_seats = array_remove(locked_seats, $2::INT),
             available_seats = CASE
                 WHEN $3::BOOLEAN = FALSE AND NOT ($2::INT = ANY(available_seats))
@@ -2948,7 +2960,7 @@ const unlockSeat = async (room_uid, seat_no) => {
                 ELSE available_seats
             END,
             updated_at = CURRENT_TIMESTAMP
-         WHERE room_uid = $1 AND $2::INT = ANY(seats)
+         WHERE room_uid = $1 AND ($2::INT = ANY(seats) OR $2::INT BETWEEN 1 AND 12) -- //ghazi added
          RETURNING *`,
         [room_uid, seat_no, isOccupied]
     );
@@ -3018,17 +3030,23 @@ const unmuteMember = async (room_uid, target_user_id) => {
 // =====================================================
 // 15. MUTE SEATS
 // =====================================================
+//ghazi added: auto-register seat 1..12 if missing in rooms.seats so mute never returns 400
 const muteSeats = async (room_uid, seat_no) => {
     const roomResult = await pool.query(
         `UPDATE rooms
          SET
+            seats = CASE                                                -- //ghazi added
+                WHEN $2::INT BETWEEN 1 AND 12 AND NOT ($2::INT = ANY(seats))
+                THEN array_append(seats, $2::INT)
+                ELSE seats
+            END,
             muted_seats = CASE
                 WHEN NOT ($2::INT = ANY(muted_seats))
                 THEN array_append(muted_seats, $2::INT)
                 ELSE muted_seats
             END,
             updated_at = CURRENT_TIMESTAMP
-         WHERE room_uid = $1 AND $2::INT = ANY(seats)
+         WHERE room_uid = $1 AND ($2::INT = ANY(seats) OR $2::INT BETWEEN 1 AND 12) -- //ghazi added
          RETURNING *`,
         [room_uid, seat_no]
     );
@@ -3049,13 +3067,19 @@ const muteSeats = async (room_uid, seat_no) => {
 // =====================================================
 // 16. UNMUTE SEATS
 // =====================================================
+//ghazi added: auto-register seat 1..12 if missing in rooms.seats so unmute never returns 400
 const unmuteSeats = async (room_uid, seat_no) => {
     const roomResult = await pool.query(
         `UPDATE rooms
          SET
+            seats = CASE                                                -- //ghazi added
+                WHEN $2::INT BETWEEN 1 AND 12 AND NOT ($2::INT = ANY(seats))
+                THEN array_append(seats, $2::INT)
+                ELSE seats
+            END,
             muted_seats = array_remove(muted_seats, $2::INT),
             updated_at = CURRENT_TIMESTAMP
-         WHERE room_uid = $1 AND $2::INT = ANY(seats)
+         WHERE room_uid = $1 AND ($2::INT = ANY(seats) OR $2::INT BETWEEN 1 AND 12) -- //ghazi added
          RETURNING *`,
         [room_uid, seat_no]
     );
@@ -3166,18 +3190,18 @@ const getRoomPassword = async (room_uid) => {
 
 // ghazi: minor changes for making the seat assignment work
 const takeRoomSeat = async (room_uid, user_id, seat_number) => {
-  // Clear user from any previous seat, then assign to seat_number if unlocked & empty
-  await pool.query(
-    `UPDATE room_seats SET user_id = NULL WHERE room_uid = $1 AND user_id = $2`,
-    [room_uid, user_id]
-  );
-  const result = await pool.query(
-    `UPDATE room_seats SET user_id = $2
+    // Clear user from any previous seat, then assign to seat_number if unlocked & empty
+    await pool.query(
+        `UPDATE room_seats SET user_id = NULL WHERE room_uid = $1 AND user_id = $2`,
+        [room_uid, user_id]
+    );
+    const result = await pool.query(
+        `UPDATE room_seats SET user_id = $2
      WHERE room_uid = $1 AND seat_number = $3 AND is_locked = false AND user_id IS NULL
      RETURNING *`,
-    [room_uid, user_id, seat_number]
-  );
-  return result.rows[0] || null;
+        [room_uid, user_id, seat_number]
+    );
+    return result.rows[0] || null;
 };
 
 

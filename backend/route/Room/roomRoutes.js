@@ -158,8 +158,11 @@ const {
   viewAvailableSeats,
   addRoomSeats,
   lockRoomSeat,
+  unlockRoomSeat, //ghazi added
   muteRoomMember,
+  unmuteRoomMember, //ghazi added
   muteRoomSeat,
+  unmuteRoomSeat, //ghazi added
   assignGroupLeader,
   kickMemberFromSeat,
   createRoomPassword,
@@ -188,6 +191,7 @@ router.delete("/:room_uid/members", verifyToken, removeMemberFromRoom); // 6a. R
 router.delete("/:room_uid/members/:userId", verifyToken, removeMemberFromRoom); // 6b. Remove member (userId in params)
 router.patch("/:room_uid/group-leader", verifyToken, assignGroupLeader); // 13. Make group leader (special_members)
 router.patch("/:room_uid/mute-member", verifyToken, muteRoomMember); // 11. Mute member (leader / special_members)
+router.patch("/:room_uid/unmute-member", verifyToken, unmuteRoomMember); //ghazi added: Unmute member (leader / special_members)
 
 // ======================================
 // SEAT MANAGEMENT ROUTES
@@ -195,7 +199,9 @@ router.patch("/:room_uid/mute-member", verifyToken, muteRoomMember); // 11. Mute
 router.get("/:room_uid/seats/available", verifyToken, viewAvailableSeats); // 8. Get all available seats
 router.post("/:room_uid/seats", verifyToken, addRoomSeats); // 9. Add seats (special_members)
 router.patch("/:room_uid/seats/lock", verifyToken, lockRoomSeat); // 10. Lock seat (group_leader)
+router.patch("/:room_uid/seats/unlock", verifyToken, unlockRoomSeat); //ghazi added: Unlock seat (group_leader)
 router.patch("/:room_uid/seats/mute", verifyToken, muteRoomSeat); // 12. Mute seat (leader / special_members)
+router.patch("/:room_uid/seats/unmute", verifyToken, unmuteRoomSeat); //ghazi added: Unmute seat (leader / special_members)
 router.patch("/:room_uid/seats/kick", verifyToken, kickMemberFromSeat); // 14. Kick member from seat (leader / special_members)
 router.patch("/:room_uid/seats/take", verifyToken, takeRoomSeat); // 15. Take seat
 

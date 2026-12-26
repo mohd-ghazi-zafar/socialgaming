@@ -281,15 +281,17 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
         .then((res) => {
           const hist = res?.messages || res?.data || []
           if (Array.isArray(hist) && hist.length > 0) {
-            const mapped: RoomChatMessage[] = hist.map((m: any) => ({
-              id: String(m.id || m.message_uid || Date.now()),
-              sender: m.sender_name || m.user_name || 'Player',
-              text: m.content || (m.message_type === 'voice' ? '🎙️ Voice Note' : '📎 Media'),
-              type: m.message_type === 'system' ? 'system' : 'chat',
-              timestamp: m.created_at
-                ? new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-                : 'Now',
-            }))
+            const mapped: RoomChatMessage[] = hist
+              .filter((m: any) => !(m.message_type === 'system' && /\bjoined\b/i.test(String(m.content || ''))))
+              .map((m: any) => ({
+                id: String(m.id || m.message_uid || Date.now()),
+                sender: m.sender_name || m.user_name || 'Player',
+                text: m.content || (m.message_type === 'voice' ? '🎙️ Voice Note' : '📎 Media'),
+                type: m.message_type === 'system' ? 'system' : 'chat',
+                timestamp: m.created_at
+                  ? new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                  : 'Now',
+              }))
             setRoomMessages((prev) => {
               const existingIds = new Set(prev.map((m) => m.id))
               const newOnes = mapped.filter((m: any) => !existingIds.has(m.id))
@@ -336,18 +338,6 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
             listenersCount: Math.max(prev.listenersCount, existing.length + 1),
           }
         })
-      }
-      if (data?.name || data?.user_name) {
-        setRoomMessages((prev) => [
-          ...prev,
-          {
-            id: `sys-live-join-${Date.now()}`,
-            sender: 'System',
-            text: `${data.name || data.user_name} joined the live room.`,
-            type: 'system',
-            timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-          },
-        ])
       }
     }
 
@@ -851,17 +841,11 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
       }
     } catch {}
     if (savedMsgs.length > 0) {
-      setRoomMessages(savedMsgs)
+      setRoomMessages(
+        savedMsgs.filter((m) => !(m.type === 'system' && /\bjoined\b/i.test(m.text || '')))
+      )
     } else {
-      setRoomMessages([
-        {
-          id: `sys-1`,
-          sender: 'System',
-          text: `${myName} joined ${room.title}.`,
-          type: 'system',
-          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        },
-      ])
+      setRoomMessages([])
     }
 
     if (onJoinRoom) {
@@ -2426,21 +2410,37 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                     type="button"
                     onClick={() => {
                       const token = getAuthToken()
+                      const targetSeatNo = selectedSeatForMod.seatNumber
                       const wasLocked = Boolean(selectedSeatForMod.isLocked)
-                      if (token && activeRoom?.id) {
-                        const fn = wasLocked ? unlockRoomSeatApi : lockRoomSeatApi
-                        fn(activeRoom.id, selectedSeatForMod.seatNumber, token).catch((err: any) => {
-                          setRoomDebugError(`${wasLocked ? 'Unlock' : 'Lock'} seat failed: ${err?.message || 'Unknown error'}`)
-                        })
-                      }
                       setSeats((prev) =>
                         prev.map((s) =>
-                          s.seatNumber === selectedSeatForMod.seatNumber
+                          s.seatNumber === targetSeatNo
                             ? { ...s, isLocked: !wasLocked }
                             : s
                         )
                       )
-                      showToast(wasLocked ? 'Seat unlocked' : 'Seat locked')
+                      if (token && activeRoom?.id) {
+                        const fn = wasLocked ? unlockRoomSeatApi : lockRoomSeatApi
+                        fn(activeRoom.id, targetSeatNo, token)
+                          .then(() => {
+                            showToast(wasLocked ? 'Seat unlocked' : 'Seat locked')
+                          })
+                          .catch((err: any) => {
+                            // Revert optimistic lock state when backend rejects
+                            setSeats((prev) =>
+                              prev.map((s) =>
+                                s.seatNumber === targetSeatNo
+                                  ? { ...s, isLocked: wasLocked }
+                                  : s
+                              )
+                            )
+                            const msg = err?.message || 'Unknown error'
+                            setRoomDebugError(`${wasLocked ? 'Unlock' : 'Lock'} seat failed: ${msg}`)
+                            showToast(msg)
+                          })
+                      } else {
+                        showToast(wasLocked ? 'Seat unlocked' : 'Seat locked')
+                      }
                       setSelectedSeatForMod(null)
                     }}
                     className={`flex flex-col items-center justify-center gap-2 py-3.5 px-2 rounded-2xl border active:scale-[0.97] transition-all cursor-pointer ${
@@ -2797,19 +2797,6 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                                     }
                                     return next
                                   })
-                                  setRoomMessages((prev) => [
-                                    ...prev,
-                                    {
-                                      id: `sys-join-${Date.now()}-${uid}`,
-                                      sender: 'System',
-                                      text: `${u.name} joined the room.`,
-                                      type: 'system',
-                                      timestamp: new Date().toLocaleTimeString([], {
-                                        hour: '2-digit',
-                                        minute: '2-digit',
-                                      }),
-                                    },
-                                  ])
                                   showToast(`Added ${u.name} to room!`)
                                 }}
                                 className="px-3 py-1 rounded-full bg-[#00dfb6] hover:bg-[#00c59e] text-[#06201a] text-[10.5px] font-black cursor-pointer active:scale-95 transition-all"
