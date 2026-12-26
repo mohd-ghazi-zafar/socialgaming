@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowLeft, Bot, Check, Coins, Copy, Crown, Eye, Flag, Loader2, Lock, MessageCircle, Mic, MicOff, Send, Share2, UserX, Volume2, VolumeX, X } from 'lucide-react'
+import { ArrowLeft, Bot, Check, ChevronDown, ChevronUp, Coins, Copy, Crown, Eye, Flag, Loader2, Lock, Mic, MicOff, Send, Share2, UserX, Volume2, VolumeX } from 'lucide-react'
 import {
   fetchTableChat,
   leaveTable,
@@ -13,7 +13,7 @@ import {
   startTable,
   umpireAction,
 } from './gameSocket'
-import type { ChatMsg, GameUpdate } from './gameSocket'
+import type { ChatMsg, GameUpdate, UmpireAction } from './gameSocket'
 import {
   Avatar,
   ConfirmDialog,
@@ -120,7 +120,7 @@ const Scoreboard: React.FC<{ u: GameUpdate; colorOf: (s: number) => string; mics
   if (!sb.entries.length) return null
   const best = Math.max(...sb.entries.map((e) => e.value))
   const lead = (s: number) => best > 0 && sb.entries.find((e) => e.seat === s)?.value === best
-  // names only fit with 2 players; with 3–4 the seat shows P# + score (names are on the seats)
+  // names only fit with 2 players; with 3–4 the chip stacks P# over the score (names are on the seats)
   const showNames = sb.entries.length <= 2
   const chip = (s: number, compact = false) => {
     const p = u.players[s]
@@ -138,109 +138,219 @@ const Scoreboard: React.FC<{ u: GameUpdate; colorOf: (s: number) => string; mics
           <MicDot on={!!p?.userId && !!mics?.[p.userId]} className="-bottom-1 -right-1" />
         </div>
         <div className="min-w-0 flex-1 leading-none">
-          <div className="text-[8px] font-black tracking-wider text-white/45">{SeatChipLabel[s]}</div>
-          {showNames ? (
-            <div className="truncate text-[10px] font-bold text-white/90">{s === u.mySeat ? 'You' : p?.name || '—'}</div>
+          <div className="text-[8px] font-black tracking-wider text-white/45">{compact && s === u.mySeat ? <span className="text-yellow-300">YOU</span> : SeatChipLabel[s]}</div>
+          {compact ? (
+            <div className="mt-0.5 text-[11px] font-black tabular-nums text-yellow-300">{e.text}</div>
           ) : (
-            s === u.mySeat && <div className="text-[9px] font-black text-yellow-300/90">YOU</div>
+            <div className="truncate text-[10px] font-bold text-white/90">{s === u.mySeat ? 'You' : p?.name || '—'}</div>
           )}
         </div>
-        <div className="shrink-0 text-[12px] font-black tabular-nums text-yellow-300">{e.text}</div>
+        {!compact && <div className="shrink-0 text-[12px] font-black tabular-nums text-yellow-300">{e.text}</div>}
       </div>
     )
   }
   return (
-    <div className="gc-scoreboard mx-2 mt-2 rounded-2xl px-2 pb-1.5 pt-1">
-      <div className="mb-1 flex items-center justify-between px-0.5 text-[9px] font-black uppercase tracking-[0.14em] text-yellow-200/70">
-        <span>Scoreboard</span>
-        <span className="text-white/45">{sb.title}</span>
-      </div>
+    <div className="gc-scoreboard min-w-0 flex-1 rounded-2xl px-2 pb-1.5 pt-1">
       {sb.teams ? (
-        <div className="flex items-stretch gap-1.5">
+        <div className="mb-1 flex items-center justify-between px-0.5 text-[9px] font-black uppercase">
+          <span className="text-rose-300">
+            Team A <span className="text-[12px] text-yellow-300">{sb.teamText?.[0]}</span>
+          </span>
+          <span className="tracking-wider text-white/45">{sb.title}</span>
+          <span className="text-sky-300">
+            <span className="text-[12px] text-yellow-300">{sb.teamText?.[1]}</span> Team B
+          </span>
+        </div>
+      ) : (
+        <div className="mb-1 flex items-center justify-between px-0.5 text-[9px] font-black uppercase tracking-[0.14em] text-yellow-200/70">
+          <span>Scoreboard</span>
+          <span className="text-white/45">{sb.title}</span>
+        </div>
+      )}
+      {sb.teams ? (
+        <div className="flex items-stretch gap-2.5">
           {sb.teams.map((team, ti) => (
-            <div key={ti} className="flex min-w-0 flex-1 flex-col gap-1 rounded-xl bg-black/20 p-1">
-              <div className="flex items-center justify-between px-1 text-[9px] font-black">
-                <span className={ti === 0 ? 'text-rose-300' : 'text-sky-300'}>TEAM {ti === 0 ? 'A' : 'B'}</span>
-                <span className="text-[12px] text-yellow-300">{sb.teamText?.[ti]}</span>
-              </div>
-              <div className="flex gap-1">{team.filter((s) => s < u.seatsCount).map((s) => chip(s, true))}</div>
-            </div>
+            <div key={ti} className="flex min-w-0 flex-1 gap-1">{team.filter((s) => s < u.seatsCount).map((s) => chip(s, true))}</div>
           ))}
         </div>
       ) : (
-        <div className="flex gap-1.5">{sb.entries.map((e) => chip(e.seat))}</div>
+        <div className="flex gap-1.5">{sb.entries.map((e) => chip(e.seat, !showNames))}</div>
       )}
     </div>
   )
 }
 
-const ChatDrawer: React.FC<{ u: GameUpdate; msgs: ChatMsg[]; onClose: () => void; colorOf: (s: number) => string }> = ({ u, msgs, onClose, colorOf }) => {
-  const [text, setText] = useState('')
-  const [err, setErr] = useState<string | null>(null)
+/**
+ * Instagram-live style chat: always on screen under the board, newest message at the bottom, older ones
+ * rise and fade out. The arrow opens a taller view with the history.
+ */
+const LiveChat: React.FC<{ msgs: ChatMsg[]; colorOf: (s: number) => string }> = ({ msgs, colorOf }) => {
+  const [open, setOpen] = useState(false)
   const listRef = useRef<HTMLDivElement>(null)
+  const pinned = useRef(true) // stop auto-scrolling while the user reads older messages
   useEffect(() => {
-    listRef.current?.scrollTo({ top: 1e9, behavior: 'smooth' })
-  }, [msgs.length])
+    const el = listRef.current
+    if (el && pinned.current) el.scrollTop = el.scrollHeight
+  }, [msgs, open])
+  const toggle = () => {
+    pinned.current = true
+    setOpen((o) => !o)
+  }
+  return (
+    <div className="gc-live relative z-30 mx-2 mt-1 shrink-0">
+      <div className="gc-live-panel absolute inset-x-0 bottom-0" data-open={open}>
+        <div
+          ref={listRef}
+          role="log"
+          aria-label="Table chat"
+          className="gc-live-feed gc-scroll-y flex h-full flex-col overflow-y-auto px-1.5 pb-1 pr-10"
+          onScroll={(e) => {
+            const el = e.currentTarget
+            pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24
+          }}
+        >
+          <div className="mt-auto" />
+          {msgs.length === 0 && <p className="py-1 text-[11px] font-semibold text-white/50">No messages yet — say hi 👋</p>}
+          {msgs.map((m) => {
+            if (m.system)
+              return (
+                <div key={m.id} className="gc-live-msg shrink-0 py-0.5 text-[11px] font-bold text-yellow-200/85" dir="auto">
+                  {m.text}
+                </div>
+              )
+            const role = ROLE_META[m.role || 'viewer']
+            const seat = m.seat !== undefined && m.seat >= 0 ? m.seat : null
+            return (
+              <div key={m.id} className="gc-live-msg flex shrink-0 items-start gap-1.5 py-[3px]">
+                <Avatar player={{ name: m.name || '?', avatar: m.avatar || null } as any} size={20} ring={seat !== null ? colorOf(seat) : role.color} />
+                <div className="min-w-0 flex-1 break-words text-[12px] leading-[1.35]">
+                  <span className="font-black text-white/75">{m.name}</span>
+                  <span className="mx-1 rounded-full px-1.5 py-px text-[8px] font-black uppercase" style={{ background: role.color + '40', color: role.color }}>
+                    {seat !== null ? SeatChipLabel[seat] : role.label}
+                  </span>
+                  <bdi className="font-semibold text-white">{m.text}</bdi>
+                </div>
+              </div>
+            )
+          })}
+        </div>
+        <button
+          type="button"
+          onClick={toggle}
+          className="gc-icon-btn absolute bottom-1 right-0 flex h-8 w-8 items-center justify-center rounded-full"
+          aria-label={open ? 'Collapse chat' : 'Expand chat'}
+          aria-expanded={open}
+        >
+          {open ? <ChevronDown className="h-4 w-4" /> : <ChevronUp className="h-4 w-4" />}
+        </button>
+      </div>
+    </div>
+  )
+}
+
+const ChatInput: React.FC<{ tableId: string; toast: (t: string) => void }> = ({ tableId, toast }) => {
+  const [text, setText] = useState('')
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
     const clean = text.trim()
     if (!clean) return
     setText('')
-    const res = await sendTableChat(u.tableId, clean)
-    setErr(res.success ? null : res.message || 'Could not send')
+    const res = await sendTableChat(tableId, clean)
+    if (!res.success) {
+      setText((cur) => cur || clean) // give the message back so it is not lost
+      toast(res.message || 'Could not send')
+    }
   }
   return (
-    <div className="absolute inset-0 z-[70] flex items-end justify-center bg-black/55" onClick={onClose}>
-      <div className="gc-slide-up gc-sheet flex h-[62%] w-full flex-col rounded-t-[26px] p-4 pb-5" onClick={(e) => e.stopPropagation()}>
-        <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-white/25" />
-        <div className="flex items-center justify-between border-b border-white/10 pb-2">
-          <div>
-            <div className="text-sm font-black">Table chat</div>
-            <div className="text-[10px] font-semibold text-white/50">
-              Players{u.umpire ? ', umpire' : ''} & {u.viewers || 0} viewer{u.viewers === 1 ? '' : 's'} · viewers can type, not speak
-            </div>
-          </div>
-          <button type="button" onClick={onClose} className="flex h-8 w-8 items-center justify-center rounded-full bg-white/10">
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-        <div ref={listRef} className="gc-scroll-y flex-1 space-y-2 overflow-y-auto py-3">
-          {msgs.length === 0 && <p className="mt-10 text-center text-xs text-white/40">No messages yet — say hi 👋</p>}
-          {msgs.map((m) =>
-            m.system ? (
-              <div key={m.id} className="text-center text-[10px] font-bold text-yellow-200/70">— {m.text} —</div>
-            ) : (
-              <div key={m.id} className="flex items-start gap-2">
-                <Avatar player={{ name: m.name || '?', avatar: m.avatar || null } as any} size={26} ring={m.seat !== undefined && m.seat >= 0 ? colorOf(m.seat) : ROLE_META[m.role || 'viewer'].color} />
-                <div className="min-w-0 flex-1 rounded-2xl rounded-tl-md bg-white/[0.07] px-3 py-1.5">
-                  <div className="flex items-center gap-1.5">
-                    <span className="truncate text-[11px] font-black text-white/90">{m.userId && u.players[u.mySeat]?.userId === m.userId ? 'You' : m.name}</span>
-                    <span className="rounded-full px-1.5 text-[8px] font-black uppercase" style={{ background: ROLE_META[m.role || 'viewer'].color + '33', color: ROLE_META[m.role || 'viewer'].color }}>
-                      {ROLE_META[m.role || 'viewer'].label}
-                    </span>
-                  </div>
-                  <div className="break-words text-xs text-white/85">{m.text}</div>
-                </div>
-              </div>
-            ),
-          )}
-        </div>
-        {err && <p className="pb-1 text-center text-[10px] font-bold text-rose-300">{err}</p>}
-        <form onSubmit={submit} className="flex items-center gap-2 border-t border-white/10 pt-2">
-          <input
-            value={text}
-            onChange={(e) => setText(e.target.value.slice(0, 200))}
-            placeholder="Say something…"
-            className="flex-1 rounded-full bg-white/10 px-4 py-2.5 text-xs text-white outline-none placeholder:text-white/40 focus:bg-white/15"
-          />
-          <button type="submit" className="gc-gold-btn flex h-9 w-9 items-center justify-center rounded-full">
-            <Send className="h-4 w-4" />
-          </button>
-        </form>
-      </div>
-    </div>
+    <form onSubmit={submit} className="flex h-10 min-w-0 flex-1 items-center rounded-full bg-white/10 pl-3.5 pr-1 focus-within:bg-white/15">
+      {/* 16px font: iOS zooms the page into smaller inputs */}
+      <input
+        value={text}
+        onChange={(e) => setText(e.target.value.slice(0, 200))}
+        placeholder="Say something…"
+        aria-label="Chat message"
+        dir="auto"
+        enterKeyHint="send"
+        className="h-full w-0 min-w-0 flex-1 bg-transparent text-[16px] text-white outline-none placeholder:text-[13px] placeholder:text-white/45"
+      />
+      {text.trim() && (
+        <button type="submit" className="gc-gold-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-full" aria-label="Send">
+          <Send className="h-4 w-4" />
+        </button>
+      )}
+    </form>
   )
 }
+
+/** UMPIRE box beside the scoreboard. Tables without a human umpire are refereed by the server ("Auto"). */
+const UmpireCard: React.FC<{ u: GameUpdate; mine: boolean; mic?: boolean; onClick: () => void }> = ({ u, mine, mic, onClick }) => (
+  <button
+    type="button"
+    onClick={onClick}
+    className={`gc-scoreboard flex w-[62px] shrink-0 flex-col items-center justify-center gap-0.5 rounded-2xl px-1 py-1 active:scale-95 ${mine ? 'ring-2 ring-amber-400' : ''}`}
+    aria-label={u.umpire ? `Umpire: ${mine ? 'you' : u.umpire.name}` : 'Umpire: automatic'}
+  >
+    <span className="text-[8px] font-black uppercase tracking-wider text-yellow-200/70">Umpire</span>
+    <span className="relative">
+      {u.umpire ? (
+        <Avatar player={u.umpire as any} size={24} ring="#f59e0b" />
+      ) : (
+        <span className="flex h-6 w-6 items-center justify-center rounded-full bg-amber-400/20 text-sm">🧑‍⚖️</span>
+      )}
+      <MicDot on={mic} className="-bottom-1 -right-1" />
+    </span>
+    <span className="max-w-full truncate text-[9px] font-bold text-white/85">{u.umpire ? (mine ? 'You' : u.umpire.name) : 'Auto'}</span>
+  </button>
+)
+
+/** The umpire's controls: start / remove before the match, warn / end during it. */
+const UmpireSheet: React.FC<{
+  u: GameUpdate
+  busy: boolean
+  colorOf: (s: number) => string
+  onAction: (action: UmpireAction, seat?: number) => void
+  onEnd: () => void
+  onClose: () => void
+}> = ({ u, busy, colorOf, onAction, onEnd, onClose }) => (
+  <div className="absolute inset-0 z-[70] flex items-end justify-center bg-black/55" onClick={onClose}>
+    <div className="gc-slide-up gc-sheet max-h-[75%] w-full overflow-y-auto rounded-t-[26px] p-4 pb-6" onClick={(e) => e.stopPropagation()}>
+      <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-white/25" />
+      <h3 className="text-center text-base font-black">🧑‍⚖️ Umpire controls</h3>
+      <p className="mt-0.5 text-center text-[11px] font-semibold text-white/50">You supervise the match · voice + text</p>
+      <div className="mt-3 space-y-1.5">
+        {u.players.map((p, s) => (
+          <div key={s} className="flex items-center gap-2.5 rounded-xl bg-white/5 px-2.5 py-2">
+            <Avatar player={p} size={32} ring={colorOf(s)} />
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-xs font-bold">
+                <span className="text-white/45">{SeatChipLabel[s]}</span> {p?.name || 'Open seat'}
+              </div>
+              <div className="text-[10px] font-semibold text-white/50">
+                {!p ? 'Waiting for a player' : p.bot ? 'Bot' : p.left ? 'Left the match' : p.online ? 'Online' : 'Offline'}
+                {!!p?.warnings && <span className="text-amber-300"> · ⚠️ {p.warnings}</span>}
+              </div>
+            </div>
+            {u.status === 'waiting' && p && (
+              <button type="button" disabled={busy} onClick={() => onAction('kick', s)} className="flex items-center gap-1 rounded-xl bg-rose-600 px-3 py-2 text-[11px] font-black disabled:opacity-60">
+                <UserX className="h-3.5 w-3.5" /> Remove
+              </button>
+            )}
+            {u.status === 'playing' && p && !p.bot && !p.left && (
+              <button type="button" disabled={busy} onClick={() => onAction('warn', s)} className="rounded-xl bg-amber-500 px-3 py-2 text-[11px] font-black text-amber-950 disabled:opacity-60">
+                ⚠️ Warn
+              </button>
+            )}
+          </div>
+        ))}
+      </div>
+      {u.status === 'playing' && (
+        <button type="button" disabled={busy} onClick={onEnd} className="mt-4 flex w-full items-center justify-center gap-1.5 rounded-2xl bg-gradient-to-b from-rose-500 to-rose-700 py-3 text-sm font-black disabled:opacity-60">
+          <Flag className="h-4 w-4" /> End match
+        </button>
+      )}
+    </div>
+  </div>
+)
 
 const PeopleSheet: React.FC<{ u: GameUpdate; onClose: () => void; colorOf: (s: number) => string; mics?: Record<string, boolean> }> = ({ u, onClose, colorOf, mics }) => (
   <div className="absolute inset-0 z-[70] flex items-end justify-center bg-black/55" onClick={onClose}>
@@ -259,6 +369,11 @@ const PeopleSheet: React.FC<{ u: GameUpdate; onClose: () => void; colorOf: (s: n
           </div>
         ))}
       </div>
+      {!u.umpire && (
+        <div className="mt-4 rounded-2xl bg-amber-400/10 px-3 py-2 text-[11px] font-semibold text-amber-100/85">
+          🧑‍⚖️ No human umpire at this table — the game server checks every move and the clock.
+        </div>
+      )}
       {u.umpire && (
         <>
           <div className="mt-4 text-[10px] font-black uppercase tracking-widest text-white/50">Umpire · match referee</div>
@@ -305,17 +420,14 @@ export const TableScreen: React.FC<TableScreenProps> = ({ table, emojis, coins, 
   const [toastText, setToastText] = useState<string | null>(null)
   const [confirmLeave, setConfirmLeave] = useState(false)
   const [confirmEnd, setConfirmEnd] = useState(false)
-  const [chatOpen, setChatOpen] = useState(false)
+  const [umpireOpen, setUmpireOpen] = useState(false)
   const [peopleOpen, setPeopleOpen] = useState(false)
   const [msgs, setMsgs] = useState<ChatMsg[]>([])
-  const [unread, setUnread] = useState(0)
   const [muted, setMutedState] = useState(isMuted())
   const [busy, setBusy] = useState(false)
   const [copied, setCopied] = useState(false)
   const toastTimer = useRef<any>(null)
   const lastTurnRef = useRef('')
-  const chatOpenRef = useRef(false)
-  chatOpenRef.current = chatOpen
   const now = useNow(500)
 
   const u = table
@@ -338,14 +450,21 @@ export const TableScreen: React.FC<TableScreenProps> = ({ table, emojis, coins, 
   // chat: history + live
   useEffect(() => {
     setMsgs([])
-    setUnread(0)
-    fetchTableChat(u.tableId).then((res) => res.success && Array.isArray(res.messages) && setMsgs(res.messages))
+    let alive = true
+    fetchTableChat(u.tableId).then((res) => {
+      if (!alive || !res.success || !Array.isArray(res.messages)) return
+      const history = res.messages as ChatMsg[]
+      const seen = new Set(history.map((m) => m.id))
+      setMsgs((prev) => [...history, ...prev.filter((m) => !seen.has(m.id))]) // keep what arrived meanwhile
+    })
     const off = onTableChat((e) => {
       if (e.tableId !== u.tableId) return
-      setMsgs((prev) => [...prev.slice(-79), e.msg])
-      if (!chatOpenRef.current) setUnread((n) => n + 1)
+      setMsgs((prev) => (prev.some((m) => m.id === e.msg.id) ? prev : [...prev.slice(-79), e.msg]))
     })
-    return off
+    return () => {
+      alive = false
+      off()
+    }
   }, [u.tableId])
 
   // turn chime
@@ -354,6 +473,8 @@ export const TableScreen: React.FC<TableScreenProps> = ({ table, emojis, coins, 
     if (u.status === 'playing' && u.turnSeat === u.mySeat && u.mySeat >= 0 && lastTurnRef.current !== key) sfx.turn()
     lastTurnRef.current = key
     if (u.events?.some((e: any) => e.type === 'umpire-end')) toast('Match ended by the umpire')
+    const warn = u.events?.find((e: any) => e.type === 'umpire-warn')
+    if (warn) toast(warn.seat === u.mySeat ? `⚠️ The umpire warned you (${warn.count})` : `⚠️ ${u.players[warn.seat]?.name || 'Player'} was warned`)
   }, [u, toast])
 
   const voiceError = voice?.error
@@ -382,6 +503,7 @@ export const TableScreen: React.FC<TableScreenProps> = ({ table, emojis, coins, 
       emoji={emojis[s] || null}
       align={opts.align}
       compact={opts.compact}
+      inline={opts.inline}
       badge={opts.badge}
       winner={!!u.result?.winners.includes(s)}
     />
@@ -392,7 +514,7 @@ export const TableScreen: React.FC<TableScreenProps> = ({ table, emojis, coins, 
     setMutedState(!muted)
   }
 
-  const umpire = async (action: 'start' | 'kick' | 'end', seat?: number) => {
+  const umpire = async (action: UmpireAction, seat?: number) => {
     setBusy(true)
     const res = await umpireAction(u.tableId, action, seat)
     setBusy(false)
@@ -435,36 +557,46 @@ export const TableScreen: React.FC<TableScreenProps> = ({ table, emojis, coins, 
   )
 
   const roleStrip =
-    u.umpire || role !== 'player' ? (
-      <div className="mx-2 mt-1.5 flex items-center gap-1.5 text-[10px] font-bold">
-        {u.umpire && (
-          <span className="flex items-center gap-1 rounded-full bg-amber-400/15 px-2 py-0.5 text-amber-200">
-            🧑‍⚖️ Umpire: {role === 'umpire' ? 'You' : u.umpire.name}{mics?.[u.umpire.userId] && <Mic className="h-3 w-3 text-green-400" />}
-          </span>
-        )}
-        {role !== 'player' && (
-          <span className="flex items-center gap-1 rounded-full px-2 py-0.5" style={{ background: ROLE_META[role].color + '26', color: ROLE_META[role].color }}>
-            {ROLE_META[role].icon} You are {role === 'umpire' ? 'the umpire' : 'watching'} · {role === 'viewer' ? 'text chat only' : 'voice + text'}
-          </span>
-        )}
+    role !== 'player' ? (
+      <div className="mx-2 mt-1.5 flex text-[10px] font-bold">
+        <span className="flex items-center gap-1 rounded-full px-2 py-0.5" style={{ background: ROLE_META[role].color + '26', color: ROLE_META[role].color }}>
+          {ROLE_META[role].icon} You are {role === 'umpire' ? 'the umpire' : 'watching'} · {role === 'viewer' ? 'text chat only' : 'voice + text'}
+        </span>
       </div>
     ) : null
 
-  const bottomBar = (
-    <div className="gc-actionbar relative z-40 mx-2 mb-2 mt-1 flex items-center justify-between gap-2 rounded-2xl px-2 py-1.5">
-      <div className="flex items-center gap-2">
-        <button
-          type="button"
-          onClick={() => {
-            setChatOpen(true)
-            setUnread(0)
+  const umpireCard = (
+    <UmpireCard
+      u={u}
+      mine={role === 'umpire'}
+      mic={!!u.umpire && !!mics?.[u.umpire.userId]}
+      onClick={() => (role === 'umpire' ? setUmpireOpen(true) : setPeopleOpen(true))}
+    />
+  )
+
+  const sheets = (
+    <>
+      {peopleOpen && <PeopleSheet u={u} onClose={() => setPeopleOpen(false)} colorOf={colorOf} mics={mics} />}
+      {umpireOpen && role === 'umpire' && (
+        <UmpireSheet
+          u={u}
+          busy={busy}
+          colorOf={colorOf}
+          onAction={umpire}
+          onEnd={() => {
+            setUmpireOpen(false)
+            setConfirmEnd(true)
           }}
-          className="gc-icon-btn relative flex h-10 w-10 items-center justify-center rounded-full active:scale-90"
-          aria-label="Chat"
-        >
-          <MessageCircle className="h-5 w-5" />
-          {unread > 0 && <span className="absolute -right-1 -top-1 min-w-[18px] rounded-full bg-rose-500 px-1 text-[10px] font-black leading-[18px]">{unread > 9 ? '9+' : unread}</span>}
-        </button>
+          onClose={() => setUmpireOpen(false)}
+        />
+      )}
+    </>
+  )
+
+  const bottomBar = (
+    <div className="gc-actionbar relative z-40 mx-2 mb-2 mt-1 flex shrink-0 items-center gap-2 rounded-2xl px-2 py-1.5">
+      <ChatInput tableId={u.tableId} toast={toast} />
+      <div className="flex shrink-0 items-center gap-1.5">
         {voice &&
           (u.canSpeak ? (
             <button
@@ -485,10 +617,10 @@ export const TableScreen: React.FC<TableScreenProps> = ({ table, emojis, coins, 
           {muted ? <VolumeX className="h-5 w-5 text-white/60" /> : <Volume2 className="h-5 w-5" />}
         </button>
       </div>
-      <div className="flex items-center gap-2">
-        {role === 'umpire' && u.status === 'playing' && (
-          <button type="button" disabled={busy} onClick={() => setConfirmEnd(true)} className="flex h-10 items-center gap-1.5 rounded-full bg-gradient-to-b from-rose-500 to-rose-700 px-3 text-xs font-black shadow-lg active:scale-95">
-            <Flag className="h-4 w-4" /> End match
+      <div className="flex shrink-0 items-center empty:hidden">
+        {role === 'umpire' && u.status !== 'finished' && (
+          <button type="button" onClick={() => setUmpireOpen(true)} className="flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-b from-amber-300 to-amber-600 text-xl shadow-lg active:scale-95" aria-label="Umpire controls">
+            🧑‍⚖️
           </button>
         )}
         {role === 'player' && u.status === 'playing' && <EmojiPicker onPick={(e) => sendEmoji(u.tableId, e)} />}
@@ -524,9 +656,9 @@ export const TableScreen: React.FC<TableScreenProps> = ({ table, emojis, coins, 
       <div className="gc-root gc-bg-lobby relative flex h-full w-full flex-1 flex-col overflow-hidden text-white">
         {header}
         <div className="gc-scroll-y flex flex-1 flex-col items-center overflow-y-auto px-5 pt-3">
-          <div className="relative mb-4 flex h-32 w-32 items-center justify-center">
-            <div className="gc-radar absolute inset-4 rounded-full" />
-            <div className="relative h-24 w-24 overflow-hidden rounded-full border-4 border-yellow-300 shadow-[0_0_30px_rgba(250,204,21,0.5)]">
+          <div className="relative mb-2 flex h-24 w-24 shrink-0 items-center justify-center">
+            <div className="gc-radar absolute inset-3 rounded-full" />
+            <div className="relative h-[72px] w-[72px] overflow-hidden rounded-full border-4 border-yellow-300 shadow-[0_0_30px_rgba(250,204,21,0.5)]">
               <img src={meta.cover} alt="" className="h-full w-full object-cover" />
             </div>
           </div>
@@ -535,10 +667,11 @@ export const TableScreen: React.FC<TableScreenProps> = ({ table, emojis, coins, 
             {modeLabel(u.game, u.mode)} · {filled}/{u.seatsCount} players
             {!u.private && secs !== null && ` · bots fill empty seats in ${secs}s`}
           </p>
+          {u.umpire && role !== 'umpire' && <p className="mt-1.5 text-[11px] font-bold text-amber-200">🧑‍⚖️ Umpire: {u.umpire.name}</p>}
           {roleStrip}
 
           {u.code && (
-            <div className="gc-frame mt-4 w-full max-w-[320px] rounded-3xl p-3 text-center">
+            <div className="gc-frame mt-2.5 w-full max-w-[320px] rounded-3xl p-2.5 text-center">
               <div className="text-[10px] font-bold uppercase tracking-widest text-purple-200/70">Invite code</div>
               <div className="mt-0.5 text-3xl font-black tracking-[0.25em] text-yellow-300">{u.code}</div>
               <div className="mt-2 grid grid-cols-2 gap-2">
@@ -552,7 +685,7 @@ export const TableScreen: React.FC<TableScreenProps> = ({ table, emojis, coins, 
             </div>
           )}
 
-          <div className="mt-5 grid w-full max-w-[340px] grid-cols-4 gap-2">
+          <div className="mt-3 grid w-full max-w-[340px] shrink-0 grid-cols-4 gap-2">
             {u.players.map((p, s) => (
               <div key={s} className="relative flex flex-col items-center gap-1">
                 <span className="text-[9px] font-black text-white/45">{SeatChipLabel[s]}</span>
@@ -602,12 +735,17 @@ export const TableScreen: React.FC<TableScreenProps> = ({ table, emojis, coins, 
               <Bot className="h-5 w-5" /> Start now {filled < u.seatsCount ? '(fill with bots)' : ''}
             </button>
           )}
+          {isHost && u.private && (
+            <button type="button" disabled={busy} onClick={() => umpire('claim')} className="gc-icon-btn flex w-full items-center justify-center gap-2 rounded-2xl py-2.5 text-xs font-black disabled:opacity-60">
+              🧑‍⚖️ Be the umpire instead
+            </button>
+          )}
           {u.private && !isHost && role !== 'umpire' && <p className="text-center text-xs text-white/60">Waiting for the {u.umpire ? 'umpire' : 'host'} to start…</p>}
         </div>
+        <LiveChat msgs={msgs} colorOf={colorOf} />
         {bottomBar}
         <Toast text={toastText} />
-        {chatOpen && <ChatDrawer u={u} msgs={msgs} onClose={() => setChatOpen(false)} colorOf={colorOf} />}
-        {peopleOpen && <PeopleSheet u={u} onClose={() => setPeopleOpen(false)} colorOf={colorOf} mics={mics} />}
+        {sheets}
       </div>
     )
   }
@@ -617,18 +755,21 @@ export const TableScreen: React.FC<TableScreenProps> = ({ table, emojis, coins, 
   return (
     <div className={`gc-root relative flex h-full w-full flex-1 flex-col overflow-hidden text-white ${meta.bgClass}`}>
       {header}
-      <Scoreboard u={u} colorOf={colorOf} mics={mics} />
+      <div className="mx-2 mt-1 flex shrink-0 items-stretch gap-1.5">
+        <Scoreboard u={u} colorOf={colorOf} mics={mics} />
+        {umpireCard}
+      </div>
       {roleStrip}
-      <div className="gc-arena relative mx-2 mt-2 flex min-h-0 flex-1 flex-col overflow-hidden rounded-[22px]">
+      <div className="gc-arena relative mx-2 mt-1.5 flex min-h-0 flex-1 flex-col overflow-hidden rounded-[22px]">
         <div className="gc-arena-inner relative flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden rounded-[19px]">
           <Board u={u} onMove={onMove} renderSeat={renderSeat} toast={toast} spectator={spectator} />
         </div>
       </div>
+      <LiveChat msgs={msgs} colorOf={colorOf} />
       {bottomBar}
 
       <Toast text={toastText} />
-      {chatOpen && <ChatDrawer u={u} msgs={msgs} onClose={() => setChatOpen(false)} colorOf={colorOf} />}
-      {peopleOpen && <PeopleSheet u={u} onClose={() => setPeopleOpen(false)} colorOf={colorOf} mics={mics} />}
+      {sheets}
 
       {u.result && (
         <ResultModal

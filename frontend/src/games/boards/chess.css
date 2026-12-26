@@ -75,25 +75,29 @@
   animation: cb-flash 0.9s ease-out both;
 }
 
-.cb-sel {
-  position: absolute;
-  inset: 0;
-  background: rgba(56, 160, 255, 0.35);
-  box-shadow: inset 0 0 0 3px #4fb3ff, inset 0 0 16px rgba(80, 180, 255, 0.95);
-}
-.cb-last-from { position: absolute; inset: 0; background: rgba(70, 160, 255, 0.22); }
-.cb-last-to { position: absolute; inset: 0; background: rgba(70, 160, 255, 0.32); box-shadow: inset 0 0 0 2px rgba(110, 190, 255, 0.9); }
+.cb-sel { position: absolute; inset: 0; background: rgba(247, 214, 80, 0.6); }
+/* last move: a quiet warm tint, no lines or arrows */
+.cb-last { position: absolute; inset: 0; background: rgba(247, 214, 80, 0.3); }
 
-@keyframes cb-dash { to { stroke-dashoffset: -2; } }
-.cb-arc { animation: cb-dash 0.8s linear infinite; }
-@keyframes cb-arc-in { from { opacity: 0; } to { opacity: 1; } }
-.cb-arc-wrap { animation: cb-arc-in 0.3s 0.15s ease-out both; }
-
-@keyframes cb-dot-pulse {
-  0%, 100% { transform: scale(1); }
-  50% { transform: scale(1.18); }
+/* --cb-rest: height of everything in the arena except the board */
+.cb-root { --cb-rest: 128px; }
+.cb-history { display: none; }
+@container (min-height: 500px) {
+  .cb-root { --cb-rest: 160px; }
+  .cb-history { display: flex; }
+  .cb-lastsan { display: none; }
 }
-.cb-dot { animation: cb-dot-pulse 1.1s ease-in-out infinite; }
+
+/* captured pieces: full panels when the arena is tall, inline with the player bar otherwise */
+.cb-captured { display: none; }
+.cb-mini-cap { display: flex; }
+.cb-adv { display: none; }
+@container (min-height: 630px) {
+  .cb-root { --cb-rest: 220px; }
+  .cb-captured { display: flex; }
+  .cb-mini-cap { display: none; }
+  .cb-adv { display: inline; }
+}
 
 @keyframes cb-check {
   0%, 100% { opacity: 0.75; }
@@ -114,6 +118,6 @@
 .cb-clock-low { animation: cb-check 0.7s ease-in-out infinite; }
 
 @media (prefers-reduced-motion: reduce) {
-  .cb-glide, .cb-ghost, .cb-burst, .cb-capflash, .cb-arc, .cb-arc-wrap, .cb-dot, .cb-check, .cb-clock-low { animation: none !important; }
+  .cb-glide, .cb-ghost, .cb-burst, .cb-capflash, .cb-check, .cb-clock-low { animation: none !important; }
   .cb-ghost, .cb-burst { display: none; }
 }

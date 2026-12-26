@@ -5,6 +5,8 @@ export interface SeatOpts {
   align?: 'left' | 'right' | 'center'
   compact?: boolean
   badge?: React.ReactNode
+  /** avatar with name + badge beside it instead of below (saves height on phones) */
+  inline?: boolean
 }
 
 export interface BoardProps {

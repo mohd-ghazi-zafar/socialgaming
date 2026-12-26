@@ -434,9 +434,10 @@ export const LudoBoard: React.FC<BoardProps> = ({ u, onMove, renderSeat, toast, 
     const home = (v.tokens[s] as number[]).filter((p) => p === HOME).length
     const c = COLORS[colors[s]]
     return (
-      <div className={`ludo-seat flex flex-col items-center ${isTurn ? 'ludo-seat-active' : 'ludo-seat-idle'}`} style={{ ['--seat' as any]: c }}>
+      <div className={`ludo-seat flex min-w-0 flex-col items-center ${isTurn ? 'ludo-seat-active' : 'ludo-seat-idle'}`} style={{ ['--seat' as any]: c }}>
         {renderSeat(s, {
           compact: true,
+          inline: true,
           badge: (
             <div className="flex items-center gap-0.5" title={`${home}/4 home`}>
               {[0, 1, 2, 3].map((j) => (
@@ -478,7 +479,7 @@ export const LudoBoard: React.FC<BoardProps> = ({ u, onMove, renderSeat, toast, 
         {seatBlock(1)}
       </div>
 
-      <div className="ludo-stage my-1 w-full" style={{ maxWidth: 'min(420px, max(250px, calc(100dvh - 330px)))' }}>
+      <div className="ludo-stage my-1 w-full" style={{ maxWidth: 'min(420px, max(210px, calc(100cqh - 178px)))' }}>
         <div className="ludo-tilt ludo-frame">
           <div className="ludo-frame-inner">
             <svg viewBox="-0.15 -0.15 15.3 15.3" className="block aspect-square w-full" style={{ touchAction: 'manipulation' }}>
@@ -724,7 +725,7 @@ export const LudoBoard: React.FC<BoardProps> = ({ u, onMove, renderSeat, toast, 
 
       <div className="flex w-full items-end justify-between px-1">
         {seatBlock(3)}
-        <div className="flex flex-col items-center gap-1.5 pb-1">
+        <div className="flex shrink-0 flex-col items-center pb-1">
           <Dice
             value={v.dice}
             rollId={v.rollId}
@@ -733,7 +734,6 @@ export const LudoBoard: React.FC<BoardProps> = ({ u, onMove, renderSeat, toast, 
             ring={u.status === 'playing' ? turnColor : undefined}
             onClick={!isSpec && canRoll ? () => onMove('roll') : undefined}
           />
-          {!isSpec && canRoll && <span className="gc-gold-text text-[10px] font-black uppercase tracking-widest">Tap to roll</span>}
         </div>
         {seatBlock(2)}
       </div>

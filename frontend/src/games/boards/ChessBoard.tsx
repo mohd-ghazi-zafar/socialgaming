@@ -152,6 +152,9 @@ export const ChessBoard: React.FC<BoardProps> = ({ u, onMove, renderSeat, toast,
   const targets = useMemo(() => new Set(legal.filter((m) => m.from === selected).map((m) => m.to)), [legal, selected])
   const movableFrom = useMemo(() => new Set(legal.map((m) => m.from)), [legal])
 
+  const history: string[] = v.history || []
+  const lastBy = history.length ? (history.length - 1) % 2 : -1
+
   const clockOf = (seat: number) => {
     const bank = u.clocks?.[seat] ?? 0
     if (u.status === 'playing' && u.turnSeat === seat && u.deadline) return Math.max(0, u.deadline - now)
@@ -191,10 +194,22 @@ export const ChessBoard: React.FC<BoardProps> = ({ u, onMove, renderSeat, toast,
     const low = active && ms < 30000
     return (
       <div className="flex w-full items-center gap-2 px-3">
-        {renderSeat(seat, { compact: true, align: 'left' })}
+        {renderSeat(seat, { compact: true, inline: true })}
         <div className="flex min-w-0 flex-1 flex-col">
-          <span className="text-[11px] font-black uppercase tracking-wider text-white/60">{color === 'w' ? 'White' : 'Black'}</span>
-          {adv > 0 && <span className="text-xs font-black text-emerald-300">+{adv} material</span>}
+          <span className="text-[11px] font-black uppercase tracking-wider text-white/60">{color === 'w' ? 'White' : 'Black'}
+            {/* short screens: the last move replaces the history strip */}
+            {lastBy === seat && <span className="cb-lastsan ml-1.5 normal-case text-yellow-300">{history[history.length - 1]}</span>}
+          </span>
+          {adv > 0 && <span className="cb-adv text-xs font-black text-emerald-300">+{adv} material</span>}
+          {/* short screens: captured pieces sit here instead of in the panels */}
+          <span className="cb-mini-cap flex-wrap items-center">
+            {capturedBy(color).map((p, i) => (
+              <span key={`${p}-${i}`} className="-mr-1.5">
+                <MiniPiece code={p} size={15} />
+              </span>
+            ))}
+            {adv > 0 && <span className="ml-2 text-[10px] font-black text-emerald-300">+{adv}</span>}
+          </span>
         </div>
         <div
           className={`flex items-center gap-1.5 rounded-xl border px-3 py-1.5 font-mono text-lg font-black tabular-nums transition ${
@@ -258,17 +273,17 @@ export const ChessBoard: React.FC<BoardProps> = ({ u, onMove, renderSeat, toast,
         onClick={() => clickSquare(name, piece)}
         className={`relative ${dark ? 'cb-sq-dark' : 'cb-sq-light'} ${clickable ? 'cursor-pointer' : 'cursor-default'}`}
       >
-        {lm?.from === name && <span className="cb-last-from" />}
-        {lm?.to === name && <span className="cb-last-to" />}
+        {lm?.from === name && <span className="cb-last" />}
+        {lm?.to === name && <span className="cb-last" />}
         {isSel && <span className="cb-sel" />}
         {flash && <span key={`f${anim!.id}`} className="cb-capflash" />}
         {kingInCheck === i && <span className="cb-check" />}
         {isTarget &&
           (piece ? (
-            <span className="absolute inset-[4%] z-20 rounded-full border-[3.5px] border-[#4fb3ff] shadow-[0_0_10px_rgba(79,179,255,0.9)]" />
+            <span className="absolute inset-[4%] z-20 rounded-full border-[4px] border-black/30" />
           ) : (
             <span className="absolute inset-0 z-20 flex items-center justify-center">
-              <span className="cb-dot h-[28%] w-[28%] rounded-full bg-[#2f8fff]/70 shadow-[0_0_8px_rgba(79,179,255,0.9)]" />
+              <span className="h-[28%] w-[28%] rounded-full bg-black/25" />
             </span>
           ))}
         {showFile && (
@@ -318,64 +333,18 @@ export const ChessBoard: React.FC<BoardProps> = ({ u, onMove, renderSeat, toast,
     )
   })
 
-  // ---- blue arc from → to for the last move
-  let arc: React.ReactNode = null
-  if (lm) {
-    const a = toView(sqIndex(lm.from)), b = toView(sqIndex(lm.to))
-    const x1 = (a % 8) + 0.5, y1 = Math.floor(a / 8) + 0.5
-    const x2 = (b % 8) + 0.5, y2 = Math.floor(b / 8) + 0.5
-    const mx = (x1 + x2) / 2, my = (y1 + y2) / 2
-    const len = Math.hypot(x2 - x1, y2 - y1) || 1
-    const bend = Math.min(1.2, len * 0.28)
-    const cx = mx + ((y1 - y2) / len) * bend, cy = my + ((x2 - x1) / len) * bend
-    // stop slightly short of the target centre so the arrow head sits on the square edge
-    const ex = x2 - ((x2 - cx) / Math.hypot(x2 - cx, y2 - cy)) * 0.28
-    const ey = y2 - ((y2 - cy) / Math.hypot(x2 - cx, y2 - cy)) * 0.28
-    const d = `M ${x1} ${y1} Q ${cx} ${cy} ${ex} ${ey}`
-    arc = (
-      <svg key={`arc-${lm.from}-${lm.to}`} viewBox="0 0 8 8" className="cb-arc-wrap pointer-events-none absolute inset-0 z-[15] h-full w-full">
-        <defs>
-          <marker id="cbArrow" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="3.2" markerHeight="3.2" orient="auto-start-reverse">
-            <path d="M 0 0 L 10 5 L 0 10 z" fill="#8fd3ff" />
-          </marker>
-          <filter id="cbArcGlow" x="-50%" y="-50%" width="200%" height="200%">
-            <feGaussianBlur stdDeviation="0.08" result="b" />
-            <feMerge>
-              <feMergeNode in="b" />
-              <feMergeNode in="SourceGraphic" />
-            </feMerge>
-          </filter>
-        </defs>
-        <path d={d} fill="none" stroke="rgba(40,140,255,0.45)" strokeWidth="0.26" strokeLinecap="round" filter="url(#cbArcGlow)" />
-        <path
-          className="cb-arc"
-          d={d}
-          fill="none"
-          stroke="#bfe6ff"
-          strokeWidth="0.09"
-          strokeLinecap="round"
-          strokeDasharray="0.5 0.5"
-          markerEnd="url(#cbArrow)"
-        />
-        <circle cx={x1} cy={y1} r="0.1" fill="#8fd3ff" />
-      </svg>
-    )
-  }
-
-  const history: string[] = v.history || []
 
   return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-2 py-2">
+    <div className="cb-root flex flex-1 flex-col items-center justify-center gap-1.5 py-1">
       <PieceDefs />
       {playerBar(topSeat)}
 
-      <div className="relative px-2" style={{ width: 'min(100%, 410px, max(270px, calc(100dvh - 330px)))' }}>
+      <div className="relative px-2" style={{ width: 'min(100%, 410px, max(240px, calc(100cqh - var(--cb-rest))))' }}>
         <div className="cb-frame">
           <div className="cb-wood">
             <div className="relative aspect-square w-full overflow-hidden rounded-[4px] shadow-[0_0_0_1px_rgba(0,0,0,0.6)]">
               <div className="grid h-full w-full grid-cols-8 grid-rows-8">{squares}</div>
               <div className="pointer-events-none absolute inset-0">{pieces}</div>
-              {arc}
             </div>
           </div>
         </div>
@@ -412,14 +381,14 @@ export const ChessBoard: React.FC<BoardProps> = ({ u, onMove, renderSeat, toast,
         )}
       </div>
 
-      <div className="flex w-full max-w-[420px] gap-2 px-3">
+      <div className="cb-captured w-full max-w-[420px] gap-2 px-3">
         {capturedPanel('b')}
         {capturedPanel('w')}
       </div>
 
       {playerBar(bottomSeat)}
 
-      <div ref={histRef} className="gc-scroll-x flex w-full gap-1 overflow-x-auto px-3 pb-1 text-[11px] font-bold">
+      <div ref={histRef} className="cb-history gc-scroll-x w-full shrink-0 gap-1 overflow-x-auto px-3 pb-1 text-[11px] font-bold">
         {history.length === 0 && (
           <span className="text-white/40">{!watching && u.turnSeat === mySeat ? 'You play White — make the first move' : 'White to move'}</span>
         )}

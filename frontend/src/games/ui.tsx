@@ -245,6 +245,7 @@ interface SeatProps {
   compact?: boolean
   badge?: React.ReactNode
   winner?: boolean
+  inline?: boolean
 }
 
 /** Avatar with a draining countdown ring, name plate, status icons and emoji bubble. */
@@ -260,6 +261,7 @@ export const PlayerSeat: React.FC<SeatProps> = ({
   compact,
   badge,
   winner,
+  inline,
 }) => {
   const now = useNow(200)
   const size = compact ? 40 : 48
@@ -271,8 +273,8 @@ export const PlayerSeat: React.FC<SeatProps> = ({
   const flex = align === 'left' ? 'items-start' : align === 'right' ? 'items-end' : 'items-center'
 
   return (
-    <div className={`relative flex flex-col ${flex} gap-1 select-none`} style={{ minWidth: size + 12 }}>
-      <div className="relative" style={{ width: size + 12, height: size + 12 }}>
+    <div className={`relative flex select-none ${inline ? 'flex-row items-center gap-1' : `flex-col gap-1 ${flex}`}`} style={{ minWidth: size + 12 }}>
+      <div className="relative shrink-0" style={{ width: size + 12, height: size + 12 }}>
         <svg className="absolute inset-0 -rotate-90" width={size + 12} height={size + 12}>
           <circle cx={(size + 12) / 2} cy={(size + 12) / 2} r={r} fill="none" stroke="rgba(255,255,255,0.12)" strokeWidth="4" />
           {active && (
@@ -314,8 +316,9 @@ export const PlayerSeat: React.FC<SeatProps> = ({
           </div>
         )}
       </div>
+      <div className={inline ? 'flex min-w-0 flex-col items-start gap-0.5' : 'contents'}>
       <div
-        className={`max-w-[92px] truncate rounded-full px-2 py-0.5 text-[10px] font-bold ${
+        className={`${inline ? 'max-w-[70px]' : 'max-w-[92px]'} truncate rounded-full px-2 py-0.5 text-[10px] font-bold ${
           isMe ? 'bg-yellow-400 text-yellow-950' : 'bg-black/40 text-white'
         }`}
         style={active && !isMe ? { boxShadow: `0 0 0 1.5px ${color}` } : undefined}
@@ -323,6 +326,7 @@ export const PlayerSeat: React.FC<SeatProps> = ({
         {isMe ? 'You' : player?.name || 'Waiting…'}
       </div>
       {badge}
+      </div>
     </div>
   )
 }

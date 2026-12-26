@@ -47,6 +47,8 @@ export interface GamePlayer {
   bot: boolean
   online: boolean
   left: boolean
+  /** warnings given by the umpire */
+  warnings?: number
 }
 
 export interface GameResult {
@@ -199,13 +201,15 @@ export const sendEmoji = (tableId: string, emoji: string) => authed('game:emoji'
 export const resync = () => authed('game:resync')
 export const fetchStats = () => authed('game:stats')
 
+export type UmpireAction = 'start' | 'kick' | 'warn' | 'end' | 'claim'
+
 // room games ---------------------------------------------------------------
 export const createRoomTable = (roomId: string, game: ServerGame, mode: GameMode, asPlayer = false) =>
   authed('game:room:create', { roomId, game, mode, asPlayer })
 export const listRoomTables = (roomId: string) => authed('game:room:list', { roomId })
 export const sitAtTable = (tableId: string) => authed('game:sit', { tableId })
 export const watchTable = (tableId: string) => authed('game:watch', { tableId })
-export const umpireAction = (tableId: string, action: 'start' | 'kick' | 'end', seat?: number) =>
+export const umpireAction = (tableId: string, action: UmpireAction, seat?: number) =>
   authed('game:umpire', { tableId, action, seat })
 export const sendTableChat = (tableId: string, text: string) => authed('game:chat', { tableId, text })
 export const fetchTableChat = (tableId: string) => authed('game:chat:history', { tableId })

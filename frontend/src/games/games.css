@@ -15,7 +15,7 @@
 
 .gc-bg-ludo { background: radial-gradient(120% 80% at 50% 30%, #3b1f8f 0%, #1d0f4d 55%, #0e0726 100%); }
 .gc-bg-chess { background: radial-gradient(120% 80% at 50% 40%, #31405e 0%, #172033 60%, #0b1120 100%); }
-.gc-bg-domino { background: radial-gradient(120% 80% at 50% 45%, #0f7a4f 0%, #075238 55%, #033024 100%); }
+.gc-bg-domino { background: radial-gradient(120% 80% at 50% 45%, #e9703f 0%, #c64a2b 55%, #8f2c1c 100%); }
 .gc-bg-jakaro { background: radial-gradient(120% 80% at 50% 45%, #7a2c86 0%, #45195a 55%, #220b33 100%); }
 
 .gc-gold-btn {
@@ -185,11 +185,31 @@
   box-shadow: 0 0 22px rgba(168, 85, 247, 0.35), 0 14px 30px rgba(0, 0, 0, 0.5);
 }
 .gc-arena-inner {
+  container-type: size; /* boards size themselves with cqh */
   background: radial-gradient(120% 90% at 50% 20%, rgba(76, 29, 149, 0.55), rgba(10, 4, 30, 0.92));
   box-shadow: inset 0 0 30px rgba(0, 0, 0, 0.55);
 }
-.gc-bg-domino .gc-arena-inner { background: radial-gradient(120% 90% at 50% 30%, rgba(6, 78, 59, 0.6), rgba(2, 24, 18, 0.94)); }
+.gc-bg-domino .gc-arena-inner { background: radial-gradient(120% 90% at 50% 30%, rgba(236, 112, 62, 0.95), rgba(176, 56, 34, 0.97)); }
 .gc-bg-chess .gc-arena-inner { background: radial-gradient(120% 90% at 50% 30%, rgba(49, 64, 94, 0.6), rgba(8, 12, 26, 0.94)); }
+
+/* Instagram-live style chat: messages rise from the bottom and fade out at the top */
+.gc-live { height: clamp(64px, 11dvh, 170px); }
+.gc-live-panel { height: 100%; transition: height 0.25s ease; }
+.gc-live-panel[data-open='true'] {
+  height: min(52dvh, 460px);
+  border-radius: 20px 20px 0 0;
+  background: linear-gradient(180deg, rgba(12, 5, 32, 0.72), rgba(12, 5, 32, 0.94));
+}
+.gc-live-feed {
+  -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 26px);
+  mask-image: linear-gradient(180deg, transparent 0, #000 26px);
+  overscroll-behavior: contain;
+}
+@keyframes gc-live-in {
+  from { transform: translateY(16px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+.gc-live-msg { animation: gc-live-in 0.28s ease-out both; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6); }
 
 .gc-sheet {
   max-width: 471px;
@@ -214,5 +234,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .gc-bob, .gc-glow, .gc-shine::after, .gc-radar::before, .gc-radar::after, .gc-dice-rolling { animation: none !important; }
+  .gc-bob, .gc-glow, .gc-shine::after, .gc-radar::before, .gc-radar::after, .gc-dice-rolling, .gc-live-msg { animation: none !important; }
+  .gc-live-panel { transition: none; }
 }
