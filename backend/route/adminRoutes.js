@@ -19,7 +19,7 @@ const {
 } = require("../controller/bannerController");
 const { verifyToken, authorizeRoles } = require("../middleware/jwtauthication");
 
-const { viewAllRooms, editRoom, removeRoom } = require("../controller/Room/roomControllers")
+const {viewAllRooms,editRoom,removeRoom} = require ("../controller/Room/roomControllers")
 
 const {
     addProduct,
@@ -29,17 +29,23 @@ const {
     removeProduct
 } = require("../e-commerce/controller/productController");
 
-
 const {
+    // Stage 1: Generation only + Central Bank Deposit
     addBankEntry,
+    viewCentralDeposit,
     viewAllBankEntries,
     viewBankEntriesByUser,
-    viewTotalBalance,
-    viewAgentCreatedCoins,
     viewBankEntryByUid,
     editBankEntry,
-    removeBankEntry
+    removeBankEntry,
+    // Stage 2: Separate Coin Pricing + Live Valuation
+    updateCoinRate,
+    viewActiveCoinRates,
+    viewSingleActiveCoinRate,
+    viewCoinRateHistory,
+    viewCentralDepositValuation
 } = require("../bank/controller/createcoinController");
+
 
 const uploadProductMedia = require("../middleware/uploadproduct");
 
@@ -101,11 +107,11 @@ router.delete("/delete-banner/:id", verifyToken, authorizeRoles("admin"), remove
 // router.put("/:id", verifyToken, editRoom); 
 // router.delete("/:id", verifyToken, removeRoom);
 
-router.get("/room/allrooms", verifyToken, authorizeRoles("admin"), viewAllRooms);                 // GET    /api/rooms
+router.get("/room/allrooms", verifyToken, authorizeRoles("admin") ,viewAllRooms);                 // GET    /api/rooms
 
-router.put("/room/update/:room_uid", verifyToken, authorizeRoles("admin"), editRoom);            // PUT    /api/rooms/:room_uid
+router.put("/room/update/:room_uid", verifyToken, authorizeRoles("admin"),editRoom);            // PUT    /api/rooms/:room_uid
 
-router.delete("/room/delete/:room_uid", verifyToken, authorizeRoles("admin"), removeRoom);     // DELETE /api/rooms/:room_uid
+router.delete("/room/delete/:room_uid", verifyToken, authorizeRoles("admin"),removeRoom);     // DELETE /api/rooms/:room_uid
 
 
 // // =====================================================
@@ -113,30 +119,42 @@ router.delete("/room/delete/:room_uid", verifyToken, authorizeRoles("admin"), re
 // // =====================================================
 
 
-router.post("/products/create", verifyToken, authorizeRoles("admin"), uploadProductMedia, addProduct);
-router.get("/products/all", verifyToken, authorizeRoles("admin"), viewAllProducts);
-router.get("/products/per/:product_uid", verifyToken, authorizeRoles("admin"), viewProductByUid);;
-router.put("/products/update/:product_uid", verifyToken, authorizeRoles("admin"), uploadProductMedia, editProduct);
-router.delete("/products/delete/:product_uid", verifyToken, authorizeRoles("admin"), removeProduct);
+router.post("/products/create", verifyToken,  authorizeRoles("admin"),uploadProductMedia, addProduct);
+router.get("/products/all", verifyToken,  authorizeRoles("admin"),viewAllProducts);
+router.get("/products/per/:product_uid", verifyToken,  authorizeRoles("admin"),viewProductByUid);;
+router.put("/products/update/:product_uid", verifyToken,  authorizeRoles("admin"),uploadProductMedia, editProduct);
+router.delete("/products/delete/:product_uid", verifyToken,  authorizeRoles("admin"),removeProduct);
 
 
+// // =====================================================
+// // ADMIN ROUTES BANK
+// // =====================================================
 
 
+// =====================================================
+// STAGE 1: COIN GENERATION & CENTRAL BANK DEPOSIT
+// =====================================================
 router.post("/coin/create", verifyToken, authorizeRoles("admin"), addBankEntry);
+router.get("/coins/all", verifyToken,authorizeRoles("admin"), viewAllBankEntries);
+router.get("/coin/deposit/valuation", verifyToken, authorizeRoles("admin"), viewCentralDepositValuation); //ghazi added: verifyToken must run before authorizeRoles
+router.get("/coin/deposit", verifyToken,authorizeRoles("admin"), viewCentralDeposit);
+router.get("/coin/per/user/:user_id", verifyToken,authorizeRoles("admin"), viewBankEntriesByUser);
 
-router.get("/coin/view", verifyToken, authorizeRoles("admin"), viewAllBankEntries);
+// =====================================================
+// STAGE 2: SEPARATE COIN RATES & HISTORY
+// Keep /rates/history ABOVE /rates/:coin_type
+// =====================================================
+router.post("/coin/rates", verifyToken, authorizeRoles("admin"), updateCoinRate);
+router.get("/coin/rates", verifyToken,authorizeRoles("admin"), viewActiveCoinRates);
+router.get("/coin/rates/history", verifyToken,authorizeRoles("admin"), viewCoinRateHistory);
+router.get("/coin/rates/:coin_type", verifyToken,authorizeRoles("admin"), viewSingleActiveCoinRate);
 
-router.get("/coin/total-balance", verifyToken, authorizeRoles("admin"), viewTotalBalance);
+// =====================================================
+// SINGLE GENERATION ENTRY CRUD (KEEP LAST)
+// =====================================================
+router.get("/coin/:bank_uid", verifyToken,authorizeRoles("admin"), viewBankEntryByUid);
+router.put("/coin/:bank_uid", verifyToken,authorizeRoles("admin"), editBankEntry);
+router.delete("/coin/:bank_uid", verifyToken,authorizeRoles("admin"), removeBankEntry);
 
-
-router.get("/coin/agent/:user_id", verifyToken, authorizeRoles("admin"), viewAgentCreatedCoins);
-
-
-router.get("/coin/user/:user_id", verifyToken, authorizeRoles("admin"), viewBankEntriesByUser);
-
-
-router.get("/bank/:bank_uid", verifyToken, authorizeRoles("admin"), viewBankEntryByUid);
-router.put("/bank/:bank_uid", verifyToken, authorizeRoles("admin"), editBankEntry);
-router.delete("/bank/:bank_uid", verifyToken, authorizeRoles("admin"), removeBankEntry);
 
 module.exports = router;

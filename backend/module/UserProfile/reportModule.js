@@ -90,6 +90,120 @@ const hasPendingReport = async (reporterId, reportedUserId) => {
 };
 
 
+// // =====================================================
+// // 3. GET REPORTS SUBMITTED BY A USER
+// // =====================================================
+// const getMyReports = async (reporterId) => {
+//     try {
+//         const result = await pool.query(
+//             `
+//             SELECT
+//                 r.id,
+//                 r.reason,
+//                 r.description,
+//                 r.status,
+//                 r.is_banned,
+//                 r.created_at,
+//                 u.id AS reported_user_id,
+//                 u.unique_id AS reported_unique_id,
+//                 u.name AS reported_user_name,
+//                 u.profile_path AS reported_user_profile,
+//                 (
+//                     SELECT COUNT(*)::INT
+//                     FROM reports r2
+//                     WHERE r2.reported_user_id = r.reported_user_id
+//                 ) AS total_reports_against_user
+//             FROM reports r
+//             JOIN users u ON u.id = r.reported_user_id
+//             WHERE r.reporter_id = $1
+//             ORDER BY r.created_at DESC
+//             `,
+//             [reporterId]
+//         );
+
+//         return result.rows;
+//     } catch (err) {
+//         throw err;
+//     }
+// };
+
+
+// // =====================================================
+// // 4. GET ALL REPORTS (ADMIN) - INCLUDES REPORT COUNT & BAN STATUS
+// // =====================================================
+// const getAllReports = async (status = null) => {
+//     try {
+//         let query = `
+//             SELECT
+//                 r.id,
+//                 r.reason,
+//                 r.description,
+//                 r.status,
+//                 r.is_banned,
+//                 r.created_at,
+//                 r.updated_at,
+//                 reporter.id AS reporter_id,
+//                 reporter.unique_id AS reporter_unique_id,
+//                 reporter.name AS reporter_name,
+//                 reported.id AS reported_user_id,
+//                 reported.unique_id AS reported_unique_id,
+//                 reported.name AS reported_user_name,
+//                 reported.profile_path AS reported_user_profile,
+//                 COUNT(*) OVER (PARTITION BY r.reported_user_id)::INT AS total_reports_against_user
+//             FROM reports r
+//             JOIN users reporter ON reporter.id = r.reporter_id
+//             JOIN users reported ON reported.id = r.reported_user_id
+//         `;
+
+//         const params = [];
+
+//         if (status) {
+//             query += ` WHERE r.status = $1`;
+//             params.push(status);
+//         }
+
+//         query += ` ORDER BY r.created_at DESC`;
+
+//         const result = await pool.query(query, params);
+//         return result.rows;
+//     } catch (err) {
+//         throw err;
+//     }
+// };
+
+
+// // =====================================================
+// // 5. GET REPORT BY ID (INCLUDES TOTAL REPORTS AGAINST USER)
+// // =====================================================
+// const getReportById = async (reportId) => {
+//     try {
+//         const result = await pool.query(
+//             `
+//             SELECT
+//                 r.*,
+//                 reporter.name AS reporter_name,
+//                 reporter.unique_id AS reporter_unique_id,
+//                 reported.name AS reported_user_name,
+//                 reported.unique_id AS reported_unique_id,
+//                 (
+//                     SELECT COUNT(*)::INT
+//                     FROM reports r2
+//                     WHERE r2.reported_user_id = r.reported_user_id
+//                 ) AS total_reports_against_user
+//             FROM reports r
+//             JOIN users reporter ON reporter.id = r.reporter_id
+//             JOIN users reported ON reported.id = r.reported_user_id
+//             WHERE r.id = $1
+//             `,
+//             [reportId]
+//         );
+
+//         return result.rows[0] || null;
+//     } catch (err) {
+//         throw err;
+//     }
+// };
+
 // =====================================================
 // 3. GET REPORTS SUBMITTED BY A USER
 // =====================================================
@@ -105,9 +219,9 @@ const getMyReports = async (reporterId) => {
                 r.is_banned,
                 r.created_at,
                 u.id AS reported_user_id,
-                u.unique_id AS reported_unique_id,
+                u.user_uid AS reported_unique_id,
                 u.name AS reported_user_name,
-                u.profile_path AS reported_user_profile,
+                u.profile_image AS reported_user_profile,
                 (
                     SELECT COUNT(*)::INT
                     FROM reports r2
@@ -143,12 +257,12 @@ const getAllReports = async (status = null) => {
                 r.created_at,
                 r.updated_at,
                 reporter.id AS reporter_id,
-                reporter.unique_id AS reporter_unique_id,
+                reporter.user_uid AS reporter_unique_id,
                 reporter.name AS reporter_name,
                 reported.id AS reported_user_id,
-                reported.unique_id AS reported_unique_id,
+                reported.user_uid AS reported_unique_id,
                 reported.name AS reported_user_name,
-                reported.profile_path AS reported_user_profile,
+                reported.profile_image AS reported_user_profile,
                 COUNT(*) OVER (PARTITION BY r.reported_user_id)::INT AS total_reports_against_user
             FROM reports r
             JOIN users reporter ON reporter.id = r.reporter_id
@@ -182,9 +296,10 @@ const getReportById = async (reportId) => {
             SELECT
                 r.*,
                 reporter.name AS reporter_name,
-                reporter.unique_id AS reporter_unique_id,
+                reporter.user_uid AS reporter_unique_id,
                 reported.name AS reported_user_name,
-                reported.unique_id AS reported_unique_id,
+                reported.user_uid AS reported_unique_id,
+                reported.profile_image AS reported_user_profile,
                 (
                     SELECT COUNT(*)::INT
                     FROM reports r2
