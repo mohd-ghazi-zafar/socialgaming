@@ -177,6 +177,28 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
   const [roomDebugError, setRoomDebugError] = useState<string | null>(null)
   const [allUsersList, setAllUsersList] = useState<any[]>([])
   const [invitedUserIds, setInvitedUserIds] = useState<Set<number>>(new Set())
+  const [handledInviteIds, setHandledInviteIds] = useState<Set<string>>(() => {
+    try {
+      const uid = getStoredAuth()?.user?.id || 'guest'
+      const raw = localStorage.getItem(`uada_handled_room_invites_${uid}`)
+      const parsed = raw ? JSON.parse(raw) : []
+      return Array.isArray(parsed) ? new Set(parsed.map(String)) : new Set()
+    } catch {
+      return new Set()
+    }
+  })
+
+  const markInviteHandled = (roomId: string) => {
+    setHandledInviteIds((prev) => {
+      const next = new Set(prev)
+      next.add(String(roomId))
+      try {
+        const uid = myId || getStoredAuth()?.user?.id || 'guest'
+        localStorage.setItem(`uada_handled_room_invites_${uid}`, JSON.stringify(Array.from(next)))
+      } catch {}
+      return next
+    })
+  }
   const [liveBanner, setLiveBanner] = useState<any | null>(null)
   const chatEndRef = useRef<HTMLDivElement>(null)
   const localStreamRef = useRef<MediaStream | null>(null)
@@ -1123,7 +1145,7 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
         {/* Right Action Icons: Room Requests, Create Room, News, Party, Search */}
         <div className="flex items-center gap-2.5 shrink-0">
           {(() => {
-            const invitedCount = rooms.filter((r) => !r.isMine).length
+            const invitedCount = rooms.filter((r) => !r.isMine && !handledInviteIds.has(r.id)).length
             return (
               <button
                 type="button"
@@ -1459,13 +1481,13 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
             </div>
 
             <div className="flex-1 overflow-y-auto space-y-2.5 py-1">
-              {rooms.filter((r) => !r.isMine).length === 0 ? (
+              {rooms.filter((r) => !r.isMine && !handledInviteIds.has(r.id)).length === 0 ? (
                 <p className="text-xs text-slate-400 text-center py-6">
                   No pending room invitations.
                 </p>
               ) : (
                 rooms
-                  .filter((r) => !r.isMine)
+                  .filter((r) => !r.isMine && !handledInviteIds.has(r.id))
                   .map((r) => (
                     <div
                       key={r.id}
@@ -1479,6 +1501,7 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                         <button
                           type="button"
                           onClick={() => {
+                            markInviteHandled(r.id)
                             setIsRoomRequestsOpen(false)
                             handleEnterRoom(r)
                           }}
@@ -1489,6 +1512,7 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                         <button
                           type="button"
                           onClick={() => {
+                            markInviteHandled(r.id)
                             const token = getAuthToken()
                             if (token && r.id.startsWith('ROOM-')) {
                               removeRoomMemberApi(r.id, myId, token).catch(() => { })
