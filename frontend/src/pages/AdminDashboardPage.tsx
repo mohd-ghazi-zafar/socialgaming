@@ -45,9 +45,13 @@ import {
   adminUpdateRoomApi,
   createBankCoinApi,
   deleteBankEntryApi,
+  getActiveCoinRatesApi,
   getAllBankEntriesApi,
   getAllBannersApi,
-  getBankTotalBalanceApi,
+  getCentralDepositApi,
+  getCentralDepositValuationApi,
+  getCoinRateHistoryApi,
+  setCoinRateApi,
   getStoredAuth,
   loginAdminOtpApi,
   loginWithUniqueId,
@@ -182,17 +186,25 @@ export const AdminDashboardPage: React.FC = () => {
   const [productSaving, setProductSaving] = useState(false)
   const [productUploadStatus, setProductUploadStatus] = useState<string | null>(null)
 
-  // Bank / Coins state
+  // Bank / Coins state (2-stage: generation/deposit + separate rates/valuation)
   const [bankBalance, setBankBalance] = useState<any | null>(null)
+  const [bankValuation, setBankValuation] = useState<any | null>(null)
   const [bankEntries, setBankEntries] = useState<any[]>([])
+  const [bankRates, setBankRates] = useState<any[]>([])
+  const [bankRateHistory, setBankRateHistory] = useState<any[]>([])
   const [bankLoading, setBankLoading] = useState(false)
   const [bankLedgerMissing, setBankLedgerMissing] = useState(false)
   const [bankCoinType, setBankCoinType] = useState<'gold' | 'silver'>('gold')
   const [bankCoinQty, setBankCoinQty] = useState('')
-  const [bankRate, setBankRate] = useState('')
+  const [bankNote, setBankNote] = useState('')
   const [bankCreating, setBankCreating] = useState(false)
+  // Stage 2: separate rate form
+  const [rateCoinType, setRateCoinType] = useState<'gold' | 'silver'>('gold')
+  const [rateCurrency, setRateCurrency] = useState('SAR')
+  const [rateValue, setRateValue] = useState('')
+  const [rateNote, setRateNote] = useState('')
+  const [rateSaving, setRateSaving] = useState(false)
   const [bankFilterCoinType, setBankFilterCoinType] = useState<'gold' | 'silver'>('gold')
-  const [bankFilterCreator, setBankFilterCreator] = useState<'admin' | 'agent'>('admin')
 
   const showToast = useCallback((msg: string) => {
     setToast(msg)
@@ -258,14 +270,17 @@ export const AdminDashboardPage: React.FC = () => {
     if (!auth?.token) return
     setBankLoading(true)
     try {
-      const [balRes, listRes] = await Promise.allSettled([
-        getBankTotalBalanceApi(auth.token),
+      const [depRes, listRes, ratesRes, histRes, valRes] = await Promise.allSettled([
+        getCentralDepositApi(auth.token),
         getAllBankEntriesApi(auth.token, { limit: 100 }),
+        getActiveCoinRatesApi(auth.token),
+        getCoinRateHistoryApi(auth.token, { limit: 30 }),
+        getCentralDepositValuationApi(rateCurrency || 'SAR', auth.token),
       ])
       let any404 = false
-      if (balRes.status === 'fulfilled') {
-        setBankBalance(balRes.value?.data || balRes.value || null)
-      } else if (balRes.reason?.status === 404) {
+      if (depRes.status === 'fulfilled') {
+        setBankBalance(depRes.value?.data || depRes.value || null)
+      } else if (depRes.reason?.status === 404) {
         any404 = true
       }
       if (listRes.status === 'fulfilled') {
@@ -276,10 +291,21 @@ export const AdminDashboardPage: React.FC = () => {
         if (listRes.reason?.status === 404) any404 = true
         setBankLedgerMissing(any404)
       }
+      if (ratesRes.status === 'fulfilled') {
+        const rList = ratesRes.value?.data || ratesRes.value?.rates || []
+        setBankRates(Array.isArray(rList) ? rList : [])
+      }
+      if (histRes.status === 'fulfilled') {
+        const hList = histRes.value?.data || histRes.value?.history || []
+        setBankRateHistory(Array.isArray(hList) ? hList : [])
+      }
+      if (valRes.status === 'fulfilled') {
+        setBankValuation(valRes.value?.data || valRes.value || null)
+      }
     } finally {
       setBankLoading(false)
     }
-  }, [auth?.token])
+  }, [auth?.token, rateCurrency])
 
   useEffect(() => {
     if (auth?.token) {
@@ -288,12 +314,12 @@ export const AdminDashboardPage: React.FC = () => {
     }
   }, [auth?.token, loadAll, loadBank])
 
-  // Real-time Socket.IO updates for Bank coin entries & total balance
+  // Real-time Socket.IO updates for Bank coin entries, central deposit & rates
   useEffect(() => {
     if (!auth?.token) return
     const socket = getChatSocket(auth.user?.id)
-    const onBalance = (total: any) => {
-      if (total) setBankBalance(total)
+    const onDeposit = (deposit: any) => {
+      if (deposit) setBankBalance(deposit)
     }
     const onCreated = (entry: any) => {
       if (!entry?.bank_uid) return
@@ -311,50 +337,89 @@ export const AdminDashboardPage: React.FC = () => {
       if (!uid) return
       setBankEntries((prev) => prev.filter((x) => x.bank_uid !== uid))
     }
-    socket.on('bank_total_balance_updated', onBalance)
+    const onRateUpdated = () => {
+      loadBank()
+    }
+    socket.on('central_deposit_updated', onDeposit)
+    socket.on('bank_total_balance_updated', onDeposit)
     socket.on('bank_entry_created', onCreated)
     socket.on('bank_entry_updated', onUpdated)
     socket.on('bank_entry_deleted', onDeleted)
+    socket.on('coin_rate_updated', onRateUpdated)
     return () => {
-      socket.off('bank_total_balance_updated', onBalance)
+      socket.off('central_deposit_updated', onDeposit)
+      socket.off('bank_total_balance_updated', onDeposit)
       socket.off('bank_entry_created', onCreated)
       socket.off('bank_entry_updated', onUpdated)
       socket.off('bank_entry_deleted', onDeleted)
+      socket.off('coin_rate_updated', onRateUpdated)
     }
-  }, [auth?.token, auth?.user?.id])
+  }, [auth?.token, auth?.user?.id, loadBank])
 
   const handleCreateBankCoin = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!auth?.token) return
     const coinNum = Number(bankCoinQty)
-    const rateNum = Number(bankRate)
     if (!Number.isSafeInteger(coinNum) || coinNum <= 0) {
       showToast('Coins must be a positive whole number')
-      return
-    }
-    if (!Number.isFinite(rateNum) || rateNum <= 0) {
-      showToast('Rate per coin must be a positive number')
       return
     }
     setBankCreating(true)
     try {
       const res: any = await createBankCoinApi(
-        { coin_type: bankCoinType, coin: coinNum, rate_per_coin: rateNum },
+        {
+          coin_type: bankCoinType,
+          coin: coinNum,
+          note: bankNote.trim() || undefined,
+        },
         auth.token
       )
-      const entry = res?.data || res
+      const entry = res?.data?.entry || res?.data || res
+      const centralDeposit = res?.data?.central_deposit
+      if (centralDeposit) setBankBalance(centralDeposit)
       if (entry?.bank_uid) {
         setBankEntries((prev) =>
           prev.some((x) => x.bank_uid === entry.bank_uid) ? prev : [entry, ...prev]
         )
       }
       setBankCoinQty('')
-      setBankRate('')
-      showToast(`Created ${coinNum.toLocaleString()} ${bankCoinType} coins (${entry?.bank_uid || 'OK'})`)
+      setBankNote('')
+      showToast(`Generated ${coinNum.toLocaleString()} ${bankCoinType} coins (${entry?.bank_uid || 'OK'})`)
+      loadBank()
     } catch (err: any) {
-      showToast(err?.message || 'Failed to create coins')
+      showToast(err?.message || 'Failed to generate coins')
     } finally {
       setBankCreating(false)
+    }
+  }
+
+  const handleSaveCoinRate = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!auth?.token) return
+    const rNum = Number(rateValue)
+    if (!Number.isFinite(rNum) || rNum <= 0) {
+      showToast('Rate per coin must be a positive number')
+      return
+    }
+    setRateSaving(true)
+    try {
+      await setCoinRateApi(
+        {
+          coin_type: rateCoinType,
+          currency: rateCurrency.trim().toUpperCase() || 'SAR',
+          rate_per_coin: rNum,
+          note: rateNote.trim() || undefined,
+        },
+        auth.token
+      )
+      setRateValue('')
+      setRateNote('')
+      showToast(`Updated ${rateCoinType} rate to ${rNum} ${rateCurrency.trim().toUpperCase() || 'SAR'}`)
+      loadBank()
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to update coin rate')
+    } finally {
+      setRateSaving(false)
     }
   }
 
@@ -1731,20 +1796,24 @@ export const AdminDashboardPage: React.FC = () => {
           </div>
         )}
 
-        {/* Bank / Coins */}
+        {/* Bank / Coins (2-Stage: Central Deposit + Separate Rates) */}
         {tab === 'bank' && (() => {
-          const filteredBank = bankEntries.filter((it) => {
-            if (String(it.coin_type || '').toLowerCase() !== bankFilterCoinType) return false
-            if (String(it.created_by || '').toLowerCase() !== bankFilterCreator) return false
-            return true
-          })
-          const previewTotal =
-            Number(bankCoinQty) > 0 && Number(bankRate) > 0
-              ? (Number(bankCoinQty) * Number(bankRate)).toLocaleString(undefined, { maximumFractionDigits: 2 })
-              : '0'
-          const totalCoins = bankBalance?.total_coins ?? bankEntries.reduce((s, x) => s + Number(x.coin || 0), 0)
-          const totalGold = bankBalance?.total_gold_coins ?? bankEntries.filter((x) => x.coin_type === 'gold').reduce((s, x) => s + Number(x.coin || 0), 0)
-          const totalSilver = bankBalance?.total_silver_coins ?? bankEntries.filter((x) => x.coin_type === 'silver').reduce((s, x) => s + Number(x.coin || 0), 0)
+          const filteredBank = bankEntries.filter(
+            (it) => String(it.coin_type || '').toLowerCase() === bankFilterCoinType
+          )
+          const totalCoins =
+            bankBalance?.total_coins ??
+            bankBalance?.central_total_coins ??
+            bankEntries.reduce((s, x) => s + Number(x.coin || 0), 0)
+          const totalGold =
+            bankBalance?.gold_coins ??
+            bankBalance?.total_gold_coins ??
+            bankEntries.filter((x) => x.coin_type === 'gold').reduce((s, x) => s + Number(x.coin || 0), 0)
+          const totalSilver =
+            bankBalance?.silver_coins ??
+            bankBalance?.total_silver_coins ??
+            bankEntries.filter((x) => x.coin_type === 'silver').reduce((s, x) => s + Number(x.coin || 0), 0)
+          const valObj = bankValuation?.valuation || bankValuation || null
 
           return (
             <div className="space-y-5">
@@ -1752,8 +1821,8 @@ export const AdminDashboardPage: React.FC = () => {
                 <div className="flex items-start gap-2.5 px-4 py-3 rounded-2xl bg-amber-500/10 border border-amber-500/25 text-amber-600 dark:text-amber-300 text-xs">
                   <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
                   <span>
-                    Backend ledger routes (<code>GET /api/admin/coin/view</code>, <code>GET /api/admin/coin/total-balance</code>) returned 404.
-                    Make sure the latest <code>adminRoutes.js</code> is deployed &amp; restarted on the VPS. Newly minted entries appear live below.
+                    New bank routes (<code>GET /api/admin/coins/all</code>, <code>GET /api/admin/coin/deposit</code>) returned 404.
+                    Deploy the latest <code>adminRoutes.js</code> &amp; <code>createcoin*</code> files to the VPS.
                   </span>
                 </div>
               )}
@@ -1761,28 +1830,36 @@ export const AdminDashboardPage: React.FC = () => {
               {/* Summary Cards */}
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
                 <div className={`rounded-2xl p-4 ${card}`}>
-                  <div className={`text-[11px] font-bold uppercase tracking-wider ${muted}`}>Total Coins</div>
+                  <div className={`text-[11px] font-bold uppercase tracking-wider ${muted}`}>Central Deposit</div>
                   <div className="text-2xl font-black mt-1 text-[#007AFF]">{Number(totalCoins || 0).toLocaleString()}</div>
                   <div className={`text-[10px] mt-1 ${muted}`}>
-                    Admin: {Number(bankBalance?.admin_total_coins || 0).toLocaleString()} · Agent: {Number(bankBalance?.agent_total_coins || 0).toLocaleString()}
+                    {valObj?.total_value !== undefined
+                      ? `Live value: ${Number(valObj.total_value || 0).toLocaleString()} ${valObj.currency || rateCurrency}`
+                      : 'Stage 1 total minted coins'}
                   </div>
                 </div>
                 <div className={`rounded-2xl p-4 ${card}`}>
                   <div className={`text-[11px] font-bold uppercase tracking-wider ${muted}`}>Gold Coins</div>
                   <div className="text-2xl font-black mt-1 text-amber-500">{Number(totalGold || 0).toLocaleString()}</div>
                   <div className={`text-[10px] mt-1 ${muted}`}>
-                    Admin: {Number(bankBalance?.admin_gold_coins || 0).toLocaleString()} · Agent: {Number(bankBalance?.agent_gold_coins || 0).toLocaleString()}
+                    {(() => {
+                      const r = bankRates.find((x) => x.coin_type === 'gold')
+                      return r ? `Active rate: ${r.rate_per_coin} ${r.currency}` : 'No rate set yet'
+                    })()}
                   </div>
                 </div>
                 <div className={`rounded-2xl p-4 ${card}`}>
                   <div className={`text-[11px] font-bold uppercase tracking-wider ${muted}`}>Silver Coins</div>
                   <div className="text-2xl font-black mt-1 text-slate-400">{Number(totalSilver || 0).toLocaleString()}</div>
                   <div className={`text-[10px] mt-1 ${muted}`}>
-                    Admin: {Number(bankBalance?.admin_silver_coins || 0).toLocaleString()} · Agent: {Number(bankBalance?.agent_silver_coins || 0).toLocaleString()}
+                    {(() => {
+                      const r = bankRates.find((x) => x.coin_type === 'silver')
+                      return r ? `Active rate: ${r.rate_per_coin} ${r.currency}` : 'No rate set yet'
+                    })()}
                   </div>
                 </div>
                 <div className={`rounded-2xl p-4 ${card}`}>
-                  <div className={`text-[11px] font-bold uppercase tracking-wider ${muted}`}>Entries</div>
+                  <div className={`text-[11px] font-bold uppercase tracking-wider ${muted}`}>Mint Entries</div>
                   <div className="text-2xl font-black mt-1">{bankEntries.length}</div>
                   <button
                     type="button"
@@ -1796,19 +1873,14 @@ export const AdminDashboardPage: React.FC = () => {
                 </div>
               </div>
 
-              {/* Create / Mint Coins Form */}
+              {/* Stage 1: Generate Coins (No Pricing) */}
               <form onSubmit={handleCreateBankCoin} className={`rounded-2xl p-5 space-y-4 ${card}`}>
-                <div className="flex items-center justify-between flex-wrap gap-2">
-                  <div>
-                    <h3 className="text-sm font-black flex items-center gap-2">
-                      <Coins className="w-4 h-4 text-amber-500" />
-                      Mint Coins
-                    </h3>
-                    <p className={`text-[11px] ${muted}`}>Calls POST /api/admin/coin/create</p>
-                  </div>
-                  <div className={`text-xs font-bold px-3 py-1.5 rounded-xl ${isDark ? 'bg-white/5' : 'bg-slate-100'}`}>
-                    Total Value: <span className="text-[#007AFF]">{previewTotal}</span>
-                  </div>
+                <div>
+                  <h3 className="text-sm font-black flex items-center gap-2">
+                    <Coins className="w-4 h-4 text-amber-500" />
+                    Stage 1 · Generate Coins into Central Deposit
+                  </h3>
+                  <p className={`text-[11px] ${muted}`}>POST /api/admin/coin/create (pricing is managed separately below)</p>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
@@ -1844,20 +1916,18 @@ export const AdminDashboardPage: React.FC = () => {
                       step="1"
                       value={bankCoinQty}
                       onChange={(e) => setBankCoinQty(e.target.value)}
-                      placeholder="1000"
+                      placeholder="5000"
                       className={`w-full rounded-xl px-3 py-2 text-xs outline-none ${inputCls}`}
                     />
                   </div>
 
                   <div>
-                    <label className={`block text-[11px] font-bold mb-1 ${muted}`}>Rate per Coin *</label>
+                    <label className={`block text-[11px] font-bold mb-1 ${muted}`}>Note (optional)</label>
                     <input
-                      type="number"
-                      min="0.01"
-                      step="0.01"
-                      value={bankRate}
-                      onChange={(e) => setBankRate(e.target.value)}
-                      placeholder="10"
+                      type="text"
+                      value={bankNote}
+                      onChange={(e) => setBankNote(e.target.value)}
+                      placeholder="Initial mint"
                       className={`w-full rounded-xl px-3 py-2 text-xs outline-none ${inputCls}`}
                     />
                   </div>
@@ -1868,12 +1938,109 @@ export const AdminDashboardPage: React.FC = () => {
                     className="py-2 px-4 rounded-xl bg-[#007AFF] hover:bg-[#0066D6] text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
                   >
                     {bankCreating ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
-                    Create Coins
+                    Generate Coins
                   </button>
                 </div>
               </form>
 
-              {/* Filters + Ledger Table */}
+              {/* Stage 2: Separate Coin Rates */}
+              <form onSubmit={handleSaveCoinRate} className={`rounded-2xl p-5 space-y-4 ${card}`}>
+                <div>
+                  <h3 className="text-sm font-black">Stage 2 · Set Active Coin Rate</h3>
+                  <p className={`text-[11px] ${muted}`}>POST /api/admin/coin/rates (updates live deposit valuation)</p>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-5 gap-3 items-end">
+                  <div>
+                    <label className={`block text-[11px] font-bold mb-1 ${muted}`}>Coin Type</label>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {(['gold', 'silver'] as const).map((t) => (
+                        <button
+                          key={t}
+                          type="button"
+                          onClick={() => setRateCoinType(t)}
+                          className={`py-2 rounded-xl text-xs font-bold capitalize cursor-pointer border ${
+                            rateCoinType === t
+                              ? t === 'gold'
+                                ? 'bg-amber-500 text-white border-amber-500'
+                                : 'bg-slate-500 text-white border-slate-500'
+                              : isDark
+                                ? 'bg-white/5 border-white/10 text-slate-300'
+                                : 'bg-slate-50 border-slate-200 text-slate-600'
+                          }`}
+                        >
+                          {t}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className={`block text-[11px] font-bold mb-1 ${muted}`}>Currency</label>
+                    <input
+                      type="text"
+                      value={rateCurrency}
+                      onChange={(e) => setRateCurrency(e.target.value.toUpperCase())}
+                      placeholder="SAR"
+                      className={`w-full rounded-xl px-3 py-2 text-xs outline-none uppercase ${inputCls}`}
+                    />
+                  </div>
+
+                  <div>
+                    <label className={`block text-[11px] font-bold mb-1 ${muted}`}>Rate / Coin *</label>
+                    <input
+                      type="number"
+                      min="0.01"
+                      step="0.01"
+                      value={rateValue}
+                      onChange={(e) => setRateValue(e.target.value)}
+                      placeholder="15"
+                      className={`w-full rounded-xl px-3 py-2 text-xs outline-none ${inputCls}`}
+                    />
+                  </div>
+
+                  <div>
+                    <label className={`block text-[11px] font-bold mb-1 ${muted}`}>Note (optional)</label>
+                    <input
+                      type="text"
+                      value={rateNote}
+                      onChange={(e) => setRateNote(e.target.value)}
+                      placeholder="Q1 pricing"
+                      className={`w-full rounded-xl px-3 py-2 text-xs outline-none ${inputCls}`}
+                    />
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={rateSaving}
+                    className="py-2 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  >
+                    {rateSaving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                    Save Rate
+                  </button>
+                </div>
+
+                {bankRateHistory.length > 0 && (
+                  <div className="pt-2 border-t border-black/5 dark:border-white/10">
+                    <div className={`text-[11px] font-bold mb-2 ${muted}`}>Recent Rate History</div>
+                    <div className="flex flex-wrap gap-2">
+                      {bankRateHistory.slice(0, 6).map((h: any, idx: number) => (
+                        <span
+                          key={h.rate_uid || h.id || idx}
+                          className={`px-2.5 py-1 rounded-full text-[10px] font-bold ${
+                            isDark ? 'bg-white/5 text-slate-300' : 'bg-slate-100 text-slate-700'
+                          }`}
+                        >
+                          {h.coin_type}: {h.rate_per_coin} {h.currency}
+                          {h.is_active ? ' · active' : ''}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </form>
+
+              {/* Gold | Silver Filter + Ledger Table */}
               <div className="flex flex-wrap items-center gap-2">
                 {(['gold', 'silver'] as const).map((t) => (
                   <button
@@ -1893,23 +2060,6 @@ export const AdminDashboardPage: React.FC = () => {
                     {t}
                   </button>
                 ))}
-                <span className={`mx-1 text-xs ${muted}`}>|</span>
-                {(['admin', 'agent'] as const).map((c) => (
-                  <button
-                    key={c}
-                    type="button"
-                    onClick={() => setBankFilterCreator(c)}
-                    className={`px-3 py-1.5 rounded-full text-[11px] font-bold capitalize cursor-pointer ${
-                      bankFilterCreator === c
-                        ? 'bg-emerald-500 text-white'
-                        : isDark
-                          ? 'bg-white/10 text-slate-300'
-                          : 'bg-slate-200 text-slate-700'
-                    }`}
-                  >
-                    {c}
-                  </button>
-                ))}
               </div>
 
               <div className={`rounded-2xl overflow-hidden ${card}`}>
@@ -1921,8 +2071,7 @@ export const AdminDashboardPage: React.FC = () => {
                         <th className="px-4 py-3 font-bold">Type</th>
                         <th className="px-4 py-3 font-bold">Created By</th>
                         <th className="px-4 py-3 font-bold">Coins</th>
-                        <th className="px-4 py-3 font-bold">Rate</th>
-                        <th className="px-4 py-3 font-bold">Total Amount</th>
+                        <th className="px-4 py-3 font-bold">Note</th>
                         <th className="px-4 py-3 font-bold">Created</th>
                         <th className="px-4 py-3 font-bold text-right">Action</th>
                       </tr>
@@ -1948,20 +2097,17 @@ export const AdminDashboardPage: React.FC = () => {
                               const isMe = myId !== undefined && myId !== null && String(entry.user_id) === String(myId)
                               return isMe ? (
                                 <span className="font-semibold">
-                                  {entry.created_by} <span className={`font-normal ${muted}`}>(you)</span>
+                                  {entry.created_by || 'admin'} <span className={`font-normal ${muted}`}>(you)</span>
                                 </span>
                               ) : (
                                 <>
-                                  {entry.created_by} <span className={muted}>#{entry.user_id}</span>
+                                  {entry.created_by || 'admin'} <span className={muted}>#{entry.user_id}</span>
                                 </>
                               )
                             })()}
                           </td>
                           <td className="px-4 py-3 font-bold">{Number(entry.coin || 0).toLocaleString()}</td>
-                          <td className="px-4 py-3">{Number(entry.rate_per_coin || 0).toFixed(2)}</td>
-                          <td className="px-4 py-3 font-black text-[#007AFF]">
-                            {Number(entry.total_amount ?? Number(entry.coin || 0) * Number(entry.rate_per_coin || 0)).toLocaleString(undefined, { maximumFractionDigits: 2 })}
-                          </td>
+                          <td className={`px-4 py-3 ${muted}`}>{entry.note || '—'}</td>
                           <td className={`px-4 py-3 ${muted}`}>
                             {entry.created_at ? new Date(entry.created_at).toLocaleString() : '—'}
                           </td>
@@ -1979,8 +2125,8 @@ export const AdminDashboardPage: React.FC = () => {
                       ))}
                       {filteredBank.length === 0 && (
                         <tr>
-                          <td colSpan={8} className={`px-4 py-10 text-center ${muted}`}>
-                            No {bankFilterCoinType} coin entries created by {bankFilterCreator} yet.
+                          <td colSpan={7} className={`px-4 py-10 text-center ${muted}`}>
+                            No {bankFilterCoinType} coin generation entries yet.
                           </td>
                         </tr>
                       )}

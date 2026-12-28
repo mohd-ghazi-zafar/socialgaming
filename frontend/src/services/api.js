@@ -1406,53 +1406,112 @@ export const completeProfileApi = (payload, token) => {
   return put(`${SIGNUP_BASE_URL}/auth/users/complete-profile`, token, payload);
 };
 
-// ==================== BANK / COINS (/api/admin/coin & /api/admin/bank) ====================
+// ==================== BANK / COINS (2-STAGE: /api/admin/coin) ====================
 
-export const createBankCoinApi = ({ coin_type, coin, rate_per_coin }, token) => {
-  return post(`${ADMIN_BASE_URL}/coin/create`, token, {
-    coin_type,
-    coin: Number(coin),
-    rate_per_coin: Number(rate_per_coin)
-  });
-};
-
-export const getAgentMyCoinsApi = (token, userId) => {
-  const uid = userId ?? getStoredAuth()?.user?.id ?? parseJwt(token || '')?.id;
-  if (uid) {
-    return get(`${ADMIN_BASE_URL}/coin/agent/${id(uid)}`, token);
-  }
-  return get(`${API_BASE_ROOT}/api/bank/agent/my-coins`, token);
+// Stage 1: Coin Generation & Central Bank Deposit (no pricing here)
+export const createBankCoinApi = ({ coin_type, coin, note, idempotency_key }, token) => {
+  const payload = { coin_type, coin: Number(coin) };
+  if (note) payload.note = note;
+  if (idempotency_key) payload.idempotency_key = idempotency_key;
+  return post(`${ADMIN_BASE_URL}/coin/create`, token, payload);
 };
 
 export const getAllBankEntriesApi = (token, params = {}) => {
   const qs = new URLSearchParams();
   if (params.user_id) qs.set('user_id', String(params.user_id));
   if (params.coin_type) qs.set('coin_type', String(params.coin_type));
-  if (params.created_by) qs.set('created_by', String(params.created_by));
   if (params.limit) qs.set('limit', String(params.limit));
   if (params.offset) qs.set('offset', String(params.offset));
   const q = qs.toString() ? `?${qs.toString()}` : '';
-  return get(`${ADMIN_BASE_URL}/coin/view${q}`, token);
+  return get(`${ADMIN_BASE_URL}/coins/all${q}`, token);
 };
+
+export const getCentralDepositApi = (token) => {
+  return get(`${ADMIN_BASE_URL}/coin/deposit`, token);
+};
+
+export const getCentralDepositValuationApi = (currency = 'SAR', token) => {
+  return get(`${ADMIN_BASE_URL}/coin/deposit/valuation?currency=${encodeURIComponent(currency)}`, token);
+};
+
+export const getBankTotalBalanceApi = (token) => getCentralDepositApi(token);
 
 export const getBankEntriesByUserApi = (userId, token) => {
-  return get(`${ADMIN_BASE_URL}/coin/user/${id(userId)}`, token);
-};
-
-export const getBankTotalBalanceApi = (token) => {
-  return get(`${ADMIN_BASE_URL}/coin/total-balance`, token);
+  return get(`${ADMIN_BASE_URL}/coin/per/user/${id(userId)}`, token);
 };
 
 export const getBankEntryByUidApi = (bankUid, token) => {
-  return get(`${ADMIN_BASE_URL}/bank/${id(bankUid)}`, token);
+  return get(`${ADMIN_BASE_URL}/coin/${id(bankUid)}`, token);
 };
 
 export const updateBankEntryApi = (bankUid, payload, token) => {
-  return put(`${ADMIN_BASE_URL}/bank/${id(bankUid)}`, token, payload);
+  return put(`${ADMIN_BASE_URL}/coin/${id(bankUid)}`, token, payload);
 };
 
 export const deleteBankEntryApi = (bankUid, token) => {
-  return del(`${ADMIN_BASE_URL}/bank/${id(bankUid)}`, token);
+  return del(`${ADMIN_BASE_URL}/coin/${id(bankUid)}`, token);
+};
+
+// Stage 2: Separate Coin Rates & History
+export const setCoinRateApi = ({ coin_type, currency = 'SAR', rate_per_coin, note }, token) => {
+  const payload = {
+    coin_type,
+    currency: String(currency || 'SAR').trim().toUpperCase(),
+    rate_per_coin: Number(rate_per_coin),
+  };
+  if (note) payload.note = note;
+  return post(`${ADMIN_BASE_URL}/coin/rates`, token, payload);
+};
+
+export const getActiveCoinRatesApi = (token, params = {}) => {
+  const qs = new URLSearchParams();
+  if (params.coin_type) qs.set('coin_type', String(params.coin_type));
+  if (params.currency) qs.set('currency', String(params.currency));
+  const q = qs.toString() ? `?${qs.toString()}` : '';
+  return get(`${ADMIN_BASE_URL}/coin/rates${q}`, token);
+};
+
+export const getSingleActiveCoinRateApi = (coinType, currency = 'SAR', token) => {
+  return get(`${ADMIN_BASE_URL}/coin/rates/${encodeURIComponent(coinType)}?currency=${encodeURIComponent(currency)}`, token);
+};
+
+export const getCoinRateHistoryApi = (token, params = {}) => {
+  const qs = new URLSearchParams();
+  if (params.coin_type) qs.set('coin_type', String(params.coin_type));
+  if (params.currency) qs.set('currency', String(params.currency));
+  if (params.limit) qs.set('limit', String(params.limit));
+  if (params.offset) qs.set('offset', String(params.offset));
+  const q = qs.toString() ? `?${qs.toString()}` : '';
+  return get(`${ADMIN_BASE_URL}/coin/rates/history${q}`, token);
+};
+
+// Legacy alias kept so older imports don't break
+export const getAgentMyCoinsApi = (token, userId) => {
+  const uid = userId ?? getStoredAuth()?.user?.id ?? parseJwt(token || '')?.id;
+  if (uid) {
+    return get(`${ADMIN_BASE_URL}/coin/per/user/${id(uid)}`, token);
+  }
+  return get(`${API_BASE_ROOT}/api/bank/agent/my-coins`, token);
+};
+
+// ==================== USER PROFILE DETAILS (/api/userprofile) ====================
+
+const USER_PROFILE_BASE_URL = `${API_BASE_ROOT}/api/userprofile`;
+
+export const addUserDetailsApi = (payload, token) => {
+  return post(`${USER_PROFILE_BASE_URL}/user-details`, token, payload);
+};
+
+export const getMyUserDetailsApi = (token) => {
+  return get(`${USER_PROFILE_BASE_URL}/user-details/me`, token);
+};
+
+export const updateMyUserDetailsApi = (payload, token) => {
+  return put(`${USER_PROFILE_BASE_URL}/user-details/me`, token, payload);
+};
+
+export const deleteMyUserDetailsApi = (token) => {
+  return del(`${USER_PROFILE_BASE_URL}/user-details/me`, token);
 };
 
 // ============================================================

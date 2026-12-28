@@ -20,6 +20,7 @@ import {
   Flag,
   X,
   Coins,
+  MapPin,
 } from 'lucide-react'
 import { FlagEG } from '../components/common/SvgIcons'
 import {
@@ -35,6 +36,10 @@ import {
   getMyReportsApi,
   getAgentMyCoinsApi,
   createBankCoinApi,
+  addUserDetailsApi,
+  getMyUserDetailsApi,
+  updateMyUserDetailsApi,
+  deleteMyUserDetailsApi,
 } from '../services/api'
 import { EditProfilePage } from './EditProfilePage'
 import { ShopPage } from './ShopPage'
@@ -83,6 +88,120 @@ export const AccountPage: React.FC<AccountPageProps> = ({
   const [bankRate, setBankRate] = useState('')
   const [bankBusy, setBankBusy] = useState(false)
   const [bankMsg, setBankMsg] = useState<string | null>(null)
+  const [isAddressModalOpen, setIsAddressModalOpen] = useState(false)
+  const [addressLoading, setAddressLoading] = useState(false)
+  const [addressSaving, setAddressSaving] = useState(false)
+  const [hasExistingAddress, setHasExistingAddress] = useState(false)
+  const [addressMsg, setAddressMsg] = useState<string | null>(null)
+  const [addressForm, setAddressForm] = useState({
+    primary_address: '',
+    primary_landmark: '',
+    primary_city: '',
+    primary_state: '',
+    primary_pincode: '',
+    primary_contact_no: '',
+    secondary_address: '',
+    secondary_landmark: '',
+    secondary_city: '',
+    secondary_state: '',
+    secondary_pincode: '',
+    secondary_contact_no: '',
+  })
+
+  const openAddressModal = () => {
+    setIsAddressModalOpen(true)
+    setAddressMsg(null)
+    const token = getAuthToken()
+    if (!token) return
+    setAddressLoading(true)
+    getMyUserDetailsApi(token)
+      .then((res: any) => {
+        const d = res?.details || res?.data || null
+        if (d && d.primary_address) {
+          setHasExistingAddress(true)
+          setAddressForm({
+            primary_address: d.primary_address || '',
+            primary_landmark: d.primary_landmark || '',
+            primary_city: d.primary_city || '',
+            primary_state: d.primary_state || '',
+            primary_pincode: d.primary_pincode || '',
+            primary_contact_no: d.primary_contact_no || '',
+            secondary_address: d.secondary_address || '',
+            secondary_landmark: d.secondary_landmark || '',
+            secondary_city: d.secondary_city || '',
+            secondary_state: d.secondary_state || '',
+            secondary_pincode: d.secondary_pincode || '',
+            secondary_contact_no: d.secondary_contact_no || '',
+          })
+        } else {
+          setHasExistingAddress(false)
+        }
+      })
+      .catch(() => {
+        setHasExistingAddress(false)
+      })
+      .finally(() => setAddressLoading(false))
+  }
+
+  const handleSaveAddress = async (e: React.FormEvent) => {
+    e.preventDefault()
+    const token = getAuthToken()
+    if (!token) return
+    if (
+      !addressForm.primary_address.trim() ||
+      !addressForm.primary_landmark.trim() ||
+      !addressForm.primary_city.trim() ||
+      !addressForm.primary_state.trim() ||
+      !addressForm.primary_pincode.trim() ||
+      !addressForm.primary_contact_no.trim()
+    ) {
+      setAddressMsg('All primary address fields are required.')
+      return
+    }
+    setAddressSaving(true)
+    setAddressMsg(null)
+    try {
+      const fn = hasExistingAddress ? updateMyUserDetailsApi : addUserDetailsApi
+      await fn(addressForm, token)
+      setHasExistingAddress(true)
+      setAddressMsg(hasExistingAddress ? 'Address updated successfully.' : 'Address saved successfully.')
+    } catch (err: any) {
+      setAddressMsg(err?.message || 'Failed to save address.')
+    } finally {
+      setAddressSaving(false)
+    }
+  }
+
+  const handleDeleteAddress = async () => {
+    const token = getAuthToken()
+    if (!token) return
+    if (!window.confirm('Delete your saved address details?')) return
+    setAddressSaving(true)
+    setAddressMsg(null)
+    try {
+      await deleteMyUserDetailsApi(token)
+      setHasExistingAddress(false)
+      setAddressForm({
+        primary_address: '',
+        primary_landmark: '',
+        primary_city: '',
+        primary_state: '',
+        primary_pincode: '',
+        primary_contact_no: '',
+        secondary_address: '',
+        secondary_landmark: '',
+        secondary_city: '',
+        secondary_state: '',
+        secondary_pincode: '',
+        secondary_contact_no: '',
+      })
+      setAddressMsg('Address deleted.')
+    } catch (err: any) {
+      setAddressMsg(err?.message || 'Failed to delete address.')
+    } finally {
+      setAddressSaving(false)
+    }
+  }
 
   const currentRole = String(
     currentUser?.role || parseJwt(getAuthToken() || '')?.role || 'user'
@@ -417,6 +536,21 @@ export const AccountPage: React.FC<AccountPageProps> = ({
           </button>
         )}
 
+        {/* Saved Addresses / User Details (user role only) */}
+        {currentRole === 'user' && (
+          <button
+            type="button"
+            onClick={openAddressModal}
+            className="neu-card w-full active:scale-[0.99] rounded-2xl px-4 py-3.5 flex items-center justify-between cursor-pointer"
+          >
+            <div className="flex items-center gap-3">
+              <MapPin className="w-5 h-5 text-sky-400" />
+              <span className="text-sm font-semibold text-[var(--text-primary)]">Saved Addresses</span>
+            </div>
+            <ChevronRight className="w-4 h-4 text-slate-500" />
+          </button>
+        )}
+
         {/* Blocked Users & My Reports */}
         <button
           type="button"
@@ -689,6 +823,158 @@ export const AccountPage: React.FC<AccountPageProps> = ({
               </button>
             </form>
           </div>
+        </div>
+      )}
+      {isAddressModalOpen && (
+        <div
+          className="fixed inset-0 z-[105] bg-black/60 backdrop-blur-[2px] flex items-end justify-center"
+          onClick={() => setIsAddressModalOpen(false)}
+        >
+          <form
+            onSubmit={handleSaveAddress}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-[471px] max-h-[85vh] bg-[var(--bg-primary)] text-[var(--text-primary)] rounded-t-[28px] p-4 flex flex-col gap-3 overflow-y-auto border-t border-black/10 dark:border-white/10"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-black flex items-center gap-2">
+                <MapPin className="w-4 h-4 text-sky-400" />
+                <span>Saved Addresses</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setIsAddressModalOpen(false)}
+                className="w-8 h-8 rounded-full bg-black/5 dark:bg-white/10 flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {addressLoading ? (
+              <p className="text-xs text-[var(--text-muted)] text-center py-6">Loading address details...</p>
+            ) : (
+              <>
+                <div className="space-y-2">
+                  <div className="text-[11px] font-bold uppercase text-[var(--text-muted)]">Primary Address *</div>
+                  <input
+                    type="text"
+                    placeholder="Street address"
+                    value={addressForm.primary_address}
+                    onChange={(e) => setAddressForm((p) => ({ ...p, primary_address: e.target.value }))}
+                    className="w-full rounded-xl px-3 py-2 text-xs bg-black/5 dark:bg-white/10 outline-none"
+                  />
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      type="text"
+                      placeholder="Landmark"
+                      value={addressForm.primary_landmark}
+                      onChange={(e) => setAddressForm((p) => ({ ...p, primary_landmark: e.target.value }))}
+                      className="w-full rounded-xl px-3 py-2 text-xs bg-black/5 dark:bg-white/10 outline-none"
+                    />
+                    <input
+                      type="text"
+                      placeholder="City"
+                      value={addressForm.primary_city}
+                      onChange={(e) => setAddressForm((p) => ({ ...p, primary_city: e.target.value }))}
+                      className="w-full rounded-xl px-3 py-2 text-xs bg-black/5 dark:bg-white/10 outline-none"
+                    />
+                    <input
+                      type="text"
+                      placeholder="State"
+                      value={addressForm.primary_state}
+                      onChange={(e) => setAddressForm((p) => ({ ...p, primary_state: e.target.value }))}
+                      className="w-full rounded-xl px-3 py-2 text-xs bg-black/5 dark:bg-white/10 outline-none"
+                    />
+                    <input
+                      type="text"
+                      placeholder="Pincode"
+                      value={addressForm.primary_pincode}
+                      onChange={(e) => setAddressForm((p) => ({ ...p, primary_pincode: e.target.value }))}
+                      className="w-full rounded-xl px-3 py-2 text-xs bg-black/5 dark:bg-white/10 outline-none"
+                    />
+                  </div>
+                  <input
+                    type="text"
+                    placeholder="Contact Number"
+                    value={addressForm.primary_contact_no}
+                    onChange={(e) => setAddressForm((p) => ({ ...p, primary_contact_no: e.target.value }))}
+                    className="w-full rounded-xl px-3 py-2 text-xs bg-black/5 dark:bg-white/10 outline-none"
+                  />
+                </div>
+
+                <div className="space-y-2 pt-2 border-t border-black/5 dark:border-white/10">
+                  <div className="text-[11px] font-bold uppercase text-[var(--text-muted)]">Secondary Address (optional)</div>
+                  <input
+                    type="text"
+                    placeholder="Street address"
+                    value={addressForm.secondary_address}
+                    onChange={(e) => setAddressForm((p) => ({ ...p, secondary_address: e.target.value }))}
+                    className="w-full rounded-xl px-3 py-2 text-xs bg-black/5 dark:bg-white/10 outline-none"
+                  />
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      type="text"
+                      placeholder="Landmark"
+                      value={addressForm.secondary_landmark}
+                      onChange={(e) => setAddressForm((p) => ({ ...p, secondary_landmark: e.target.value }))}
+                      className="w-full rounded-xl px-3 py-2 text-xs bg-black/5 dark:bg-white/10 outline-none"
+                    />
+                    <input
+                      type="text"
+                      placeholder="City"
+                      value={addressForm.secondary_city}
+                      onChange={(e) => setAddressForm((p) => ({ ...p, secondary_city: e.target.value }))}
+                      className="w-full rounded-xl px-3 py-2 text-xs bg-black/5 dark:bg-white/10 outline-none"
+                    />
+                    <input
+                      type="text"
+                      placeholder="State"
+                      value={addressForm.secondary_state}
+                      onChange={(e) => setAddressForm((p) => ({ ...p, secondary_state: e.target.value }))}
+                      className="w-full rounded-xl px-3 py-2 text-xs bg-black/5 dark:bg-white/10 outline-none"
+                    />
+                    <input
+                      type="text"
+                      placeholder="Pincode"
+                      value={addressForm.secondary_pincode}
+                      onChange={(e) => setAddressForm((p) => ({ ...p, secondary_pincode: e.target.value }))}
+                      className="w-full rounded-xl px-3 py-2 text-xs bg-black/5 dark:bg-white/10 outline-none"
+                    />
+                  </div>
+                  <input
+                    type="text"
+                    placeholder="Contact Number"
+                    value={addressForm.secondary_contact_no}
+                    onChange={(e) => setAddressForm((p) => ({ ...p, secondary_contact_no: e.target.value }))}
+                    className="w-full rounded-xl px-3 py-2 text-xs bg-black/5 dark:bg-white/10 outline-none"
+                  />
+                </div>
+
+                {addressMsg && (
+                  <p className="text-[11px] font-medium text-sky-400">{addressMsg}</p>
+                )}
+
+                <div className="flex gap-2 pt-1">
+                  {hasExistingAddress && (
+                    <button
+                      type="button"
+                      disabled={addressSaving}
+                      onClick={handleDeleteAddress}
+                      className="px-4 py-2.5 rounded-xl bg-rose-500/15 text-rose-500 text-xs font-bold cursor-pointer disabled:opacity-50"
+                    >
+                      Delete
+                    </button>
+                  )}
+                  <button
+                    type="submit"
+                    disabled={addressSaving}
+                    className="flex-1 py-2.5 rounded-xl bg-[var(--accent)] text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                  >
+                    {addressSaving ? 'Saving...' : hasExistingAddress ? 'Update Address' : 'Save Address'}
+                  </button>
+                </div>
+              </>
+            )}
+          </form>
         </div>
       )}
       {isShopOpen && <ShopPage onClose={() => setIsShopOpen(false)} />}
