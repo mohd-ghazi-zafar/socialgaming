@@ -1274,22 +1274,60 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
 
       {/* Event Banner (Live from /api/banner/all-banners with fallback) */}
       <div className="p-3">
-        <div className="relative w-full rounded-2xl overflow-hidden bg-gradient-to-r from-red-900 via-rose-950 to-amber-950 p-4 border border-amber-500/40 shadow-xl flex flex-col justify-between min-h-[110px]">
-          <div className="relative z-10 flex items-center justify-between">
-            <div className="flex flex-col">
-              <span className="text-lg font-black text-amber-200 drop-shadow-md">
-                {liveBanner?.title || 'اليوم الوطني المغربي 🇲🇦'}
-              </span>
-              <span className="text-[11px] text-amber-300/80 font-bold mt-0.5">
-                {liveBanner?.description || 'Moroccan National Celebration Arena'}
-              </span>
+        {(() => {
+          const bannerImg = normalizeImageUrl(
+            liveBanner?.banner_image || liveBanner?.image_url || liveBanner?.image
+          )
+          const bannerLink =
+            typeof liveBanner?.redirect_url === 'string' && /^https?:\/\//i.test(liveBanner.redirect_url.trim())
+              ? liveBanner.redirect_url.trim()
+              : null
+          return (
+            <div
+              onClick={() => {
+                if (bannerLink) window.open(bannerLink, '_blank', 'noopener,noreferrer')
+              }}
+              className={`relative w-full rounded-2xl overflow-hidden bg-gradient-to-r from-red-900 via-rose-950 to-amber-950 p-4 border border-amber-500/40 shadow-xl flex flex-col justify-between min-h-[120px] ${
+                bannerLink ? 'cursor-pointer' : ''
+              }`}
+            >
+              {bannerImg && (
+                <>
+                  <img
+                    src={bannerImg}
+                    alt={liveBanner?.title || 'Banner'}
+                    className="absolute inset-0 w-full h-full object-cover"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-r from-black/70 via-black/35 to-black/25" />
+                </>
+              )}
+              <div className="relative z-10 flex items-center justify-between gap-2">
+                <div className="flex flex-col min-w-0">
+                  <span className="text-lg font-black text-amber-200 drop-shadow-md truncate">
+                    {liveBanner?.title || 'اليوم الوطني المغربي 🇲🇦'}
+                  </span>
+                  {liveBanner ? (
+                    liveBanner.description && (
+                      <span className="text-[11px] text-amber-200/90 font-bold mt-0.5 truncate">
+                        {liveBanner.description}
+                      </span>
+                    )
+                  ) : (
+                    <span className="text-[11px] text-amber-300/80 font-bold mt-0.5">
+                      Moroccan National Celebration Arena
+                    </span>
+                  )}
+                </div>
+                <div className="bg-amber-500/20 border border-amber-400/50 rounded-full px-2.5 py-0.5 text-[10px] font-black text-amber-300 shrink-0 backdrop-blur-xs">
+                  LIVE ARENA
+                </div>
+              </div>
+              {!bannerImg && (
+                <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_30%,rgba(251,191,36,0.25)_0,transparent_50%)]" />
+              )}
             </div>
-            <div className="bg-amber-500/20 border border-amber-400/50 rounded-full px-2.5 py-0.5 text-[10px] font-black text-amber-300">
-              LIVE ARENA
-            </div>
-          </div>
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_30%,rgba(251,191,36,0.25)_0,transparent_50%)]" />
-        </div>
+          )
+        })()}
       </div>
 
       {/* Room Gifts & Room Tier Quick Actions removed */}
