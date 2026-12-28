@@ -456,16 +456,16 @@ export const AccountPage: React.FC<AccountPageProps> = ({
               <Shield className="w-5 h-5" />
             </div>
             <div className="flex flex-col gap-1">
-              <div className="flex items-center gap-1.5">
+              {currentUser?.clan_name && (
                 <span className="text-xs font-black text-[var(--text-primary)]">
-                  {currentUser?.clan_name || 'UADA Community Tribe'}
+                  {currentUser.clan_name}
                 </span>
-              </div>
-              <div className="flex items-center gap-1.5 text-[9.5px]">
-                <span className="bg-[var(--accent)] text-white px-2 py-0.5 rounded-full font-bold">
+              )}
+              <div className="flex items-center gap-1.5 text-[10px]">
+                <span className="bg-[var(--accent)] text-white px-2.5 py-0.5 rounded-full font-bold">
                   {currentUser?.level ? `Lv.${currentUser.level}` : 'Lv.1'}
                 </span>
-                <span className="neu-inset text-[var(--text-muted)] px-2 py-0.5 rounded-full font-bold">
+                <span className="neu-inset text-[var(--text-muted)] px-2.5 py-0.5 rounded-full font-bold">
                   {currentUser?.rank || 'Player'}
                 </span>
               </div>
