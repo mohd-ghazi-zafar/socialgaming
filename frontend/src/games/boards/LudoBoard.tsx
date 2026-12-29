@@ -8,7 +8,6 @@ const COLORS = SEAT_COLORS.ludo
 const LIGHT = ['#fecaca', '#bbf7d0', '#fef08a', '#bfdbfe']
 const MID = ['#f87171', '#4ade80', '#fde047', '#60a5fa']
 const DARK = ['#991b1b', '#166534', '#a16207', '#1e3a8a']
-const DEEP = ['#5f0f0f', '#0b3d1f', '#5c3a05', '#0f1f4f']
 
 const STEP_MS = 125
 const DICE_MS = 760
@@ -159,18 +158,18 @@ export const Dice: React.FC<{
   )
 }
 
-// ------------------------------------------------------------------ pawn (origin = foot)
+// ------------------------------------------------------------------ plane token (origin = foot)
 
 const Pawn: React.FC<{ color: number }> = ({ color }) => (
-  <>
-    <ellipse cx="0" cy="0.02" rx="0.36" ry="0.12" fill="rgba(0,0,0,0.38)" />
-    <ellipse cx="0" cy="-0.06" rx="0.33" ry="0.13" fill={DEEP[color]} />
-    <path d="M-0.33,-0.08 Q-0.3,-0.4 -0.12,-0.6 L0.12,-0.6 Q0.3,-0.4 0.33,-0.08 Q0,0.04 -0.33,-0.08 Z" fill={`url(#lpb${color})`} />
-    <ellipse cx="0" cy="-0.6" rx="0.18" ry="0.06" fill={DARK[color]} />
-    <circle cx="0" cy="-0.8" r="0.21" fill={`url(#lph${color})`} />
-    <ellipse cx="-0.075" cy="-0.88" rx="0.07" ry="0.045" fill="#ffffff" opacity="0.8" />
-    <path d="M-0.2,-0.14 Q-0.2,-0.38 -0.08,-0.52" stroke="#ffffff" strokeOpacity="0.45" strokeWidth="0.05" fill="none" strokeLinecap="round" />
-  </>
+  <g transform={`translate(0 ${-FOOT})`}>
+    <circle cy="0.07" r="0.47" fill={DARK[color]} />
+    <circle r="0.47" fill={COLORS[color]} />
+    <circle r="0.37" fill="#fff" />
+    <path
+      d="M0 -0.28C0.05 -0.28 0.06 -0.2 0.06 -0.12L0.27 0.04V0.11L0.06 0.05L0.05 0.17L0.12 0.23V0.27L0 0.24L-0.12 0.27V0.23L-0.05 0.17L-0.06 0.05L-0.27 0.11V0.04L-0.06 -0.12C-0.06 -0.2 -0.05 -0.28 0 -0.28Z"
+      fill={DARK[color]}
+    />
+  </g>
 )
 
 // ------------------------------------------------------------------ board
@@ -480,7 +479,7 @@ export const LudoBoard: React.FC<BoardProps> = ({ u, onMove, renderSeat, toast, 
       </div>
 
       <div className="ludo-stage my-1 w-full" style={{ maxWidth: 'min(420px, max(210px, calc(100cqh - 178px)))' }}>
-        <div className="ludo-tilt ludo-frame">
+        <div className="ludo-frame">
           <div className="ludo-frame-inner">
             <svg viewBox="-0.15 -0.15 15.3 15.3" className="block aspect-square w-full" style={{ touchAction: 'manipulation' }}>
               <defs>
@@ -488,11 +487,6 @@ export const LudoBoard: React.FC<BoardProps> = ({ u, onMove, renderSeat, toast, 
                   <stop offset="0%" stopColor="#ffffff" />
                   <stop offset="100%" stopColor="#e7ebf3" />
                 </linearGradient>
-                <radialGradient id="lcenter" cx="50%" cy="50%" r="60%">
-                  <stop offset="0%" stopColor="#fff6c9" />
-                  <stop offset="60%" stopColor="#f5c14b" />
-                  <stop offset="100%" stopColor="#a8670f" />
-                </radialGradient>
                 {COLORS.map((c, i) => (
                   <React.Fragment key={i}>
                     <linearGradient id={`ly${i}`} x1="0" y1="0" x2="1" y2="1">
@@ -505,25 +499,14 @@ export const LudoBoard: React.FC<BoardProps> = ({ u, onMove, renderSeat, toast, 
                       <stop offset="100%" stopColor={DARK[i]} />
                     </linearGradient>
                     <radialGradient id={`ltray${i}`} cx="50%" cy="40%" r="75%">
-                      <stop offset="0%" stopColor={c} />
-                      <stop offset="100%" stopColor={DEEP[i]} />
-                    </radialGradient>
-                    <linearGradient id={`lpb${i}`} x1="0" y1="0" x2="1" y2="0">
-                      <stop offset="0%" stopColor={DARK[i]} />
-                      <stop offset="35%" stopColor={MID[i]} />
-                      <stop offset="65%" stopColor={c} />
-                      <stop offset="100%" stopColor={DEEP[i]} />
-                    </linearGradient>
-                    <radialGradient id={`lph${i}`} cx="35%" cy="30%" r="75%">
-                      <stop offset="0%" stopColor="#ffffff" />
-                      <stop offset="30%" stopColor={MID[i]} />
-                      <stop offset="100%" stopColor={DARK[i]} />
+                      <stop offset="0%" stopColor={MID[i]} />
+                      <stop offset="100%" stopColor={MID[i]} />
                     </radialGradient>
                   </React.Fragment>
                 ))}
               </defs>
 
-              <rect x="-0.15" y="-0.15" width="15.3" height="15.3" fill="#fbf7ec" />
+              <rect x="-0.15" y="-0.15" width="15.3" height="15.3" fill="#3730a3" />
 
               {/* static board, rotated so the viewer sits bottom-left */}
               <g transform={`rotate(${90 * k} 7.5 7.5)`}>
@@ -540,14 +523,13 @@ export const LudoBoard: React.FC<BoardProps> = ({ u, onMove, renderSeat, toast, 
                       <rect x={x + 0.06} y={y + 0.06} width={5.88} height={5.88} rx="0.55" fill={`url(#ly${c})`} />
                       <rect x={x + 0.06} y={y + 0.06} width={5.88} height={5.88} rx="0.55" fill="none" stroke="#ffffff" strokeOpacity="0.35" strokeWidth="0.08" />
                       <rect x={tx} y={ty} width={4.3} height={4.3} rx="0.55" fill={`url(#ltray${c})`} />
-                      <rect x={tx + 0.08} y={ty + 0.08} width={4.14} height={4.14} rx="0.48" fill="none" stroke="#000" strokeOpacity="0.28" strokeWidth="0.12" />
+                      <rect x={tx + 0.08} y={ty + 0.08} width={4.14} height={4.14} rx="0.48" fill="none" stroke="#fff" strokeOpacity="0.18" strokeWidth="0.1" />
                       {YARD_SPOTS.map(([sx, sy], i) => {
                         const [px, py] = rotP(sx, sy, c)
                         return (
                           <g key={i}>
-                            <circle cx={px} cy={py + 0.05} r="0.6" fill="rgba(0,0,0,0.3)" />
-                            <circle cx={px} cy={py} r="0.56" fill={LIGHT[c]} stroke="#ffffff" strokeOpacity="0.7" strokeWidth="0.06" />
-                            <circle cx={px} cy={py + 0.06} r="0.42" fill={MID[c]} opacity="0.5" />
+                            <circle cx={px} cy={py} r="0.6" fill={DARK[c]} opacity="0.35" />
+                            <circle cx={px} cy={py} r="0.44" fill={LIGHT[c]} opacity="0.55" />
                           </g>
                         )
                       })}
@@ -569,15 +551,19 @@ export const LudoBoard: React.FC<BoardProps> = ({ u, onMove, renderSeat, toast, 
                         y={y + 0.03}
                         width="0.94"
                         height="0.94"
-                        rx="0.14"
+                        rx="0.04"
                         fill={startColor >= 0 ? `url(#lt${startColor})` : 'url(#ltw)'}
                         stroke="#cfd6e3"
                         strokeWidth="0.03"
                       />
                       {STARS.includes(i) && (
-                        <text x={x + 0.5} y={y + 0.8} textAnchor="middle" fontSize="0.78" fill="#a3acbe">
-                          ★
-                        </text>
+                        <g transform={`translate(${x + 0.5} ${y + 0.5}) rotate(${-90 * k})`}>
+                          <rect x="-0.47" y="-0.47" width="0.94" height="0.94" rx="0.04" fill="#c3cbd9" />
+                          <path d="M0 -0.34L0.28 -0.24V0.03C0.28 0.2 0.14 0.3 0 0.36C-0.14 0.3 -0.28 0.2 -0.28 0.03V-0.24Z" fill="#8f9bb0" stroke="#fff" strokeWidth="0.05" />
+                          <text y="0.14" textAnchor="middle" fontSize="0.4" fill="#fff">
+                            ★
+                          </text>
+                        </g>
                       )}
                       {startColor >= 0 && (
                         <polygon
@@ -601,7 +587,7 @@ export const LudoBoard: React.FC<BoardProps> = ({ u, onMove, renderSeat, toast, 
                         y={cy - 0.47}
                         width="0.94"
                         height="0.94"
-                        rx="0.14"
+                        rx="0.04"
                         fill={`url(#lt${c})`}
                         stroke="#ffffff"
                         strokeOpacity="0.5"
@@ -615,11 +601,22 @@ export const LudoBoard: React.FC<BoardProps> = ({ u, onMove, renderSeat, toast, 
                   const pts = [rotP(6, 6, c), rotP(6, 9, c), [7.5, 7.5] as [number, number]]
                   return <polygon key={c} points={pts.map((p) => p.join(',')).join(' ')} fill={`url(#ly${c})`} stroke="#fff" strokeWidth="0.06" />
                 })}
-                <circle cx="7.5" cy="7.5" r="0.55" fill="url(#lcenter)" stroke="#fff" strokeWidth="0.06" />
-                <text x="7.5" y="7.78" textAnchor="middle" fontSize="0.7" fill="#7c4a03">
-                  ★
-                </text>
               </g>
+
+              {/* surrendered players: flag over the yard */}
+              {colors.map((c, s) => {
+                if (!v.out?.[s]) return null
+                const [cx, cy] = rotP(3, 3, (c + k) % 4)
+                return (
+                  <g key={`out${s}`} pointerEvents="none">
+                    <rect x={cx - 2.94} y={cy - 2.94} width="5.88" height="5.88" rx="0.55" fill="rgba(20,16,10,0.6)" />
+                    <rect x={cx - 2.94} y={cy - 0.35} width="5.88" height="1" fill="#8b93a7" />
+                    <text x={cx} y={cy + 0.25} textAnchor="middle" fontSize="1.9">
+                      🏳️
+                    </text>
+                  </g>
+                )
+              })}
 
               {/* move previews (screen space) */}
               {previews.map((pv) => (
@@ -636,6 +633,7 @@ export const LudoBoard: React.FC<BoardProps> = ({ u, onMove, renderSeat, toast, 
 
               {/* pawns (screen space; transform written by the animator) */}
               {ordered.map((t) => {
+                if (v.out?.[t.seat]) return null
                 const movable = !isSpec && t.seat === mySeat && legalKeys.has('t' + t.i)
                 return (
                   <g
@@ -737,7 +735,7 @@ export const LudoBoard: React.FC<BoardProps> = ({ u, onMove, renderSeat, toast, 
         </div>
         {seatBlock(2)}
       </div>
-      <div className="mt-1 h-5 text-center text-xs font-bold text-yellow-200">{statusText}</div>
+      <div className="mt-1 h-5 text-center text-xs font-bold text-white/90">{statusText}</div>
     </div>
   )
 }

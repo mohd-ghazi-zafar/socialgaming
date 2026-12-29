@@ -1,24 +1,25 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowLeft, Bot, Check, ChevronDown, ChevronUp, Coins, Copy, Crown, Eye, Flag, Loader2, Lock, Mic, MicOff, Send, Share2, UserX, Volume2, VolumeX } from 'lucide-react'
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Armchair, Check, ChevronDown, ChevronLeft, ChevronUp, Copy, ExternalLink, Eye, Flag, House, Loader2, Lock, Mic, MicOff, MoreHorizontal, Send, Settings, UserX, Vibrate, Volume2, VolumeX, Wifi } from 'lucide-react'
 import {
   fetchTableChat,
   leaveTable,
+  matchOthers,
   onGameEmoji,
   onGameUpdate,
   onTableChat,
   onTableClosed,
+  pingServer,
   sendEmoji,
   sendMove,
   sendTableChat,
   startTable,
   umpireAction,
 } from './gameSocket'
-import type { ChatMsg, GameUpdate, UmpireAction } from './gameSocket'
+import type { ChatMsg, GamePlayer, GameUpdate, UmpireAction } from './gameSocket'
 import {
   Avatar,
   ConfirmDialog,
   EmojiPicker,
-  GAME_ICON,
   GAME_META,
   PlayerSeat,
   ResultModal,
@@ -26,7 +27,6 @@ import {
   SEAT_COLORS,
   Toast,
   modeLabel,
-  scoreboard,
   useNow,
 } from './ui'
 import type { SeatOpts } from './boards/types'
@@ -34,7 +34,10 @@ import { LudoBoard } from './boards/LudoBoard'
 import { ChessBoard } from './boards/ChessBoard'
 import { DominoBoard } from './boards/DominoBoard'
 import { JakaroBoard } from './boards/JakaroBoard'
-import { isMuted, setMuted, sfx } from './sfx'
+import { getVolume, haptic, isMuted, isVibrationOn, setMuted, setVibration, setVolume, sfx } from './sfx'
+import { getVoiceVolume, setVoiceVolume } from './tableVoice'
+import { GameArt } from './art'
+import { getAuthToken, sendFollowRequest } from '../services/api'
 import './games.css'
 
 const BOARDS = { ludo: LudoBoard, chess: ChessBoard, domino: DominoBoard, jakaro: JakaroBoard }
@@ -101,7 +104,7 @@ export function useGameTable(filter?: (u: GameUpdate) => boolean) {
     setEmojis({})
     if (cur) {
       leftIds.current.add(cur.tableId)
-      if (cur.status !== 'finished' || cur.myRole !== 'player') await leaveTable(cur.tableId)
+      await leaveTable(cur.tableId)
     }
   }, [])
 
@@ -115,71 +118,6 @@ export function useGameTable(filter?: (u: GameUpdate) => boolean) {
 
 const SeatChipLabel = ['P1', 'P2', 'P3', 'P4']
 
-const Scoreboard: React.FC<{ u: GameUpdate; colorOf: (s: number) => string; mics?: Record<string, boolean> }> = ({ u, colorOf, mics }) => {
-  const sb = scoreboard(u)
-  if (!sb.entries.length) return null
-  const best = Math.max(...sb.entries.map((e) => e.value))
-  const lead = (s: number) => best > 0 && sb.entries.find((e) => e.seat === s)?.value === best
-  // names only fit with 2 players; with 3–4 the chip stacks P# over the score (names are on the seats)
-  const showNames = sb.entries.length <= 2
-  const chip = (s: number, compact = false) => {
-    const p = u.players[s]
-    const e = sb.entries.find((x) => x.seat === s)!
-    const active = u.status === 'playing' && u.turnSeat === s
-    return (
-      <div
-        key={s}
-        className={`gc-score-chip relative flex min-w-0 flex-1 items-center gap-1.5 rounded-xl px-1.5 py-1 ${active ? 'gc-score-active' : ''}`}
-        style={{ ['--seat' as any]: colorOf(s) }}
-      >
-        <div className="relative shrink-0">
-          <Avatar player={p} size={compact ? 20 : 24} ring={colorOf(s)} />
-          {lead(s) && <Crown className="absolute -top-2 left-1/2 h-3 w-3 -translate-x-1/2 fill-yellow-400 text-yellow-300" />}
-          <MicDot on={!!p?.userId && !!mics?.[p.userId]} className="-bottom-1 -right-1" />
-        </div>
-        <div className="min-w-0 flex-1 leading-none">
-          <div className="text-[8px] font-black tracking-wider text-white/45">{compact && s === u.mySeat ? <span className="text-yellow-300">YOU</span> : SeatChipLabel[s]}</div>
-          {compact ? (
-            <div className="mt-0.5 text-[11px] font-black tabular-nums text-yellow-300">{e.text}</div>
-          ) : (
-            <div className="truncate text-[10px] font-bold text-white/90">{s === u.mySeat ? 'You' : p?.name || '—'}</div>
-          )}
-        </div>
-        {!compact && <div className="shrink-0 text-[12px] font-black tabular-nums text-yellow-300">{e.text}</div>}
-      </div>
-    )
-  }
-  return (
-    <div className="gc-scoreboard min-w-0 flex-1 rounded-2xl px-2 pb-1.5 pt-1">
-      {sb.teams ? (
-        <div className="mb-1 flex items-center justify-between px-0.5 text-[9px] font-black uppercase">
-          <span className="text-rose-300">
-            Team A <span className="text-[12px] text-yellow-300">{sb.teamText?.[0]}</span>
-          </span>
-          <span className="tracking-wider text-white/45">{sb.title}</span>
-          <span className="text-sky-300">
-            <span className="text-[12px] text-yellow-300">{sb.teamText?.[1]}</span> Team B
-          </span>
-        </div>
-      ) : (
-        <div className="mb-1 flex items-center justify-between px-0.5 text-[9px] font-black uppercase tracking-[0.14em] text-yellow-200/70">
-          <span>Scoreboard</span>
-          <span className="text-white/45">{sb.title}</span>
-        </div>
-      )}
-      {sb.teams ? (
-        <div className="flex items-stretch gap-2.5">
-          {sb.teams.map((team, ti) => (
-            <div key={ti} className="flex min-w-0 flex-1 gap-1">{team.filter((s) => s < u.seatsCount).map((s) => chip(s, true))}</div>
-          ))}
-        </div>
-      ) : (
-        <div className="flex gap-1.5">{sb.entries.map((e) => chip(e.seat, !showNames))}</div>
-      )}
-    </div>
-  )
-}
-
 /**
  * Instagram-live style chat: always on screen under the board, newest message at the bottom, older ones
  * rise and fade out. The arrow opens a taller view with the history.
@@ -188,7 +126,8 @@ const LiveChat: React.FC<{ msgs: ChatMsg[]; colorOf: (s: number) => string }> = 
   const [open, setOpen] = useState(false)
   const listRef = useRef<HTMLDivElement>(null)
   const pinned = useRef(true) // stop auto-scrolling while the user reads older messages
-  useEffect(() => {
+  // before paint: otherwise a scroll event in between looks like the user scrolling up
+  useLayoutEffect(() => {
     const el = listRef.current
     if (el && pinned.current) el.scrollTop = el.scrollHeight
   }, [msgs, open])
@@ -282,26 +221,121 @@ const ChatInput: React.FC<{ tableId: string; toast: (t: string) => void }> = ({ 
   )
 }
 
-/** UMPIRE box beside the scoreboard. Tables without a human umpire are refereed by the server ("Auto"). */
-const UmpireCard: React.FC<{ u: GameUpdate; mine: boolean; mic?: boolean; onClick: () => void }> = ({ u, mine, mic, onClick }) => (
-  <button
-    type="button"
-    onClick={onClick}
-    className={`gc-scoreboard flex w-[62px] shrink-0 flex-col items-center justify-center gap-0.5 rounded-2xl px-1 py-1 active:scale-95 ${mine ? 'ring-2 ring-amber-400' : ''}`}
-    aria-label={u.umpire ? `Umpire: ${mine ? 'you' : u.umpire.name}` : 'Umpire: automatic'}
-  >
-    <span className="text-[8px] font-black uppercase tracking-wider text-yellow-200/70">Umpire</span>
-    <span className="relative">
-      {u.umpire ? (
-        <Avatar player={u.umpire as any} size={24} ring="#f59e0b" />
-      ) : (
-        <span className="flex h-6 w-6 items-center justify-center rounded-full bg-amber-400/20 text-sm">🧑‍⚖️</span>
-      )}
-      <MicDot on={mic} className="-bottom-1 -right-1" />
+/** Bottom sheet with the room ID and ways to send it to friends. */
+const InviteSheet: React.FC<{ u: GameUpdate; onClose: () => void }> = ({ u, onClose }) => {
+  const [copied, setCopied] = useState(false)
+  const text = `I've opened a ${modeLabel(u.game, u.mode)} room and I'm waiting for you! Open ${GAME_META[u.game].title}, tap Search and enter Room ID ${u.code}`
+  const copy = async (value: string) => {
+    try {
+      await navigator.clipboard.writeText(value)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 1500)
+    } catch {
+      /* clipboard not available: the ID is on screen */
+    }
+  }
+  const more = async () => {
+    if (!(navigator as any).share) return copy(text)
+    try {
+      await (navigator as any).share({ text })
+    } catch {
+      /* cancelled */
+    }
+  }
+  const btn = 'flex w-20 flex-col items-center gap-1.5 text-xs text-slate-600'
+  return (
+    <div className="absolute inset-0 z-[70] flex items-end justify-center bg-black/55" onClick={onClose}>
+      <div className="gc-slide-up gc-white-sheet pb-8 text-center" role="dialog" aria-label="Invite friends" onClick={(e) => e.stopPropagation()}>
+        <h3 className="text-lg font-bold">Invite friends to room</h3>
+        <button type="button" onClick={() => copy(u.code || '')} className="mx-auto mt-3 flex items-center gap-2 rounded-full border border-slate-200 px-5 py-2 text-base" aria-label="Copy room ID">
+          Room ID: <b className="tabular-nums">{u.code}</b> {copied ? <Check className="h-4 w-4 text-green-600" /> : <Copy className="h-4 w-4 text-slate-400" />}
+        </button>
+        <div className="mt-5 flex justify-center gap-5">
+          <a className={btn} href={`https://wa.me/?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer">
+            <span className="flex h-14 w-14 items-center justify-center rounded-full bg-green-500 text-white">
+              <svg viewBox="0 0 24 24" className="h-7 w-7" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden>
+                <path d="M3 21l1.6-5A9 9 0 1 1 8 19.4L3 21Z" />
+                <path d="M9 8.5c0 3.5 3 6.5 6.5 6.5l1-1.8-2.2-1.2-1 .9a6 6 0 0 1-2.2-2.2l.9-1L10.8 7.5 9 8.5Z" fill="currentColor" stroke="none" />
+              </svg>
+            </span>
+            WhatsApp
+          </a>
+          <button type="button" className={btn} onClick={() => copy(text)}>
+            <span className="flex h-14 w-14 items-center justify-center rounded-full bg-teal-400 text-white">
+              <Copy className="h-6 w-6" />
+            </span>
+            {copied ? 'Copied' : 'Copy invite'}
+          </button>
+          <button type="button" className={btn} onClick={more}>
+            <span className="flex h-14 w-14 items-center justify-center rounded-full bg-sky-400 text-white">
+              <MoreHorizontal className="h-6 w-6" />
+            </span>
+            Other
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+const SettingsSheet: React.FC<{ voice: boolean; onClose: () => void }> = ({ voice, onClose }) => {
+  const [vol, setVol] = useState(getVolume())
+  const [chat, setChat] = useState(getVoiceVolume())
+  const [vib, setVib] = useState(isVibrationOn())
+  const slider = (label: string, icon: React.ReactNode, value: number, onChange: (v: number) => void, onDone?: () => void) => (
+    <label className="flex items-center gap-3 px-4 py-3.5">
+      {icon}
+      <span className="w-20 text-base">{label}</span>
+      <input type="range" min={0} max={1} step={0.05} value={value} onChange={(e) => onChange(Number(e.target.value))} onPointerUp={onDone} className="gc-range min-w-0 flex-1" aria-label={label} />
+    </label>
+  )
+  return (
+    <div className="absolute inset-0 z-[70] flex items-end justify-center bg-black/55" onClick={onClose}>
+      <div className="gc-slide-up gc-dark-sheet pb-8" role="dialog" aria-label="Setting" onClick={(e) => e.stopPropagation()}>
+        <h3 className="py-4 text-center text-lg font-bold">Setting</h3>
+        <div className="rounded-xl bg-white/5">
+          {slider('Sounds', <Volume2 className="h-6 w-6 text-white/50" />, vol, (v) => (setVol(v), setVolume(v)), () => sfx.turn())}
+          {voice && slider('Chat', <Mic className="h-6 w-6 text-white/50" />, chat, (v) => (setChat(v), setVoiceVolume(v)))}
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={vib}
+          onClick={() => {
+            setVib(!vib)
+            setVibration(!vib)
+            haptic(20)
+          }}
+          className="mt-3 flex w-full items-center gap-3 rounded-xl bg-white/5 px-4 py-3.5 text-base"
+        >
+          <Vibrate className="h-6 w-6 text-white/50" /> Vibration
+          <span className="gc-switch ml-auto" data-on={vib} />
+        </button>
+      </div>
+    </div>
+  )
+}
+
+/** Live round-trip time to the game server. */
+const Ping: React.FC = () => {
+  const [ms, setMs] = useState<number | null>(null)
+  useEffect(() => {
+    let alive = true
+    const check = () => pingServer().then((v) => alive && setMs(v))
+    check()
+    const t = setInterval(check, 6000)
+    return () => {
+      alive = false
+      clearInterval(t)
+    }
+  }, [])
+  if (ms === null) return null
+  return (
+    <span className={`gc-tag ${ms < 200 ? 'text-lime-400' : ms < 500 ? 'text-amber-300' : 'text-rose-400'}`} aria-label={`Connection ${ms} milliseconds`}>
+      <Wifi className="h-4 w-4" /> {ms}ms
     </span>
-    <span className="max-w-full truncate text-[9px] font-bold text-white/85">{u.umpire ? (mine ? 'You' : u.umpire.name) : 'Auto'}</span>
-  </button>
-)
+  )
+}
 
 /** The umpire's controls: start / remove before the match, warn / end during it. */
 const UmpireSheet: React.FC<{
@@ -326,7 +360,7 @@ const UmpireSheet: React.FC<{
                 <span className="text-white/45">{SeatChipLabel[s]}</span> {p?.name || 'Open seat'}
               </div>
               <div className="text-[10px] font-semibold text-white/50">
-                {!p ? 'Waiting for a player' : p.bot ? 'Bot' : p.left ? 'Left the match' : p.online ? 'Online' : 'Offline'}
+                {!p ? 'Waiting for a player' : p.left ? 'Left the match' : p.online ? 'Online' : 'Offline'}
                 {!!p?.warnings && <span className="text-amber-300"> · ⚠️ {p.warnings}</span>}
               </div>
             </div>
@@ -335,7 +369,7 @@ const UmpireSheet: React.FC<{
                 <UserX className="h-3.5 w-3.5" /> Remove
               </button>
             )}
-            {u.status === 'playing' && p && !p.bot && !p.left && (
+            {u.status === 'playing' && p && !p.left && (
               <button type="button" disabled={busy} onClick={() => onAction('warn', s)} className="rounded-xl bg-amber-500 px-3 py-2 text-[11px] font-black text-amber-950 disabled:opacity-60">
                 ⚠️ Warn
               </button>
@@ -406,17 +440,15 @@ const PeopleSheet: React.FC<{ u: GameUpdate; onClose: () => void; colorOf: (s: n
 export interface TableScreenProps {
   table: GameUpdate
   emojis: Record<number, { text: string; id: number }>
-  coins?: number
   /** leave / close the table */
   onExit: () => void
-  /** shown on the result modal for players (Game Center) */
+  /** queue again after a Battle (free rooms continue with the next game by themselves) */
   onPlayAgain?: () => void
-  exitLabel?: string
   /** voice control (Game Center: table voice, rooms: the room mic) */
   voice?: VoiceControl
 }
 
-export const TableScreen: React.FC<TableScreenProps> = ({ table, emojis, coins, onExit, onPlayAgain, exitLabel, voice }) => {
+export const TableScreen: React.FC<TableScreenProps> = ({ table, emojis, onExit, onPlayAgain, voice }) => {
   const [toastText, setToastText] = useState<string | null>(null)
   const [confirmLeave, setConfirmLeave] = useState(false)
   const [confirmEnd, setConfirmEnd] = useState(false)
@@ -425,13 +457,14 @@ export const TableScreen: React.FC<TableScreenProps> = ({ table, emojis, coins, 
   const [msgs, setMsgs] = useState<ChatMsg[]>([])
   const [muted, setMutedState] = useState(isMuted())
   const [busy, setBusy] = useState(false)
-  const [copied, setCopied] = useState(false)
+  const [inviteOpen, setInviteOpen] = useState(false)
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [resultClosed, setResultClosed] = useState(false)
   const toastTimer = useRef<any>(null)
   const lastTurnRef = useRef('')
   const now = useNow(500)
 
   const u = table
-  const meta = GAME_META[u.game]
   const role = u.myRole || (u.mySeat >= 0 ? 'player' : 'viewer')
   const spectator = u.mySeat < 0
   const colors = SEAT_COLORS[u.game]
@@ -467,6 +500,11 @@ export const TableScreen: React.FC<TableScreenProps> = ({ table, emojis, coins, 
     }
   }, [u.tableId])
 
+  // a new match (or the waiting room after one) brings the result screen back
+  useEffect(() => {
+    if (u.status !== 'finished') setResultClosed(false)
+  }, [u.status])
+
   // turn chime
   useEffect(() => {
     const key = `${u.tableId}:${u.turnSeat}`
@@ -474,6 +512,7 @@ export const TableScreen: React.FC<TableScreenProps> = ({ table, emojis, coins, 
     lastTurnRef.current = key
     if (u.events?.some((e: any) => e.type === 'umpire-end')) toast('Match ended by the umpire')
     const warn = u.events?.find((e: any) => e.type === 'umpire-warn')
+    if (u.status === 'playing') u.events?.forEach((e: any) => e.type === 'left' && toast(`🏳️ ${u.players[e.seat]?.name || 'Player'} surrendered`))
     if (warn) toast(warn.seat === u.mySeat ? `⚠️ The umpire warned you (${warn.count})` : `⚠️ ${u.players[warn.seat]?.name || 'Player'} was warned`)
   }, [u, toast])
 
@@ -521,61 +560,63 @@ export const TableScreen: React.FC<TableScreenProps> = ({ table, emojis, coins, 
     if (!res.success && res.message) toast(res.message)
   }
 
+  const leave = () => (role === 'player' && u.status !== 'finished' ? setConfirmLeave(true) : onExit())
+
   const header = (
-    <div className="gc-topbar flex items-center gap-2 px-3 pb-2 pt-3">
-      <button
-        type="button"
-        onClick={() => (u.status === 'playing' && role === 'player' ? setConfirmLeave(true) : onExit())}
-        className="gc-icon-btn flex h-9 w-9 shrink-0 items-center justify-center rounded-full active:scale-90"
-        aria-label="Back"
-      >
-        <ArrowLeft className="h-5 w-5" />
+    <div className="relative z-50 flex shrink-0 items-center gap-2 px-3 pb-1.5 pt-3">
+      <button type="button" onClick={leave} className="gc-round" aria-label="Back">
+        <ChevronLeft className="h-5 w-5" />
       </button>
-      <div className="gc-game-badge flex min-w-0 flex-1 items-center gap-2 rounded-full py-1 pl-1 pr-3">
-        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-b from-[#ffe58a] to-[#c58b1c] text-lg shadow-inner">{GAME_ICON[u.game]}</span>
-        <div className="min-w-0 leading-tight">
-          <div className="flex items-center gap-1.5">
-            <span className="gc-gold-text text-[15px] font-black uppercase tracking-wide">{meta.title}</span>
-            <span className="rounded-full bg-yellow-400/90 px-1.5 py-px text-[9px] font-black uppercase text-yellow-950">{modeLabel(u.game, u.mode)}</span>
-          </div>
-          <div className="truncate text-[10px] font-semibold text-white/55">
-            {u.context === 'room' ? 'Room match' : u.private ? `Private · ${u.code}` : 'Quick match'} · {u.seatsCount} players
-          </div>
-        </div>
-      </div>
-      <button type="button" onClick={() => setPeopleOpen(true)} className="gc-icon-btn flex h-9 shrink-0 items-center gap-1 rounded-full px-2.5 text-xs font-black" aria-label="Viewers">
-        <Eye className="h-4 w-4 text-sky-300" />
-        {u.viewers || 0}
+      <button type="button" onClick={() => setPeopleOpen(true)} className="gc-tag" aria-label={`${u.viewers || 0} spectators`}>
+        <Eye className="h-4 w-4" /> {u.viewers || 0}
       </button>
-      {coins !== undefined && (
-        <div className="gc-coin-pill flex h-9 shrink-0 items-center gap-1 rounded-full px-2.5 text-xs font-black text-yellow-200">
-          <Coins className="h-4 w-4 text-yellow-300" />
-          {coins.toLocaleString()}
-        </div>
+      <Ping />
+      {u.umpire && (
+        <button
+          type="button"
+          onClick={() => (role === 'umpire' ? setUmpireOpen(true) : setPeopleOpen(true))}
+          className="gc-tag relative min-w-0 text-amber-300"
+          aria-label={`Umpire: ${role === 'umpire' ? 'you' : u.umpire.name}`}
+        >
+          🧑‍⚖️ <span className="max-w-[64px] truncate">{role === 'umpire' ? 'You' : u.umpire.name}</span>
+          <MicDot on={!!mics?.[u.umpire.userId]} className="-bottom-0.5 -right-0.5" />
+        </button>
       )}
+      <span className="flex-1" />
+      <button type="button" onClick={() => setSettingsOpen(true)} className="gc-round" aria-label="Settings">
+        <Settings className="h-5 w-5" />
+      </button>
+      <button type="button" onClick={() => setInviteOpen(true)} className="gc-round" aria-label="Share room">
+        <ExternalLink className="h-5 w-5" />
+      </button>
     </div>
   )
 
   const roleStrip =
     role !== 'player' ? (
-      <div className="mx-2 mt-1.5 flex text-[10px] font-bold">
+      <div className="mx-3 flex shrink-0 text-[10px] font-bold">
         <span className="flex items-center gap-1 rounded-full px-2 py-0.5" style={{ background: ROLE_META[role].color + '26', color: ROLE_META[role].color }}>
           {ROLE_META[role].icon} You are {role === 'umpire' ? 'the umpire' : 'watching'} · {role === 'viewer' ? 'text chat only' : 'voice + text'}
         </span>
       </div>
     ) : null
 
-  const umpireCard = (
-    <UmpireCard
-      u={u}
-      mine={role === 'umpire'}
-      mic={!!u.umpire && !!mics?.[u.umpire.userId]}
-      onClick={() => (role === 'umpire' ? setUmpireOpen(true) : setPeopleOpen(true))}
-    />
-  )
-
   const sheets = (
     <>
+      {inviteOpen && <InviteSheet u={u} onClose={() => setInviteOpen(false)} />}
+      {settingsOpen && <SettingsSheet voice={!!mics} onClose={() => setSettingsOpen(false)} />}
+      {confirmLeave && (
+        <ConfirmDialog
+          title="Are you sure you want to leave?"
+          message={u.status === 'playing' ? `You will surrender this match${u.stake ? ` and lose your ${u.stake} coins` : ''}.` : undefined}
+          confirmLabel="Leave Room"
+          onConfirm={() => {
+            setConfirmLeave(false)
+            onExit()
+          }}
+          onCancel={() => setConfirmLeave(false)}
+        />
+      )}
       {peopleOpen && <PeopleSheet u={u} onClose={() => setPeopleOpen(false)} colorOf={colorOf} mics={mics} />}
       {umpireOpen && role === 'umpire' && (
         <UmpireSheet
@@ -594,153 +635,123 @@ export const TableScreen: React.FC<TableScreenProps> = ({ table, emojis, coins, 
   )
 
   const bottomBar = (
-    <div className="gc-actionbar relative z-40 mx-2 mb-2 mt-1 flex shrink-0 items-center gap-2 rounded-2xl px-2 py-1.5">
-      <ChatInput tableId={u.tableId} toast={toast} />
-      <div className="flex shrink-0 items-center gap-1.5">
-        {voice &&
-          (u.canSpeak ? (
-            <button
-              type="button"
-              onClick={voice.toggle}
-              className={`gc-icon-btn flex h-10 w-10 items-center justify-center rounded-full active:scale-90 ${voice.on ? 'gc-mic-on' : ''}`}
-              aria-label={voice.on ? 'Mute mic' : 'Unmute mic'}
-            >
-              {voice.on ? <Mic className="h-5 w-5" /> : <MicOff className="h-5 w-5 text-white/60" />}
-            </button>
-          ) : (
-            <button type="button" onClick={() => toast('Viewers can listen and type, but not speak')} className="gc-icon-btn relative flex h-10 w-10 items-center justify-center rounded-full opacity-60" aria-label="Voice locked">
-              <MicOff className="h-5 w-5" />
-              <Lock className="absolute -bottom-0.5 -right-0.5 h-3.5 w-3.5 rounded-full bg-rose-500 p-0.5" />
-            </button>
-          ))}
-        <button type="button" onClick={toggleSound} className="gc-icon-btn flex h-10 w-10 items-center justify-center rounded-full active:scale-90" aria-label="Sound">
-          {muted ? <VolumeX className="h-5 w-5 text-white/60" /> : <Volume2 className="h-5 w-5" />}
+    <div className="relative z-40 flex shrink-0 items-center gap-2 px-3 pb-3 pt-1.5">
+      <button type="button" onClick={toggleSound} className="gc-round" aria-label={muted ? 'Turn sound on' : 'Turn sound off'}>
+        {muted ? <VolumeX className="h-5 w-5 text-white/60" /> : <Volume2 className="h-5 w-5" />}
+      </button>
+      {voice && (
+        <button
+          type="button"
+          onClick={() => (u.canSpeak ? voice.toggle() : toast('Viewers can listen and type, but not speak'))}
+          className={`gc-round relative ${voice.on ? 'gc-mic-on' : ''}`}
+          aria-label={!u.canSpeak ? 'Voice locked' : voice.on ? 'Mute mic' : 'Unmute mic'}
+        >
+          {voice.on ? <Mic className="h-5 w-5" /> : <MicOff className="h-5 w-5" />}
+          {!u.canSpeak && <Lock className="absolute -bottom-0.5 -right-0.5 h-3.5 w-3.5 rounded-full bg-rose-500 p-0.5" />}
         </button>
-      </div>
-      <div className="flex shrink-0 items-center empty:hidden">
-        {role === 'umpire' && u.status !== 'finished' && (
-          <button type="button" onClick={() => setUmpireOpen(true)} className="flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-b from-amber-300 to-amber-600 text-xl shadow-lg active:scale-95" aria-label="Umpire controls">
-            🧑‍⚖️
-          </button>
-        )}
-        {role === 'player' && u.status === 'playing' && <EmojiPicker onPick={(e) => sendEmoji(u.tableId, e)} />}
-      </div>
+      )}
+      {role === 'player' && u.status === 'playing' && <EmojiPicker onPick={(e) => sendEmoji(u.tableId, e)} />}
+      <ChatInput tableId={u.tableId} toast={toast} />
+      {role === 'umpire' && u.status !== 'finished' && (
+        <button type="button" onClick={() => setUmpireOpen(true)} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-b from-amber-300 to-amber-600 text-xl active:scale-95" aria-label="Umpire controls">
+          🧑‍⚖️
+        </button>
+      )}
     </div>
   )
+
+  const act = async (fn: () => Promise<any>) => {
+    setBusy(true)
+    const res = await fn()
+    setBusy(false)
+    if (!res.success && res.message) toast(res.message)
+  }
 
   // ------------------------------------------------------------ waiting room
   if (u.status === 'waiting') {
     const filled = u.players.filter(Boolean).length
-    const secs = u.fillAt ? Math.max(0, Math.ceil((u.fillAt - now) / 1000)) : null
+    const full = filled === u.seatsCount
+    const secs = u.startAt ? Math.max(0, Math.ceil((u.startAt - now) / 1000)) : null
     const me = u.players[u.mySeat]
     const isHost = !!me && u.hostId === me.userId && !u.umpire
-    const copyCode = async () => {
-      try {
-        await navigator.clipboard.writeText(u.code || '')
-        setCopied(true)
-        setTimeout(() => setCopied(false), 1500)
-      } catch {
-        /* ignore */
-      }
-    }
-    const share = async () => {
-      const text = `Join my ${meta.title} (${modeLabel(u.game, u.mode)}) table! Code: ${u.code}`
-      try {
-        if ((navigator as any).share) await (navigator as any).share({ text })
-        else await navigator.clipboard.writeText(text)
-      } catch {
-        /* ignore */
-      }
-    }
+    const runsRoom = isHost || role === 'umpire'
     return (
-      <div className="gc-root gc-bg-lobby relative flex h-full w-full flex-1 flex-col overflow-hidden text-white">
+      <div className="gc-root gc-room relative flex h-full w-full flex-1 flex-col overflow-hidden text-white" data-game={u.game}>
         {header}
-        <div className="gc-scroll-y flex flex-1 flex-col items-center overflow-y-auto px-5 pt-3">
-          <div className="relative mb-2 flex h-24 w-24 shrink-0 items-center justify-center">
-            <div className="gc-radar absolute inset-3 rounded-full" />
-            <div className="relative h-[72px] w-[72px] overflow-hidden rounded-full border-4 border-yellow-300 shadow-[0_0_30px_rgba(250,204,21,0.5)]">
-              <img src={meta.cover} alt="" className="h-full w-full object-cover" />
+        {roleStrip}
+        <div className="gc-scroll-y flex min-h-0 flex-1 flex-col items-center overflow-y-auto px-6 pb-2">
+          <div className="flex min-h-[120px] w-full flex-1 flex-col items-center justify-center py-2">
+            <GameArt game={u.game} className="max-h-[230px] min-h-0 w-[64%] flex-1" />
+            <h2 className="mt-1 shrink-0 text-lg font-black">{modeLabel(u.game, u.mode)}</h2>
+            {!!u.stake && <p className="shrink-0 text-xs font-bold text-yellow-200">Battle · bet {u.stake} coins</p>}
+          </div>
+
+          <div className="w-full max-w-[340px] shrink-0 space-y-3">
+            {!u.private && (
+              <p className="flex items-center justify-center gap-2 py-1 text-sm font-bold" aria-live="polite">
+                {secs !== null ? (
+                  <>
+                    <span className="gc-count">{secs}</span> The game is about to start
+                  </>
+                ) : (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" /> Finding players… {filled}/{u.seatsCount}
+                  </>
+                )}
+              </p>
+            )}
+            {u.private && runsRoom && (
+              <button type="button" disabled={busy || !full} onClick={() => act(() => (role === 'umpire' ? umpireAction(u.tableId, 'start') : startTable(u.tableId)))} className="gc-btn gc-btn-yellow w-full rounded-full py-3.5 text-base">
+                Start
+              </button>
+            )}
+            {u.private && !runsRoom && (
+              <p className="py-2 text-center text-sm font-bold text-white/80">
+                {full ? `Waiting for the ${u.umpire ? 'umpire' : 'room owner'} to start…` : `Waiting for players… ${filled}/${u.seatsCount}`}
+              </p>
+            )}
+            <div className="grid auto-cols-fr grid-flow-col gap-3">
+              <button type="button" onClick={() => setInviteOpen(true)} className="gc-btn gc-btn-green rounded-full py-3.5 text-base">
+                {u.private ? 'Invite friends' : 'Invite'}
+              </button>
+              {u.private && isHost && u.context !== 'room' && !full && (
+                <button type="button" disabled={busy} onClick={() => act(() => matchOthers(u.tableId))} className="gc-btn gc-btn-blue rounded-full py-3.5 text-base">
+                  Match others
+                </button>
+              )}
             </div>
           </div>
-          <h2 className="gc-gold-text text-2xl font-black">{u.context === 'room' ? 'Room Match' : u.private ? 'Private Table' : 'Finding players…'}</h2>
-          <p className="mt-1 text-xs font-semibold text-purple-200/80">
-            {modeLabel(u.game, u.mode)} · {filled}/{u.seatsCount} players
-            {!u.private && secs !== null && ` · bots fill empty seats in ${secs}s`}
-          </p>
-          {u.umpire && role !== 'umpire' && <p className="mt-1.5 text-[11px] font-bold text-amber-200">🧑‍⚖️ Umpire: {u.umpire.name}</p>}
-          {roleStrip}
 
-          {u.code && (
-            <div className="gc-frame mt-2.5 w-full max-w-[320px] rounded-3xl p-2.5 text-center">
-              <div className="text-[10px] font-bold uppercase tracking-widest text-purple-200/70">Invite code</div>
-              <div className="mt-0.5 text-3xl font-black tracking-[0.25em] text-yellow-300">{u.code}</div>
-              <div className="mt-2 grid grid-cols-2 gap-2">
-                <button type="button" onClick={copyCode} className="flex items-center justify-center gap-1.5 rounded-xl bg-white/10 py-2 text-xs font-bold">
-                  {copied ? <Check className="h-4 w-4 text-green-400" /> : <Copy className="h-4 w-4" />} {copied ? 'Copied' : 'Copy'}
-                </button>
-                <button type="button" onClick={share} className="flex items-center justify-center gap-1.5 rounded-xl bg-white/10 py-2 text-xs font-bold">
-                  <Share2 className="h-4 w-4" /> Share
-                </button>
-              </div>
-            </div>
-          )}
-
-          <div className="mt-3 grid w-full max-w-[340px] shrink-0 grid-cols-4 gap-2">
+          <div className="mt-5 flex shrink-0 justify-center gap-5">
             {u.players.map((p, s) => (
-              <div key={s} className="relative flex flex-col items-center gap-1">
-                <span className="text-[9px] font-black text-white/45">{SeatChipLabel[s]}</span>
+              <div key={s} className="relative flex w-[58px] flex-col items-center gap-1.5">
                 {p ? (
-                  <div className="gc-pop-in">
-                    <Avatar player={p} size={52} ring={colorOf(s)} />
+                  <div className="gc-pop-in relative">
+                    <Avatar player={p} size={48} ring={colorOf(s)} />
+                    <MicDot on={!!p.userId && !!mics?.[p.userId]} className="-bottom-0.5 -right-0.5" />
                   </div>
                 ) : (
-                  <div className="flex h-[52px] w-[52px] items-center justify-center rounded-full border-2 border-dashed border-white/30 bg-white/5">
-                    <Loader2 className="h-5 w-5 animate-spin text-white/40" />
-                  </div>
+                  <span className="flex h-12 w-12 items-center justify-center rounded-full bg-black/35 text-white/60" aria-label="Open seat">
+                    <Armchair className="h-6 w-6" />
+                  </span>
                 )}
-                <span className="max-w-full truncate text-[10px] font-bold text-white/80">{p ? (s === u.mySeat ? 'You' : p.name) : 'Open'}</span>
+                <span className="flex h-4 max-w-full items-center gap-0.5 text-[11px] font-semibold">
+                  {p && p.userId === u.hostId && <House className="h-3.5 w-3.5 shrink-0 rounded-full bg-amber-500 p-0.5" aria-label="Room owner" />}
+                  <span className="truncate">{p?.name}</span>
+                </span>
                 {role === 'umpire' && p && (
-                  <button type="button" onClick={() => umpire('kick', s)} className="absolute -right-0.5 top-3 rounded-full bg-rose-600 p-1 shadow" aria-label={`Remove ${p.name}`}>
+                  <button type="button" onClick={() => umpire('kick', s)} className="absolute -right-0.5 -top-1 rounded-full bg-rose-600 p-1 shadow" aria-label={`Remove ${p.name}`}>
                     <UserX className="h-3 w-3" />
                   </button>
                 )}
               </div>
             ))}
           </div>
-          {(u.viewers || 0) > 0 && (
-            <button type="button" onClick={() => setPeopleOpen(true)} className="mt-4 flex items-center gap-1.5 rounded-full bg-sky-400/10 px-3 py-1 text-[11px] font-bold text-sky-200">
-              <Eye className="h-3.5 w-3.5" /> {u.viewers} watching
-            </button>
-          )}
-        </div>
-
-        <div className="space-y-2.5 px-5 pb-3 pt-2">
-          {role === 'umpire' && (
-            <button type="button" disabled={busy} onClick={() => umpire('start')} className="gc-gold-btn gc-shine flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-base font-black disabled:opacity-60">
-              🧑‍⚖️ Start match {filled < u.seatsCount ? '(bots fill open seats)' : ''}
-            </button>
-          )}
-          {isHost && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={async () => {
-                setBusy(true)
-                const res = await startTable(u.tableId)
-                setBusy(false)
-                if (!res.success && res.message) toast(res.message)
-              }}
-              className="gc-gold-btn gc-shine flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-base font-black disabled:opacity-60"
-            >
-              <Bot className="h-5 w-5" /> Start now {filled < u.seatsCount ? '(fill with bots)' : ''}
-            </button>
-          )}
           {isHost && u.private && (
-            <button type="button" disabled={busy} onClick={() => umpire('claim')} className="gc-icon-btn flex w-full items-center justify-center gap-2 rounded-2xl py-2.5 text-xs font-black disabled:opacity-60">
+            <button type="button" disabled={busy} onClick={() => umpire('claim')} className="mt-2 shrink-0 py-1 text-xs font-bold text-white/75 underline underline-offset-4 disabled:opacity-60">
               🧑‍⚖️ Be the umpire instead
             </button>
           )}
-          {u.private && !isHost && role !== 'umpire' && <p className="text-center text-xs text-white/60">Waiting for the {u.umpire ? 'umpire' : 'host'} to start…</p>}
         </div>
         <LiveChat msgs={msgs} colorOf={colorOf} />
         {bottomBar}
@@ -752,18 +763,23 @@ export const TableScreen: React.FC<TableScreenProps> = ({ table, emojis, coins, 
 
   // ------------------------------------------------------------ live match
   const Board = BOARDS[u.game]
+  const like = (p: GamePlayer) => sendTableChat(u.tableId, `👍 ${p.name}`)
+  const addFriend = async (p: GamePlayer) => {
+    try {
+      const res: any = await sendFollowRequest(p.userId, getAuthToken())
+      toast(res?.success === false ? res.message || 'Could not send the request' : `Friend request sent to ${p.name}`)
+      return res?.success !== false
+    } catch (err: any) {
+      toast(err?.message || 'Could not send the request')
+      return false
+    }
+  }
   return (
-    <div className={`gc-root relative flex h-full w-full flex-1 flex-col overflow-hidden text-white ${meta.bgClass}`}>
+    <div className="gc-root gc-play relative flex h-full w-full flex-1 flex-col overflow-hidden text-white" data-game={u.game} data-mode={u.mode}>
       {header}
-      <div className="mx-2 mt-1 flex shrink-0 items-stretch gap-1.5">
-        <Scoreboard u={u} colorOf={colorOf} mics={mics} />
-        {umpireCard}
-      </div>
       {roleStrip}
-      <div className="gc-arena relative mx-2 mt-1.5 flex min-h-0 flex-1 flex-col overflow-hidden rounded-[22px]">
-        <div className="gc-arena-inner relative flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden rounded-[19px]">
-          <Board u={u} onMove={onMove} renderSeat={renderSeat} toast={toast} spectator={spectator} />
-        </div>
+      <div className="gc-arena-inner relative flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden">
+        <Board u={u} onMove={onMove} renderSeat={renderSeat} toast={toast} spectator={spectator} />
       </div>
       <LiveChat msgs={msgs} colorOf={colorOf} />
       {bottomBar}
@@ -771,35 +787,23 @@ export const TableScreen: React.FC<TableScreenProps> = ({ table, emojis, coins, 
       <Toast text={toastText} />
       {sheets}
 
-      {u.result && (
+      {u.result && !resultClosed && (
         <ResultModal
           result={u.result}
           players={u.players}
           mySeat={u.mySeat}
           colors={u.players.map((_, s) => colorOf(s))}
-          teams={u.game === 'jakaro' || !!u.view?.teams}
-          onPlayAgain={role === 'player' && u.context !== 'room' ? onPlayAgain : undefined}
-          onExit={onExit}
-          exitLabel={exitLabel}
+          onLike={like}
+          onAddFriend={addFriend}
+          onPlayAgain={role === 'player' ? onPlayAgain : undefined}
+          onClose={() => (u.result?.nextAt ? setResultClosed(true) : onExit())}
         />
       )}
 
-      {confirmLeave && (
-        <ConfirmDialog
-          title="Leave the game?"
-          message={u.seatsCount === 2 ? 'Leaving now counts as a loss for you.' : 'A bot will take over your seat and you will not get the reward.'}
-          confirmLabel="Leave"
-          onConfirm={() => {
-            setConfirmLeave(false)
-            onExit()
-          }}
-          onCancel={() => setConfirmLeave(false)}
-        />
-      )}
       {confirmEnd && (
         <ConfirmDialog
           title="End this match?"
-          message="The match stops for everyone and is recorded as ended by the umpire (no winner)."
+          message="The match stops for everyone and has no winner."
           confirmLabel="End match"
           onConfirm={() => {
             setConfirmEnd(false)

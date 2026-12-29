@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { sfx } from './sfx'
-import { Bot, WifiOff, Crown, Coins, X, Smile } from 'lucide-react'
+import { Coins, Crown, Smile, ThumbsUp, UserPlus, WifiOff } from 'lucide-react'
 import { avatarSrc, QUICK_EMOJI, QUICK_PHRASES, serverNow } from './gameSocket'
-import type { GameContext, GameMode, GamePlayer, GameResult, GameRole, GameUpdate, ServerGame } from './gameSocket'
+import type { GameContext, GameMode, GamePlayer, GameResult, GameRole, ServerGame } from './gameSocket'
 
 export interface GameMeta {
   id: ServerGame
@@ -13,7 +13,6 @@ export interface GameMeta {
   seatOptions: number[]
   defaultSeats: number
   accent: string
-  bgClass: string
   rules: string[]
 }
 
@@ -27,7 +26,6 @@ export const GAME_META: Record<ServerGame, GameMeta> = {
     seatOptions: [2, 4],
     defaultSeats: 4,
     accent: '#f43f5e',
-    bgClass: 'gc-bg-ludo',
     rules: [
       'Roll a 6 to bring a token out of your yard.',
       'Land on an opponent to send them back home (not on ★ safe cells).',
@@ -44,7 +42,6 @@ export const GAME_META: Record<ServerGame, GameMeta> = {
     seatOptions: [2],
     defaultSeats: 2,
     accent: '#38bdf8',
-    bgClass: 'gc-bg-chess',
     rules: [
       'Standard FIDE rules: castling, en passant and promotion.',
       'Each player has a 10-minute clock. Running out of time loses.',
@@ -55,17 +52,18 @@ export const GAME_META: Record<ServerGame, GameMeta> = {
     id: 'domino',
     title: 'Domino',
     arabic: 'دومينو',
-    tagline: 'Double-six draw game — first to 61 points',
+    tagline: '4 players · match the tiles',
     cover: '/games/domino.jpeg',
-    seatOptions: [2, 3, 4],
-    defaultSeats: 2,
+    seatOptions: [4],
+    defaultSeats: 4,
     accent: '#f59e0b',
-    bgClass: 'gc-bg-domino',
     rules: [
-      'Everyone gets 7 tiles. Match a tile to either open end of the line.',
-      'Cannot play? Draw from the boneyard. If it is empty, pass.',
+      '4 players, 7 tiles each. Match a tile to either open end of the line.',
+      'Cannot play? You pass (or draw first, when a player has left and tiles remain).',
       'Empty your hand to win the round and score the pips left in all other hands.',
-      'A blocked round goes to the lowest hand. First to 61 points wins.',
+      'A blocked round goes to the lowest hand.',
+      'Domino 50: everyone for themselves, first to 50 points.',
+      'Fasuli: 2 vs 2, your partner sits opposite. The first team to 61 points wins.',
     ],
   },
   jakaro: {
@@ -77,13 +75,14 @@ export const GAME_META: Record<ServerGame, GameMeta> = {
     seatOptions: [4],
     defaultSeats: 4,
     accent: '#c084fc',
-    bgClass: 'gc-bg-jakaro',
     rules: [
       'Teams of 2 — your partner sits opposite you.',
       'A or K brings a marble out. A = 1 or 11, Q = 12, K = 13.',
-      '4 moves backwards. 5 moves ANY marble 5. 7 can be split between two marbles. J swaps two marbles.',
+      '4 moves backwards. 5 moves ANY marble 5. 7 can be split between two marbles. J moves 11 or swaps two marbles.',
+      '10 moves 10, or makes the next player lose a card and the turn.',
       'Landing on a marble sends it home. A marble on its start cell is protected.',
       'No playable card? Burn one. When your marbles are home you move your partner’s. First team with all 8 home wins.',
+      'Crazy: 2 Jokers play as any card, and turns are only 15 seconds.',
     ],
   },
 }
@@ -93,34 +92,29 @@ export const GAME_META: Record<ServerGame, GameMeta> = {
 export interface ModeMeta {
   id: GameMode
   label: string
-  short: string
   desc: string
-  /** fixed seat count for this mode (undefined = game's seat options) */
-  seats?: number[]
-  teams?: boolean
 }
 
 /** Which modes are offered in the Game Center ('game') and inside voice rooms ('room'). Mirrors server MODE_RULES. */
 export const MODE_RULES: Record<GameContext, Record<ServerGame, GameMode[]>> = {
-  game: { ludo: ['normal'], chess: ['normal'], domino: ['normal', 'fasuly'], jakaro: ['normal', 'crazy'] },
-  room: { ludo: ['normal'], chess: ['normal'], domino: ['fasuly', 'fifty'], jakaro: ['normal', 'crazy'] },
+  game: { ludo: ['normal'], chess: ['normal'], domino: ['fifty', 'fasuly'], jakaro: ['normal', 'crazy'] },
+  room: { ludo: ['normal'], chess: ['normal'], domino: ['fifty', 'fasuly'], jakaro: ['normal', 'crazy'] },
 }
 
 export const MODE_META: Record<ServerGame, Partial<Record<GameMode, ModeMeta>>> = {
-  ludo: { normal: { id: 'normal', label: 'Classic', short: 'Classic', desc: 'Race all 4 tokens home' } },
-  chess: { normal: { id: 'normal', label: 'Classic', short: '10 min', desc: '1v1 with a 10-minute clock' } },
+  ludo: { normal: { id: 'normal', label: 'Ludo', desc: 'Race all 4 tokens home' } },
+  chess: { normal: { id: 'normal', label: 'Chess', desc: '1v1 with a 10-minute clock' } },
   domino: {
-    normal: { id: 'normal', label: 'Normal', short: 'Normal', desc: 'Standard rules · first to 61' },
-    fasuly: { id: 'fasuly', label: 'Fasuly', short: '2 vs 2', desc: 'Partners sit opposite · team to 61', seats: [4], teams: true },
-    fifty: { id: 'fifty', label: '50', short: 'To 50', desc: 'Room match · first to 50 points' },
+    fifty: { id: 'fifty', label: 'Domino 50', desc: '4 players · first to 50 points' },
+    fasuly: { id: 'fasuly', label: 'Domino Fasuli', desc: '2 vs 2 · first team to 61 points' },
   },
   jakaro: {
-    normal: { id: 'normal', label: 'Normal', short: 'Normal', desc: 'Classic 2 vs 2 · 25 s turns', teams: true },
-    crazy: { id: 'crazy', label: 'Crazy', short: 'Jokers', desc: '2 Jokers play as any card · 15 s turns', teams: true },
+    normal: { id: 'normal', label: 'Basic Jakaro', desc: '2 vs 2 · 25 s turns' },
+    crazy: { id: 'crazy', label: 'Crazy Jakaro', desc: '2 Jokers play as any card · 15 s turns' },
   },
 }
 
-export const modeLabel = (game: ServerGame, mode?: GameMode | null) => MODE_META[game]?.[mode || 'normal']?.label || 'Classic'
+export const modeLabel = (game: ServerGame, mode?: GameMode | null) => (mode && MODE_META[game]?.[mode]?.label) || GAME_META[game].title
 
 export const GAME_ICON: Record<ServerGame, string> = { ludo: '🎲', chess: '♞', domino: '🁫', jakaro: '🃏' }
 
@@ -128,59 +122,6 @@ export const ROLE_META: Record<GameRole, { label: string; color: string; icon: s
   player: { label: 'Player', color: '#22c55e', icon: '🎮' },
   umpire: { label: 'Umpire', color: '#f59e0b', icon: '🧑‍⚖️' },
   viewer: { label: 'Viewer', color: '#38bdf8', icon: '👁' },
-}
-
-// ------------------------------------------------------------------ scoreboard
-
-export interface ScoreEntry {
-  seat: number
-  value: number
-  text: string
-}
-
-const CHESS_VALUE: Record<string, number> = { P: 1, N: 3, B: 3, R: 5, Q: 9, K: 0 }
-
-/** Live standings for the RESULT / SCOREBOARD strip (P1..P4). */
-export function scoreboard(u: GameUpdate): { entries: ScoreEntry[]; teams?: [number[], number[]]; teamText?: [string, string]; title: string } {
-  const v = u.view || {}
-  const n = u.seatsCount
-  const seats = Array.from({ length: n }, (_, s) => s)
-  switch (u.game) {
-    case 'ludo': {
-      const entries = seats.map((s) => {
-        const home = ((v.tokens?.[s] as number[]) || []).filter((p) => p >= 56).length
-        return { seat: s, value: home, text: `${home}/4` }
-      })
-      return { entries, title: 'Tokens home' }
-    }
-    case 'chess': {
-      const mat = (c: 'w' | 'b') => ((v.captured?.[c] as string[]) || []).reduce((a, p) => a + (CHESS_VALUE[p[1]] || 0), 0)
-      const entries = seats.map((s) => {
-        const m = mat(s === 0 ? 'w' : 'b')
-        return { seat: s, value: m, text: `+${m}` }
-      })
-      return { entries, title: 'Material' }
-    }
-    case 'domino': {
-      const entries = seats.map((s) => ({ seat: s, value: v.scores?.[s] ?? 0, text: `${v.scores?.[s] ?? 0}` }))
-      if (v.teams) {
-        const ts = (v.teamScores as number[]) || [0, 0]
-        return { entries, teams: [[0, 2], [1, 3]], teamText: [`${ts[0]}`, `${ts[1]}`], title: `Target ${v.target ?? ''}` }
-      }
-      return { entries, title: `Target ${v.target ?? ''}` }
-    }
-    case 'jakaro': {
-      const homeOf = (s: number) => ((v.marbles?.[s] as number[]) || []).filter((p) => p >= 76).length
-      const entries = seats.map((s) => ({ seat: s, value: homeOf(s), text: `${homeOf(s)}/4` }))
-      return {
-        entries,
-        teams: [[0, 2], [1, 3]],
-        teamText: [`${homeOf(0) + homeOf(2)}/8`, `${homeOf(1) + homeOf(3)}/8`],
-        title: 'Marbles home',
-      }
-    }
-  }
-  return { entries: [], title: '' }
 }
 
 export const SEAT_COLORS: Record<ServerGame, string[]> = {
@@ -296,12 +237,8 @@ export const PlayerSeat: React.FC<SeatProps> = ({
           <Avatar player={player} size={size} ring={color} />
         </div>
         {winner && <Crown className="absolute -top-3 left-1/2 -translate-x-1/2 h-5 w-5 text-yellow-300 fill-yellow-400 drop-shadow" />}
-        {player?.bot && (
-          <span className="absolute -bottom-0.5 -right-0.5 rounded-full bg-slate-800 border border-white/30 p-0.5">
-            <Bot className="h-3 w-3 text-cyan-300" />
-          </span>
-        )}
-        {player && !player.bot && !player.online && (
+        {player?.left && <span className="gc-flag" aria-label="Surrendered">🏳️</span>}
+        {player && !player.left && !player.online && (
           <span className="absolute -bottom-0.5 -right-0.5 rounded-full bg-red-600 border border-white/40 p-0.5">
             <WifiOff className="h-3 w-3 text-white" />
           </span>
@@ -318,12 +255,12 @@ export const PlayerSeat: React.FC<SeatProps> = ({
       </div>
       <div className={inline ? 'flex min-w-0 flex-col items-start gap-0.5' : 'contents'}>
       <div
-        className={`${inline ? 'max-w-[70px]' : 'max-w-[92px]'} truncate rounded-full px-2 py-0.5 text-[10px] font-bold ${
-          isMe ? 'bg-yellow-400 text-yellow-950' : 'bg-black/40 text-white'
+        className={`${inline ? 'max-w-[56px]' : 'max-w-[92px]'} truncate rounded-full px-2 py-0.5 text-[10px] font-bold ${
+          isMe ? 'bg-black/55 text-yellow-300' : 'bg-black/40 text-white'
         }`}
         style={active && !isMe ? { boxShadow: `0 0 0 1.5px ${color}` } : undefined}
       >
-        {isMe ? 'You' : player?.name || 'Waiting…'}
+        {player?.name || 'Waiting…'}
       </div>
       {badge}
       </div>
@@ -339,13 +276,13 @@ export const EmojiPicker: React.FC<{ onPick: (e: string) => void }> = ({ onPick 
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="flex h-10 w-10 items-center justify-center rounded-full gc-glass text-yellow-300 active:scale-90 transition"
-        title="Reactions"
+        className="gc-round"
+        aria-label="Reactions"
       >
         <Smile className="h-5 w-5" />
       </button>
       {open && (
-        <div className="gc-pop-in absolute bottom-12 right-0 z-50 w-56 rounded-2xl bg-slate-900/95 border border-white/15 p-2 shadow-2xl">
+        <div className="gc-pop-in absolute bottom-12 left-0 z-50 w-56 rounded-2xl bg-slate-900/95 border border-white/15 p-2 shadow-2xl">
           <div className="grid grid-cols-6 gap-1">
             {QUICK_EMOJI.map((e) => (
               <button
@@ -414,104 +351,120 @@ const Confetti: React.FC = () => {
   )
 }
 
+const MEDALS = ['🥇', '🥈', '🥉']
+
+/** GAME OVER: everyone ranked, with a like and add-friend button. Closes itself when the countdown ends. */
 export const ResultModal: React.FC<{
   result: GameResult
   players: (GamePlayer | null)[]
   mySeat: number
   colors: string[]
-  teams?: boolean
+  onLike?: (p: GamePlayer) => void
+  onAddFriend?: (p: GamePlayer) => Promise<boolean>
+  onClose: () => void
+  /** shown instead of the countdown when the match does not lead to another game */
   onPlayAgain?: () => void
-  onExit: () => void
-  exitLabel?: string
-}> = ({ result, players, mySeat, colors, teams, onPlayAgain, onExit, exitLabel = 'Lobby' }) => {
-  const watching = mySeat < 0
-  const won = !watching && result.winners.includes(mySeat)
-  const reward = watching ? 0 : result.rewards?.[mySeat] || 0
-  const winnerNames = result.winners.map((s) => players[s]?.name).filter(Boolean).join(' & ')
-  const title = result.draw ? (result.winners.length ? 'Draw' : 'Match Over') : watching ? `${winnerNames || 'Winner'} wins!` : won ? 'You Win!' : 'You Lose'
+}> = ({ result, players, mySeat, colors, onLike, onAddFriend, onClose, onPlayAgain }) => {
+  const now = useNow(500)
+  const [liked, setLiked] = useState<Record<number, boolean>>({})
+  const [added, setAdded] = useState<Record<number, boolean>>({})
+  const order = result.ranking?.length ? result.ranking : players.map((_, s) => s)
+  const won = mySeat >= 0 && result.winners.includes(mySeat)
+  const secs = result.nextAt ? Math.max(0, Math.ceil((result.nextAt - now) / 1000)) : null
+  // partners share the first place
+  const place = (s: number, i: number) => (result.winners.includes(s) ? 0 : result.winners.length > 1 && !result.draw ? 1 : i)
   useEffect(() => {
-    if (won || (watching && !result.draw)) sfx.win()
-    else if (!watching && !result.draw) sfx.lose()
+    if (won || (mySeat < 0 && !result.draw)) sfx.win()
+    else if (!result.draw) sfx.lose()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   return (
-    <div className="absolute inset-0 z-[80] flex items-center justify-center bg-black/70 p-5">
-      {(won || (watching && !result.draw)) && <Confetti />}
-      <div className="gc-pop-in relative w-full max-w-[340px] rounded-[28px] p-[3px]" style={{ background: 'linear-gradient(180deg,#ffe58a,#c58b1c)' }}>
-        <div className="rounded-[26px] bg-gradient-to-b from-[#3b1a7a] to-[#1a0b3d] px-5 pb-5 pt-10 text-center">
-          <div className="absolute -top-9 left-1/2 -translate-x-1/2 flex h-[72px] w-[72px] items-center justify-center rounded-full gc-gold-btn text-4xl">
-            {result.draw ? '🤝' : won || watching ? '🏆' : '💔'}
-          </div>
-          <h2 className="gc-gold-text text-3xl font-black tracking-tight">{title}</h2>
-          <p className="mt-1 text-xs font-semibold text-purple-200/80">{result.reason}</p>
-
-          <div className="mt-4 space-y-2">
-            {players.map((p, s) =>
-              p ? (
-                <div
-                  key={s}
-                  className={`flex items-center gap-3 rounded-2xl px-3 py-2 ${
-                    result.winners.includes(s) ? 'bg-yellow-400/20 border border-yellow-300/50' : 'bg-white/5 border border-white/10'
-                  }`}
-                >
-                  <Avatar player={p} size={34} ring={colors[s] || '#facc15'} />
-                  <span className="flex-1 truncate text-left text-sm font-bold text-white">
-                    {s === mySeat ? 'You' : p.name}
-                    {teams && <span className="ml-1 text-[10px] text-purple-200/70">Team {s % 2 === 0 ? 'A' : 'B'}</span>}
-                  </span>
-                  {result.winners.includes(s) && <Crown className="h-4 w-4 text-yellow-300 fill-yellow-400" />}
-                  <span className="flex items-center gap-1 text-xs font-black text-yellow-300">
-                    <Coins className="h-3.5 w-3.5" />+{result.rewards?.[s] || 0}
-                  </span>
-                </div>
-              ) : null,
-            )}
-          </div>
-
-          {reward > 0 && (
-            <div className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-black/30 px-4 py-1.5 text-sm font-black text-yellow-300">
-              <Coins className="h-4 w-4" /> +{reward} coins
-            </div>
-          )}
-
-          <div className={`mt-5 grid gap-3 ${onPlayAgain ? 'grid-cols-2' : 'grid-cols-1'}`}>
-            <button type="button" onClick={onExit} className="rounded-2xl gc-purple-btn py-3 text-sm font-black text-white transition">
-              {exitLabel}
-            </button>
-            {onPlayAgain && (
-              <button type="button" onClick={onPlayAgain} className="rounded-2xl gc-gold-btn py-3 text-sm font-black transition">
-                Play Again
-              </button>
-            )}
-          </div>
-        </div>
+    <div className="gc-over absolute inset-0 z-[80] flex flex-col items-center justify-center overflow-y-auto px-6 py-4">
+      {!result.draw && <Confetti />}
+      <div className="gc-over-rays" aria-hidden />
+      <div className="gc-ribbon gc-pop-in">
+        <span>GAME OVER</span>
       </div>
+      <p className="relative mb-2 max-w-full truncate text-center text-[11px] font-bold text-white/75">{result.reason}</p>
+      <div className="relative w-full max-w-[380px] space-y-1.5">
+        {order.map((s, i) => {
+          const p = players[s]
+          if (!p) return null
+          const coins = result.rewards?.[s] || 0
+          const pos = place(s, i)
+          return (
+            <div key={s} className="gc-rank" data-first={!result.draw && result.winners.includes(s)}>
+              <span className="w-9 shrink-0 text-center text-2xl font-black">{result.draw ? '🤝' : MEDALS[pos] || pos + 1}</span>
+              <Avatar player={p} size={42} ring={colors[s]} />
+              <div className="min-w-0 flex-1 leading-tight">
+                <div className="truncate text-sm font-black" dir="auto">
+                  {p.name}
+                </div>
+                <div className="mt-0.5 flex items-center gap-1 text-xs font-bold opacity-80">
+                  {p.left && '🏳️ '}
+                  <Coins className="h-3.5 w-3.5 text-amber-600" /> {coins >= 0 ? `+${coins}` : coins}
+                </div>
+              </div>
+              {s !== mySeat && mySeat >= 0 && onLike && (
+                <button
+                  type="button"
+                  disabled={liked[s]}
+                  onClick={() => {
+                    setLiked((l) => ({ ...l, [s]: true }))
+                    onLike(p)
+                  }}
+                  className="gc-rank-btn"
+                  aria-label={`Like ${p.name}`}
+                >
+                  <ThumbsUp className={`h-4 w-4 ${liked[s] ? 'fill-yellow-300 text-yellow-300' : ''}`} />
+                </button>
+              )}
+              {s !== mySeat && mySeat >= 0 && onAddFriend && (
+                <button
+                  type="button"
+                  disabled={added[s]}
+                  onClick={async () => {
+                    if (await onAddFriend(p)) setAdded((a) => ({ ...a, [s]: true }))
+                  }}
+                  className="gc-rank-btn"
+                  aria-label={added[s] ? `Friend request sent to ${p.name}` : `Add ${p.name} as a friend`}
+                >
+                  {added[s] ? '✓' : <UserPlus className="h-4 w-4" />}
+                </button>
+              )}
+            </div>
+          )
+        })}
+      </div>
+      {onPlayAgain && (
+        <button type="button" onClick={onPlayAgain} className="gc-btn gc-btn-green relative mt-4 w-full max-w-[260px] py-3 text-base">
+          Play again
+        </button>
+      )}
+      <button type="button" onClick={onClose} className="relative mt-3 px-6 py-2 text-sm font-bold text-white underline underline-offset-4">
+        Close{secs !== null ? `(${secs})` : ''}
+      </button>
     </div>
   )
 }
 
 export const ConfirmDialog: React.FC<{
   title: string
-  message: string
+  message?: string
   confirmLabel: string
   onConfirm: () => void
   onCancel: () => void
 }> = ({ title, message, confirmLabel, onConfirm, onCancel }) => (
   <div className="absolute inset-0 z-[90] flex items-center justify-center bg-black/65 p-6" onClick={onCancel}>
-    <div className="gc-pop-in w-full max-w-[300px] rounded-3xl bg-gradient-to-b from-[#3b1a7a] to-[#1a0b3d] border border-white/15 p-5 text-center" onClick={(e) => e.stopPropagation()}>
-      <button type="button" onClick={onCancel} className="absolute right-3 top-3 text-white/50">
-        <X className="h-4 w-4" />
+    <div className="gc-pop-in w-full max-w-[300px] rounded-[24px] bg-white p-5 text-center text-slate-900" onClick={(e) => e.stopPropagation()}>
+      <h3 className="text-lg font-black leading-snug">{title}</h3>
+      {message && <p className="mt-2 text-sm text-slate-500">{message}</p>}
+      <button type="button" onClick={onCancel} className="gc-teal mt-5 w-full rounded-full py-3 text-sm font-bold">
+        Stay
       </button>
-      <h3 className="text-lg font-black text-white">{title}</h3>
-      <p className="mt-2 text-sm text-purple-100/80">{message}</p>
-      <div className="mt-5 grid grid-cols-2 gap-3">
-        <button type="button" onClick={onCancel} className="rounded-2xl bg-white/10 py-2.5 text-sm font-bold text-white">
-          Stay
-        </button>
-        <button type="button" onClick={onConfirm} className="rounded-2xl bg-gradient-to-b from-rose-500 to-rose-700 py-2.5 text-sm font-black text-white shadow-lg">
-          {confirmLabel}
-        </button>
-      </div>
+      <button type="button" onClick={onConfirm} className="mt-2.5 w-full rounded-full bg-slate-100 py-3 text-sm font-bold text-slate-600">
+        {confirmLabel}
+      </button>
     </div>
   </div>
 )
@@ -519,7 +472,7 @@ export const ConfirmDialog: React.FC<{
 /** Brief centered toast for game events. */
 export const Toast: React.FC<{ text: string | null }> = ({ text }) =>
   text ? (
-    <div key={text} className="gc-pop-in pointer-events-none absolute left-1/2 top-[18%] z-[60] -translate-x-1/2 whitespace-nowrap rounded-full bg-black/75 px-4 py-2 text-sm font-black text-yellow-300 shadow-xl border border-yellow-300/30">
+    <div key={text} className="gc-pop-in pointer-events-none absolute left-1/2 top-[34%] z-[60] max-w-[90%] -translate-x-1/2 truncate rounded-full bg-black/75 px-4 py-2 text-sm font-black text-yellow-300 shadow-xl border border-yellow-300/30">
       {text}
     </div>
   ) : null

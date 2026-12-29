@@ -2,7 +2,7 @@ import { getChatSocket } from '../services/chatSocket'
 import { getAuthToken, normalizeImageUrl } from '../services/api'
 
 export type ServerGame = 'ludo' | 'chess' | 'domino' | 'jakaro'
-/** normal everywhere; domino: fasuly (2v2) / fifty (to 50); jakaro: crazy (jokers, fast) */
+/** normal everywhere except domino: fifty (to 50) / fasuly (2v2); jakaro also has crazy (jokers, fast) */
 export type GameMode = 'normal' | 'fasuly' | 'fifty' | 'crazy'
 /** 'game' = Game Center tables, 'room' = tables inside a voice room */
 export type GameContext = 'game' | 'room'
@@ -36,6 +36,7 @@ export interface RoomTable {
   umpire: Watcher | null
   viewers: number
   code: string | null
+  stake?: number
   createdAt: number
 }
 
@@ -44,8 +45,8 @@ export interface GamePlayer {
   userId: string | null
   name: string
   avatar: string | null
-  bot: boolean
   online: boolean
+  /** surrendered / left the running match */
   left: boolean
   /** warnings given by the umpire */
   warnings?: number
@@ -56,6 +57,10 @@ export interface GameResult {
   draw?: boolean
   reason: string
   rewards: Record<number, number>
+  /** seats from first to last place */
+  ranking?: number[]
+  /** when the same table opens for the next game (null: it does not) */
+  nextAt?: number | null
 }
 
 export interface GameUpdate {
@@ -76,7 +81,10 @@ export interface GameUpdate {
   seatsCount: number
   players: (GamePlayer | null)[]
   mySeat: number
-  fillAt: number | null
+  /** every seat is taken: when the match starts */
+  startAt?: number | null
+  /** Battle entry fee per player (0 = free) */
+  stake?: number
   seq: number
   serverNow: number
   turnSeat?: number | null
@@ -167,7 +175,17 @@ async function authed(event: string, payload: any = {}) {
   return call(event, payload)
 }
 
-export const quickMatch = (game: ServerGame, seats: number, mode: GameMode = 'normal') => authed('game:quick', { game, seats, mode })
+/** global matchmaking; a stake makes it a Battle */
+export const quickMatch = (game: ServerGame, seats: number, mode: GameMode = 'normal', stake = 0) =>
+  authed('game:quick', { game, seats, mode, stake })
+/** "Match others": let strangers fill the open seats of my private room */
+export const matchOthers = (tableId: string) => authed('game:match', { tableId })
+/** round-trip time to the game server in ms (null when it does not answer) */
+export async function pingServer(): Promise<number | null> {
+  const t0 = performance.now()
+  const res = await call('game:ping', {}, 5000)
+  return res.success ? Math.round(performance.now() - t0) : null
+}
 export const createTable = (game: ServerGame, seats: number, mode: GameMode = 'normal', asUmpire = false) =>
   authed('game:create', { game, seats, mode, asUmpire })
 /** public Game Center tables that can be watched */

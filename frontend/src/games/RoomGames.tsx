@@ -14,15 +14,14 @@ interface RoomGamesProps {
   onClose: () => void
   /** the voice room's mic (players & umpire can speak, viewers cannot) */
   voice?: VoiceControl
-  coins?: number
 }
 
 /**
  * Games inside a voice room. Separate from the Game Center: room tables use the room modes
- * (Domino Fasuly / 50, Jakaro Normal / Crazy, …), are run by an umpire and can be watched by any
+ * (Domino 50 / Fasuli, Jakaro Basic / Crazy, …), are run by an umpire and can be watched by any
  * number of viewers (text chat only).
  */
-export const RoomGames: React.FC<RoomGamesProps> = ({ roomId, onClose, voice, coins }) => {
+export const RoomGames: React.FC<RoomGamesProps> = ({ roomId, onClose, voice }) => {
   const [tab, setTab] = useState<'live' | 'create'>('live')
   const [tables, setTables] = useState<RoomTable[]>([])
   const [loading, setLoading] = useState(true)
@@ -105,7 +104,7 @@ export const RoomGames: React.FC<RoomGamesProps> = ({ roomId, onClose, voice, co
   if (table) {
     return (
       <div className="absolute inset-0 z-[60] flex flex-col">
-        <TableScreen table={table} emojis={emojis} coins={coins} onExit={leave} exitLabel="Back to room" voice={voice} />
+        <TableScreen table={table} emojis={emojis} onExit={leave} voice={voice} />
       </div>
     )
   }
@@ -275,7 +274,7 @@ export const RoomGames: React.FC<RoomGamesProps> = ({ roomId, onClose, voice, co
 
               <div className="mt-4 rounded-2xl bg-black/25 p-3 text-[11px] leading-relaxed text-white/70">
                 <b className="text-white">Players</b> (up to {game === 'chess' ? 2 : 4}) — voice + text chat · <b className="text-white">Viewers</b> (unlimited) — text chat only ·{' '}
-                <b className="text-white">Umpire</b> — match referee. Open seats are filled with bots when the match starts.
+                <b className="text-white">Umpire</b> — match referee. The match starts when real players have taken every seat.
               </div>
 
               <button
@@ -285,7 +284,7 @@ export const RoomGames: React.FC<RoomGamesProps> = ({ roomId, onClose, voice, co
                 className="gc-gold-btn gc-shine mt-4 flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-base font-black disabled:opacity-60"
               >
                 {busy === 'create' ? <Loader2 className="h-5 w-5 animate-spin" /> : <Plus className="h-5 w-5" />}
-                Create {GAME_META[game].title} · {modeLabel(game, mode)}
+                Create {modeLabel(game, mode)}
               </button>
             </div>
           )}

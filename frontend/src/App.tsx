@@ -159,6 +159,8 @@ export default function App() {
       {currentScreen === 'platform' && gameCenter !== undefined && (
         <GameCenter
           initialGame={gameCenter}
+          coins={coins}
+          onCoins={(delta) => setCoins((c) => Math.max(0, c + delta))}
           onClose={() => setGameCenter(undefined)}
         />
       )}

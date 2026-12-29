@@ -46,17 +46,8 @@ function loopPoint(j: number): Pt {
   return rot(...trackPoint(j % 19), Math.floor(j / 19))
 }
 
-const BASE: Pt[] = [[50, 76], [44.8, 81.3], [55.2, 81.3], [50, 86.6]]
+const BASE: Pt[] = [[50, 73], [45.2, 77.8], [54.8, 77.8], [50, 82.6]]
 const homePoint = (seat: number, k: number) => rot(...armPoint(ARM + 5.8 * G - k * G, 0), seat)
-
-const OCT = 29.3 // where the octagon's corners cut the 100×100 square
-const octagon = (inset: number) => {
-  const a = inset, b = 100 - inset
-  const c = OCT + inset * 0.41, d = 100 - c
-  return `${c},${a} ${d},${a} ${b},${c} ${b},${d} ${d},${b} ${c},${b} ${a},${d} ${a},${c}`
-}
-/** the area between two arms that belongs to the bottom player */
-const WEDGE = [[50, 70.5], [68.5, 89.5], [31.5, 89.5]] as Pt[]
 
 function marblePoint(seat: number, p: number, i: number): Pt {
   if (p < 0) return rot(BASE[i][0], BASE[i][1], seat)
@@ -86,6 +77,39 @@ const reducedMotion = () =>
 
 // ------------------------------------------------------------------ cards
 
+/** What each rank does, drawn large on the card. */
+const Face: React.FC<{ rank: string; w: number }> = ({ rank, w }) => {
+  const dot = <i className="jk-dot" style={{ width: w * 0.17, height: w * 0.17 }} />
+  const big = (s: string, size = 0.42) => <span style={{ fontSize: w * size }}>{s}</span>
+  const split = (top: React.ReactNode, bottom: React.ReactNode) => (
+    <span className="flex w-full flex-col items-center gap-[2px]">
+      <span className="flex items-center gap-[2px]">{top}</span>
+      <span className="h-[1.5px] w-3/4 bg-current opacity-40" />
+      <span className="flex items-center gap-[2px]">{bottom}</span>
+    </span>
+  )
+  switch (rank) {
+    case 'A':
+      return split(<>{big('+', 0.28)}{dot}</>, big('1 | 11', 0.23))
+    case 'K':
+      return split(<>{big('+', 0.28)}{dot}</>, big('+13', 0.28))
+    case 'J':
+      return split(<>{dot}{big('⇄', 0.28)}{dot}</>, big('+11', 0.28))
+    case '10':
+      return split(big('+10', 0.28), <span style={{ fontSize: w * 0.24 }}>👤🚫</span>)
+    case '7':
+      return split(big('+7', 0.28), <>{dot}{big('+', 0.22)}{dot}</>)
+    case '5':
+      return split(big('+5', 0.32), big('ANY', 0.2))
+    case '4':
+      return big('−4', 0.5)
+    case 'Q':
+      return big('+12')
+    default:
+      return big(`+${rank}`, 0.5)
+  }
+}
+
 export const PlayingCard: React.FC<{
   rank: string
   suit: string
@@ -96,59 +120,25 @@ export const PlayingCard: React.FC<{
   onClick?: () => void
 }> = ({ rank, suit, w = 54, selected, glow, dim, onClick }) => {
   const joker = rank === 'JK'
-  const red = RED.has(suit)
-  const face = rank === 'J' || rank === 'Q' || rank === 'K'
-  const corner = Math.max(8, w * 0.24)
+  const corner = Math.max(8, w * 0.22)
   return (
     <button
       type="button"
       onClick={onClick}
       disabled={!onClick}
-      className={`jk-card relative block shrink-0 overflow-hidden ${joker ? 'jk-joker' : ''} ${
-        selected ? 'jk-card-sel' : glow ? 'jk-card-glow' : ''
-      } ${dim ? 'opacity-45' : ''} ${onClick ? 'cursor-pointer' : 'cursor-default'}`}
-      style={{ width: w, height: w * 1.4, borderRadius: w * 0.14, color: red ? '#dc2626' : '#111827' }}
+      aria-label={joker ? 'Joker' : `${rank} ${SUIT[suit]}`}
+      className={`jk-card relative block shrink-0 overflow-hidden ${joker ? 'jk-joker' : ''} ${selected ? 'jk-card-sel' : glow ? 'jk-card-glow' : ''} ${
+        dim ? 'brightness-[.6]' : ''
+      } ${onClick ? 'cursor-pointer' : 'cursor-default'}`}
+      style={{ width: w, height: w * 1.4, borderRadius: w * 0.1, color: RED.has(suit) ? '#b91c1c' : '#23262f' }}
     >
-      {joker ? (
-        <>
-          <span
-            className="absolute left-[3px] top-[3px] font-black leading-none tracking-tight"
-            style={{ fontSize: Math.max(6, w * 0.16), writingMode: 'vertical-rl' }}
-          >
-            JOKER
-          </span>
-          <span className="absolute inset-0 flex items-center justify-center" style={{ fontSize: w * 0.5 }}>
-            🃏
-          </span>
-          <span className="absolute bottom-[3px] right-[4px] font-black leading-none" style={{ fontSize: Math.max(7, w * 0.2) }}>
-            ★
-          </span>
-        </>
-      ) : (
-        <>
-          <span className="absolute left-[3px] top-[2px] text-center font-black leading-none" style={{ fontSize: corner }}>
-            {rank}
-            <br />
-            <span style={{ fontSize: corner * 0.85 }}>{SUIT[suit]}</span>
-          </span>
-          {face ? (
-            <span
-              className="jk-face absolute flex flex-col items-center justify-center font-black leading-none"
-              style={{ left: '27%', right: '15%', top: '18%', bottom: '18%', fontSize: w * 0.34 }}
-            >
-              {rank}
-              <span style={{ fontSize: w * 0.24 }}>{SUIT[suit]}</span>
-            </span>
-          ) : (
-            <span className="absolute inset-0 flex items-center justify-center" style={{ fontSize: w * (rank === 'A' ? 0.62 : 0.5) }}>
-              {SUIT[suit]}
-            </span>
-          )}
-          <span className="absolute bottom-[2px] right-[3px] rotate-180 font-black leading-none" style={{ fontSize: corner }}>
-            {rank}
-          </span>
-        </>
-      )}
+      <span className="absolute left-[4px] top-[3px] text-center font-black leading-none" style={{ fontSize: joker ? w * 0.17 : corner }}>
+        {joker ? 'JOKER' : rank}
+        {!joker && <span className="block" style={{ fontSize: corner * 0.8 }}>{SUIT[suit]}</span>}
+      </span>
+      <span className="absolute inset-x-0 bottom-0 top-[24%] flex items-center justify-center font-black leading-none">
+        {joker ? <span style={{ fontSize: w * 0.5 }}>🃏</span> : <Face rank={rank} w={w} />}
+      </span>
     </button>
   )
 }
@@ -202,7 +192,6 @@ export const JakaroBoard: React.FC<BoardProps> = ({ u, onMove, renderSeat, toast
   const legal: any[] = useMemo(() => (isSpec ? [] : u.legal || []), [isSpec, u.legal])
   const marbles: number[][] = v.marbles || EMPTY_MARBLES
   const handCounts: number[] = v.handCounts || [0, 0, 0, 0]
-  const crazy = v.mode === 'crazy'
   const myTurn = !isSpec && u.status === 'playing' && u.turnSeat === mySeat
 
   const [card, setCard] = useState<number | null>(null)
@@ -265,6 +254,7 @@ export const JakaroBoard: React.FC<BoardProps> = ({ u, onMove, renderSeat, toast
           toast(victimTeam ? `${e.victim === mySeat ? 'Your' : 'Partner’s'} marble was knocked home 😱` : 'Knocked home! 💥')
         }
       }
+      if (e.forced) toast(e.seat === mySeat && !isSpec ? 'You lost a card and your turn' : `${u.players[e.seat]?.name || 'Player'} loses a card and the turn`)
       if (e.type === 'deal') toast('New cards dealt 🃏')
       if (e.card && e.type !== 'deal') {
         const c = e.card
@@ -551,43 +541,24 @@ export const JakaroBoard: React.FC<BoardProps> = ({ u, onMove, renderSeat, toast
     return 'Choose a move'
   })()
 
-  const n = hand.length
-  const mid = (n - 1) / 2
-  const cw = 48
+  const cw = 58
   const pileTop = pile[pile.length - 1]
 
   return (
     <div ref={rootRef} className="relative flex min-h-0 flex-1 flex-col overflow-hidden px-1 py-1">
+      <div ref={deckRef} className="absolute right-2 top-0 z-20" aria-label={`${v.deckCount ?? 0} cards in the deck`}>
+        <CardBack w={26} />
+        <span className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 rounded-full bg-black/75 px-1.5 text-[9px] font-black text-yellow-300">{v.deckCount ?? 0}</span>
+      </div>
       {/* table: the side seats sit in the corners the octagon leaves free */}
       <div className="relative flex min-h-0 flex-1 flex-col items-center [justify-content:safe_center]">
-        <div className="relative z-10 flex h-[52px] w-full shrink-0 items-start justify-between">
-          <div ref={(el) => { seatRefs.current[3] = el }}>{renderSeat(pos(3), { compact: true, badge: handBadge(pos(3)) })}</div>
-          <div ref={(el) => { seatRefs.current[2] = el }}>{renderSeat(pos(2), { compact: true, inline: true, badge: handBadge(pos(2)) })}</div>
-          <div ref={(el) => { seatRefs.current[1] = el }}>{renderSeat(pos(1), { compact: true, badge: handBadge(pos(1)) })}</div>
-        </div>
+        <div ref={(el) => { seatRefs.current[2] = el }} className="relative z-10 shrink-0">{renderSeat(pos(2), { compact: true, inline: true, badge: handBadge(pos(2)) })}</div>
+        <div ref={(el) => { seatRefs.current[3] = el }} className="jk-side left-0">{renderSeat(pos(3), { compact: true, badge: handBadge(pos(3)) })}</div>
+        <div ref={(el) => { seatRefs.current[1] = el }} className="jk-side right-0">{renderSeat(pos(1), { compact: true, badge: handBadge(pos(1)) })}</div>
 
         <div className="jk-board relative mx-auto aspect-square shrink-0">
-          {u.status === 'playing' && typeof u.turnSeat === 'number' && (
-            <div className="jk-spot pointer-events-none absolute inset-0" style={{ transform: `rotate(${spotAngle.current}deg)` }}>
-              <div className="jk-spot-glow" />
-            </div>
-          )}
-
           <svg viewBox="0 0 100 100" className="absolute inset-0 h-full w-full">
             <defs>
-              <linearGradient id="jkWood" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stopColor="#8a4a3a" />
-                <stop offset="50%" stopColor="#6f3529" />
-                <stop offset="100%" stopColor="#56261d" />
-              </linearGradient>
-              <linearGradient id="jkEdge" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#c98f6c" />
-                <stop offset="100%" stopColor="#3a1710" />
-              </linearGradient>
-              <radialGradient id="jkTray" cx="50%" cy="45%" r="55%">
-                <stop offset="0%" stopColor="#d9ae7c" />
-                <stop offset="100%" stopColor="#a87647" />
-              </radialGradient>
               {COLORS.map((c, i) => (
                 <radialGradient key={i} id={`mb${i}`} cx="35%" cy="30%" r="70%">
                   <stop offset="0%" stopColor="#ffffff" />
@@ -595,64 +566,33 @@ export const JakaroBoard: React.FC<BoardProps> = ({ u, onMove, renderSeat, toast
                   <stop offset="100%" stopColor={DARK[i]} />
                 </radialGradient>
               ))}
-              <radialGradient id="jkHole" cx="50%" cy="40%" r="60%">
-                <stop offset="0%" stopColor="#7a4a30" />
-                <stop offset="100%" stopColor="#d3a27c" />
-              </radialGradient>
             </defs>
 
-            {/* wooden octagon with two carrying handles and the card tray */}
-            <polygon points={octagon(0.6)} fill="url(#jkEdge)" />
-            <polygon points={octagon(1.8)} fill="url(#jkWood)" />
-            {[3.6, 93.4].map((x) => (
-              <rect key={x} x={x} y="42" width="3" height="16" rx="1.5" fill="#1c0a06" stroke="#c98f6c" strokeWidth="0.4" />
-            ))}
-            <circle cx="50" cy="50" r="13.4" fill="url(#jkTray)" stroke="#4a2015" strokeWidth="0.8" />
+            {/* centre ring: the arc points at the player whose turn it is */}
+            <circle cx="50" cy="50" r="13.2" fill="rgba(255,240,205,0.35)" stroke="#8a6a45" strokeOpacity="0.45" strokeWidth="1.2" />
+            {typeof u.turnSeat === 'number' && u.status === 'playing' && (
+              <g className="jk-arc" style={{ transform: `rotate(${spotAngle.current}deg)` }}>
+                <path d="M 41.4 60 A 13.2 13.2 0 0 0 58.6 60" fill="none" stroke={COLORS[u.turnSeat]} strokeWidth="2" strokeLinecap="round" />
+              </g>
+            )}
 
             <g transform={`rotate(${90 * mySeat} 50 50)`}>
-              {/* player areas */}
+              {/* trays under the waiting marbles */}
               {[0, 1, 2, 3].map((s) => {
-                const active = u.turnSeat === s && u.status === 'playing'
-                return (
-                  <polygon
-                    key={s}
-                    points={WEDGE.map(([x, y]) => rot(x, y, s).join(',')).join(' ')}
-                    fill={COLORS[s]}
-                    stroke={COLORS[s]}
-                    strokeWidth="3"
-                    strokeLinejoin="round"
-                    opacity={active ? 0.55 : 0.2}
-                    style={{ transition: 'opacity 0.4s' }}
-                  />
-                )
+                const [x, y] = rot(50, 77.8, s)
+                return <rect key={s} x={x - 6.6} y={y - 6.6} width="13.2" height="13.2" rx="2.4" fill="#6b4a35" opacity="0.6" transform={`rotate(45 ${x} ${y})`} />
               })}
               {/* loop holes */}
               {Array.from({ length: LOOP }, (_, j) => {
                 const [x, y] = loopPoint(j)
                 const startSeat = j % 19 === 0 ? j / 19 : -1
-                const [lx, ly] = rot(...trackPoint(j % 19, 3.2), Math.floor(j / 19))
                 return startSeat >= 0 ? (
                   <g key={j}>
                     <circle cx={x} cy={y} r="2.6" fill={COLORS[startSeat]} opacity="0.35" />
                     <circle cx={x} cy={y} r="1.9" fill={COLORS[startSeat]} stroke="#fff" strokeWidth="0.45" />
                   </g>
                 ) : (
-                  <g key={j}>
-                    <circle cx={x} cy={y} r="1.6" fill="url(#jkHole)" stroke="#43190f" strokeWidth="0.3" />
-                    <text
-                      x={lx}
-                      y={ly}
-                      dy="0.95"
-                      textAnchor="middle"
-                      fontSize="2.7"
-                      fontWeight="800"
-                      fill="#5cc8f5"
-                      transform={`rotate(${-90 * mySeat} ${lx} ${ly})`}
-                    >
-                      {/* 6 and 8 would run into 7 at the inner corner */}
-                      {j % 19 === 6 || j % 19 === 8 ? '' : j % 19}
-                    </text>
-                  </g>
+                  <circle key={j} cx={x} cy={y} r="1.65" fill="#5d2a1c" stroke="#3e180e" strokeWidth="0.35" />
                 )
               })}
               {/* home lanes + bases */}
@@ -660,11 +600,11 @@ export const JakaroBoard: React.FC<BoardProps> = ({ u, onMove, renderSeat, toast
                 <g key={s}>
                   {[0, 1, 2, 3].map((k) => {
                     const [x, y] = homePoint(s, k)
-                    return <circle key={k} cx={x} cy={y} r="1.75" fill="url(#jkHole)" stroke={COLORS[s]} strokeWidth="0.8" />
+                    return <circle key={k} cx={x} cy={y} r="1.75" fill={DARK[s]} stroke={COLORS[s]} strokeWidth="0.9" />
                   })}
                   {BASE.map(([bx, by], i) => {
                     const [x, y] = rot(bx, by, s)
-                    return <circle key={i} cx={x} cy={y} r="2.4" fill="rgba(40,12,6,0.55)" stroke={COLORS[s]} strokeWidth="0.5" />
+                    return <circle key={i} cx={x} cy={y} r="2.4" fill="#4a1f14" stroke="#33130b" strokeWidth="0.4" />
                   })}
                 </g>
               ))}
@@ -693,17 +633,11 @@ export const JakaroBoard: React.FC<BoardProps> = ({ u, onMove, renderSeat, toast
                       <ellipse cx="0.3" cy="1.4" rx="2.1" ry="0.9" fill="rgba(0,0,0,0.35)" />
                       <circle r="2.25" fill={`url(#mb${s})`} stroke="rgba(0,0,0,0.35)" strokeWidth="0.25" />
                       <circle cx="-0.7" cy="-0.8" r="0.6" fill="rgba(255,255,255,0.75)" />
-                      <text
-                        y="0.85"
-                        textAnchor="middle"
-                        fontSize="2.3"
-                        fontWeight="900"
-                        fill="#fff"
-                        transform={`rotate(${-90 * mySeat})`}
-                        style={{ pointerEvents: 'none' }}
-                      >
-                        {i + 1}
-                      </text>
+                      {hi && (
+                        <text y="0.85" textAnchor="middle" fontSize="2.6" fontWeight="900" fill="#fff" stroke="#000" strokeWidth="0.5" paintOrder="stroke" transform={`rotate(${-90 * mySeat})`} style={{ pointerEvents: 'none' }}>
+                          {i + 1}
+                        </text>
+                      )}
                     </g>
                   )
                 }),
@@ -731,26 +665,9 @@ export const JakaroBoard: React.FC<BoardProps> = ({ u, onMove, renderSeat, toast
             </g>
           </svg>
 
-          {/* deck + discard pile */}
-          <div className="pointer-events-none absolute left-1/2 top-1/2 flex -translate-x-1/2 -translate-y-1/2 items-center gap-1.5">
-            <div ref={deckRef} className="relative" style={{ width: 22, height: 31 }}>
-              {[2, 1, 0].map((k) => (
-                <span key={k} className="absolute" style={{ left: k * 1.5, top: -k * 1.5 }}>
-                  <CardBack w={22} />
-                </span>
-              ))}
-              {typeof v.deckCount === 'number' && (
-                <span className="absolute -bottom-2 left-1/2 -translate-x-1/2 rounded-full bg-black/70 px-1 text-[8px] font-black text-yellow-300">
-                  {v.deckCount}
-                </span>
-              )}
-            </div>
+          {/* discard pile */}
+          <div className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2">
             <div ref={pileRef} className="relative" style={{ width: 32, height: 45 }}>
-              {pile.length === 0 && (
-                <span className="absolute inset-0 flex items-center justify-center rounded-md border border-dashed border-[#5a2a1c]/60 text-[6px] font-black text-[#5a2a1c]">
-                  JAKARO
-                </span>
-              )}
               {pile.map((p) => (
                 <div
                   key={p.key}
@@ -769,11 +686,6 @@ export const JakaroBoard: React.FC<BoardProps> = ({ u, onMove, renderSeat, toast
             </div>
           </div>
 
-          {crazy && (
-            <span className="jk-mode-pill absolute bottom-1 left-0 z-10 rounded-full px-2 py-0.5 text-[9px] font-black tracking-wide text-white">
-              🃏 CRAZY
-            </span>
-          )}
         </div>
       </div>
 
@@ -797,28 +709,19 @@ export const JakaroBoard: React.FC<BoardProps> = ({ u, onMove, renderSeat, toast
         )}
       </div>
 
-      {/* me + fanned hand */}
-      <div className="relative flex items-end gap-1">
+      {/* me + my cards in a row */}
+      <div className="flex shrink-0 flex-col items-center">
         <div ref={(el) => { seatRefs.current[0] = el }}>
-          {renderSeat(pos(0), { compact: true, badge: isSpec ? handBadge(pos(0)) : undefined })}
+          {renderSeat(pos(0), { compact: true, inline: true, badge: isSpec ? handBadge(pos(0)) : undefined })}
         </div>
-        <div ref={handRef} className="relative flex min-w-0 flex-1 items-end justify-center pb-1 pt-4" style={{ minHeight: isSpec ? 40 : cw * 1.4 + 22 }}>
-          {myTurn && (
-            <span className="jk-turn-pill absolute -top-1 right-1 z-20 rounded-full px-3 py-0.5 text-[11px] font-black">Your Turn</span>
-          )}
-          {hand.map((c, k) => {
-            const off = k - mid
+        <div ref={handRef} className="relative flex w-full items-end justify-center gap-1.5 pt-2" style={{ minHeight: isSpec ? 0 : cw * 1.4 + 8 }}>
+          {hand.map((c) => {
             const usable = myTurn && (cardHasMoves.has(c.id) || onlyBurn)
             const delay = dealAnim?.delays[c.id]
             return (
               <div
                 key={c.id}
-                className="jk-fan-slot"
-                style={{
-                  transform: `rotate(${off * 7}deg) translateY(${off * off * 2.5}px)`,
-                  marginLeft: k ? -cw * 0.2 : 0,
-                  zIndex: card === c.id ? 30 : k,
-                }}
+                style={{ zIndex: card === c.id ? 30 : undefined }}
               >
                 <div
                   key={delay !== undefined ? `d${dealAnim?.id}` : 'idle'}
@@ -834,7 +737,7 @@ export const JakaroBoard: React.FC<BoardProps> = ({ u, onMove, renderSeat, toast
                     w={cw}
                     selected={card === c.id}
                     glow={usable && card === null}
-                    dim={myTurn && !usable}
+                    dim={!usable}
                     onClick={usable ? () => tapCard(c.id) : undefined}
                   />
                 </div>
@@ -842,7 +745,6 @@ export const JakaroBoard: React.FC<BoardProps> = ({ u, onMove, renderSeat, toast
             )
           })}
           {!isSpec && hand.length === 0 && <span className="pb-6 text-xs text-white/50">Waiting for the next deal…</span>}
-          {isSpec && <span className="pb-3 text-[11px] font-bold text-white/50">👁 Spectating</span>}
         </div>
       </div>
 

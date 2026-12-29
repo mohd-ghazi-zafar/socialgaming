@@ -12,6 +12,23 @@ import type { VoicePeer } from './gameSocket'
 
 const ICE: RTCIceServer[] = [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }]
 
+// how loud the other players are (0..1), shared by every table
+let voiceVolume = (() => {
+  const v = typeof localStorage !== 'undefined' ? localStorage.getItem('gc_voice_volume') : null
+  return v === null || Number.isNaN(Number(v)) ? 1 : Number(v)
+})()
+const playing = new Set<HTMLAudioElement>()
+export const getVoiceVolume = () => voiceVolume
+export function setVoiceVolume(v: number) {
+  voiceVolume = v
+  playing.forEach((a) => (a.volume = v))
+  try {
+    localStorage.setItem('gc_voice_volume', String(v))
+  } catch {
+    /* ignore */
+  }
+}
+
 interface Link {
   pc: RTCPeerConnection
   audio?: HTMLAudioElement
@@ -58,6 +75,7 @@ export function useTableVoice(tableId: string | null, canSpeak: boolean, enabled
         /* ignore */
       }
       if (l.audio) {
+        playing.delete(l.audio)
         l.audio.srcObject = null
         l.audio.remove()
       }
@@ -83,6 +101,8 @@ export function useTableVoice(tableId: string | null, canSpeak: boolean, enabled
           a.autoplay = true
           a.setAttribute('playsinline', '')
           a.style.display = 'none'
+          a.volume = voiceVolume
+          playing.add(a)
           document.body.appendChild(a)
           link.audio = a
         }

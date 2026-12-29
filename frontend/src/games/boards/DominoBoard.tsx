@@ -26,14 +26,16 @@ export const Tile: React.FC<{
   dim?: boolean
   selected?: boolean
   back?: boolean
+  /** ivory tile with black pips and a wooden edge (Domino 50) */
+  classic?: boolean
   onClick?: () => void
-}> = ({ a, b, u, vertical, glow, dim, selected, back, onClick }) => {
+}> = ({ a, b, u, vertical, glow, dim, selected, back, classic, onClick }) => {
   const w = vertical ? u : u * 2
   const h = vertical ? u * 2 : u
   const ins = Math.max(0.6, u * 0.03)
   const half = (val: number, ox: number, oy: number) =>
     (PIP_POS[val] || []).map(([px, py], i) => (
-      <circle key={`${ox}-${oy}-${i}`} cx={ox + px * u} cy={oy + py * u} r={u * 0.088} fill="url(#dmPip) #2b3990" />
+      <circle key={`${ox}-${oy}-${i}`} cx={ox + px * u} cy={oy + py * u} r={u * 0.088} fill={classic ? '#1c1815' : 'url(#dmPip) #2b3990'} />
     ))
   const r = u * 0.17
   return (
@@ -43,18 +45,18 @@ export const Tile: React.FC<{
       viewBox={`0 0 ${w} ${h}`}
       onClick={onClick}
       className={`block shrink-0 transition-all duration-200 ${onClick ? 'cursor-pointer' : ''} ${glow ? 'gc-glow' : ''}`}
-      style={{ opacity: dim ? 0.42 : 1, transform: selected ? 'translateY(-14px)' : glow ? 'translateY(-6px)' : undefined, overflow: 'visible' }}
+      style={{ opacity: dim && !classic ? 0.42 : 1, filter: dim && classic ? 'brightness(0.5)' : undefined, transform: selected ? 'translateY(-14px)' : glow ? 'translateY(-6px)' : undefined, overflow: 'visible' }}
     >
       {/* depth / drop shadow */}
-      <rect x={ins} y={ins + u * 0.07} width={w - ins * 2} height={h - ins * 2} rx={r} fill="rgba(0,0,0,0.38)" />
+      <rect x={ins} y={ins + u * 0.07} width={w - ins * 2} height={h - ins * 2} rx={r} fill={classic ? '#9a5a22' : 'rgba(0,0,0,0.38)'} />
       <rect
         x={ins}
         y={ins}
         width={w - ins * 2}
         height={h - ins * 2 - u * 0.04}
         rx={r}
-        fill={back ? 'url(#dmBack) #16a34a' : 'url(#dmIvory) #f8faff'}
-        stroke={selected ? '#facc15' : back ? '#14532d' : '#b9c3dc'}
+        fill={back ? 'url(#dmBack) #16a34a' : classic ? 'url(#dmCream) #f5efdf' : 'url(#dmIvory) #f8faff'}
+        stroke={selected ? '#facc15' : back ? '#14532d' : classic ? '#c9b48e' : '#b9c3dc'}
         strokeWidth={selected ? 2.2 : 1}
       />
       {/* top bevel highlight */}
@@ -195,30 +197,33 @@ function bbox(pts: PT[]) {
   return { x0, y0, x1, y1 }
 }
 
-const boundCache = new Map<number, number>()
+/** Domino 50 lays the line of play out sideways, Fasuli upright. */
+const lineLayout = (sideways: boolean) => (sideways ? rowLayout : snakeLayout)
+
+const boundCache = new Map<string, number>()
 /** Pick the half-length that lets a long (≈23 tile) game fill a felt of this aspect ratio best. */
-function chooseBound(aspect: number) {
+function chooseBound(aspect: number, sideways: boolean) {
   const key = Math.round(aspect * 20) / 20
-  const hit = boundCache.get(key)
+  const cacheKey = `${sideways}${key}`
+  const hit = boundCache.get(cacheKey)
   if (hit) return hit
   const synth: Seg[] = Array.from({ length: 23 }, (_, i) => ({ id: i, l: (i * 3) % 7, r: (i * 3 + 1) % 7 }))
   let best = 4, bestScale = -1
   for (let B = 4; B <= 30; B++) {
-    const b = bbox(snakeLayout(synth, 11, B))
+    const b = bbox(lineLayout(sideways)(synth, 11, B))
     const scale = Math.min(key / (b.x1 - b.x0 + 2), 1 / (b.y1 - b.y0 + 2))
     if (scale > bestScale + 1e-9) {
       bestScale = scale
       best = B
     }
   }
-  boundCache.set(key, best)
+  boundCache.set(cacheKey, best)
   return best
 }
 
 /* ------------------------------------------------------------------ board */
 
 const UNIT = 40 // px per unit before view scaling
-const TOP_RESERVE = 30 // header chips on the felt
 const BOTTOM_RESERVE = 26 // status line on the felt
 const PAD = 8
 const NONE: any[] = []
@@ -238,7 +243,13 @@ export const DominoBoard: React.FC<BoardProps> = ({ u, onMove, renderSeat, toast
   const legal: any[] = watching ? NONE : u.legal || NONE
   const chain: Seg[] = v.chain || NONE
   const teams = !!v.teams && n === 4
+  const fifty = v.mode === 'fifty'
+  const layout = lineLayout(fifty)
+  const TOP_RESERVE = fifty ? 42 : 30 // header chips on the felt
   const [sel, setSel] = useState<number | null>(null)
+  const [passed, setPassed] = useState<number | null>(null) // seat showing PASS
+  const passTimer = useRef(0)
+  useEffect(() => () => clearTimeout(passTimer.current), [])
   const feltRef = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState({ w: 340, h: 260 })
   const [rackW, setRackW] = useState(270)
@@ -270,7 +281,12 @@ export const DominoBoard: React.FC<BoardProps> = ({ u, onMove, renderSeat, toast
         if (mine) sfx.win()
         else sfx.tap()
       }
-      if (e.type === 'pass' && e.seat !== mySeat) toast(`${u.players[e.seat]?.name || 'Player'} passed`)
+      if (e.type === 'pass') {
+        setPassed(e.seat)
+        clearTimeout(passTimer.current)
+        passTimer.current = window.setTimeout(() => setPassed(null), 1500)
+        if (!fifty && e.seat !== mySeat) toast(`${u.players[e.seat]?.name || 'Player'} passed`)
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [u.seq])
@@ -288,13 +304,14 @@ export const DominoBoard: React.FC<BoardProps> = ({ u, onMove, renderSeat, toast
   // column half-height: best fit for a long game at this aspect, but on tall tables let the line
   // run to the edge at a comfortable ~30px/unit before turning
   const B = useMemo(() => {
+    if (fifty) return chooseBound(Math.max(0.3, Math.min(4, size.w / feltH)), true)
     const comfort = Math.min(14, Math.floor(((feltH - PAD * 2) / 30 - 2) / 2))
-    return Math.max(chooseBound(Math.max(0.3, Math.min(4, size.w / feltH))), comfort)
-  }, [size.w, feltH])
-  const placed = useMemo(() => snakeLayout(chain, centerIdx, B), [chain, centerIdx, B])
+    return Math.max(chooseBound(Math.max(0.3, Math.min(4, size.w / feltH)), false), comfort)
+  }, [size.w, feltH, fifty])
+  const placed = useMemo(() => layout(chain, centerIdx, B), [layout, chain, centerIdx, B])
 
   // small tables: no zoom buttons (pinch / double-tap still work), the tiles get the width
-  const roomy = size.h >= 320
+  const roomy = !fifty && size.h >= 320
 
   const fit: View = useMemo(() => {
     if (!placed.length) return { s: 1, tx: size.w / 2, ty: TOP_RESERVE + feltH / 2 }
@@ -312,7 +329,7 @@ export const DominoBoard: React.FC<BoardProps> = ({ u, onMove, renderSeat, toast
       tx: midX - s * ((b.x0 + b.x1) / 2) * UNIT,
       ty: TOP_RESERVE + feltH / 2 - s * ((b.y0 + b.y1) / 2) * UNIT,
     }
-  }, [placed, size.w, feltH, roomy])
+  }, [placed, size.w, feltH, roomy, TOP_RESERVE])
 
   // ---------------------------------------------------------------- pan / zoom
   const [view, setView] = useState<View>(fit)
@@ -446,13 +463,12 @@ export const DominoBoard: React.FC<BoardProps> = ({ u, onMove, renderSeat, toast
   const spotOf = (s: number): Spot => {
     const r = rel(s)
     if (r === 0) return 'bottom'
-    if (n === 2) return 'top'
-    if (n === 3) return r === 1 ? 'right' : 'left'
     return r === 1 ? 'right' : r === 2 ? 'top' : 'left'
   }
   const flyFrom = (s: number) => {
     const spot = spotOf(s)
     const W = size.w, H = size.h
+    if (fifty) return s === anchor && !watching ? { x: W / 2, y: H + 90 } : { x: (W * (rel(s) + 0.5)) / n, y: -80 }
     if (spot === 'bottom') return { x: W / 2, y: H + 90 }
     if (spot === 'top') return { x: W / 2, y: -80 }
     if (spot === 'left') return { x: W * 0.1, y: -80 }
@@ -521,12 +537,12 @@ export const DominoBoard: React.FC<BoardProps> = ({ u, onMove, renderSeat, toast
       if (m.side === 'L') {
         const back = v.ends[0]
         const front = t.a === back ? t.b : t.a
-        const g = snakeLayout([{ id: -1, l: front, r: back }, ...chain], centerIdx + 1, B).find((p) => p.id === -1)
+        const g = layout([{ id: -1, l: front, r: back }, ...chain], centerIdx + 1, B).find((p) => p.id === -1)
         if (g) res.push({ ...g, move: m, side: 'L' })
       } else {
         const back = v.ends[1]
         const front = t.a === back ? t.b : t.a
-        const g = snakeLayout([...chain, { id: -2, l: back, r: front }], centerIdx, B).find((p) => p.id === -2)
+        const g = layout([...chain, { id: -2, l: back, r: front }], centerIdx, B).find((p) => p.id === -2)
         if (g) res.push({ ...g, move: m, side: 'R' })
       }
     }
@@ -568,7 +584,6 @@ export const DominoBoard: React.FC<BoardProps> = ({ u, onMove, renderSeat, toast
 
   const teamScore = (t: number) => (v.teamScores ? v.teamScores[t] : Math.max(v.scores?.[t] ?? 0, v.scores?.[t + 2] ?? 0))
   const myTeam = watching ? -1 : teamOf(mySeat)
-  const modeLabel = v.mode === 'fasuly' ? 'Fasuly 2v2' : v.mode === 'fifty' ? 'Domino 50' : null
 
   const statusText = watching
     ? `Spectating · ${u.players[u.turnSeat ?? 0]?.name || 'Player'}'s turn`
@@ -579,9 +594,27 @@ export const DominoBoard: React.FC<BoardProps> = ({ u, onMove, renderSeat, toast
       : `${u.players[u.turnSeat ?? 0]?.name || 'Opponent'} is thinking…`
 
   // as large as fits the rack without scrolling
-  const handU = hand.length ? Math.max(19, Math.min(34, Math.floor((rackW - 12) / hand.length) - 4)) : 25
+  const handU = hand.length ? Math.max(19, Math.min(fifty ? 42 : 34, Math.floor((rackW - 12) / hand.length) - 4)) : 25
 
   // opponents' face-down tiles peeking out around the table
+  const plate = (s: number) => (
+    <div key={s} className="dm-plate relative" data-turn={u.turnSeat === s && u.status === 'playing'}>
+      {renderSeat(s, {
+        compact: true,
+        badge: (
+          <span className="dm-score">
+            <b>{v.scores?.[s] ?? 0}</b>/{v.target ?? 50}
+          </span>
+        ),
+      })}
+      <span className="dm-left" aria-label={`${v.handCounts?.[s] ?? 0} tiles left`}>
+        <b>{v.handCounts?.[s] ?? 0}</b>
+        <i />
+      </span>
+      {passed === s && <span className="dm-pass">PASS</span>}
+    </div>
+  )
+
   const edgeTiles = (spot: Spot) => {
     const s = opponents.find((x) => spotOf(x) === spot)
     if (s === undefined) return null
@@ -607,6 +640,10 @@ export const DominoBoard: React.FC<BoardProps> = ({ u, onMove, renderSeat, toast
             <stop offset="0%" stopColor="#4a5bc4" />
             <stop offset="100%" stopColor="#1e2a78" />
           </radialGradient>
+          <linearGradient id="dmCream" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#fffdf6" />
+            <stop offset="100%" stopColor="#ebe3cf" />
+          </linearGradient>
           <linearGradient id="dmBack" x1="0" y1="0" x2="1" y2="1">
             <stop offset="0%" stopColor="#4ade80" />
             <stop offset="100%" stopColor="#15803d" />
@@ -614,14 +651,17 @@ export const DominoBoard: React.FC<BoardProps> = ({ u, onMove, renderSeat, toast
         </defs>
       </svg>
 
-      {/* opponents (left · top/partner · right) */}
-      <div className={`flex items-start ${opponents.length === 1 ? 'justify-center' : 'justify-between'} px-1`}>
+      {/* Domino 50: everybody in one row, me first */}
+      {fifty && <div className="grid shrink-0 grid-cols-4">{Array.from({ length: n }, (_, i) => plate((anchor + i) % n))}</div>}
+
+      {/* Fasuli: opponents (left · top/partner · right) */}
+      {!fifty && <div className="grid grid-cols-3 gap-1">
         {opponents.map((s) => (
-          <div key={s} className="flex flex-col items-center">
+          <div key={s} className="min-w-0">
             {seatBox(s)}
           </div>
         ))}
-      </div>
+      </div>}
 
       {/* team scoreboard (fasuly) */}
       {teams && (
@@ -635,10 +675,10 @@ export const DominoBoard: React.FC<BoardProps> = ({ u, onMove, renderSeat, toast
       )}
 
       {/* felt */}
-      <div className={`dm-table relative mt-1.5 flex min-h-[200px] flex-1 ${n > 2 ? 'dm-table-sides' : ''}`}>
-      {edgeTiles('top')}
-      {edgeTiles('left')}
-      {edgeTiles('right')}
+      <div className={`relative mt-1.5 flex min-h-[170px] flex-1 ${fifty ? 'dm-fifty' : 'dm-table dm-table-sides'}`}>
+      {!fifty && edgeTiles('top')}
+      {!fifty && edgeTiles('left')}
+      {!fifty && edgeTiles('right')}
       <div className="dm-rim relative flex-1 rounded-[22px]">
         {/* pinned with inset instead of h-full: a % height inside a flex item collapses to 0 in mobile browsers */}
         <div
@@ -651,18 +691,22 @@ export const DominoBoard: React.FC<BoardProps> = ({ u, onMove, renderSeat, toast
           onDoubleClick={resetFit}
         >
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-[54px] font-black tracking-widest text-white/[0.05]">DOMINO</div>
+          {fifty && (
+            <span className="dm-chest" aria-label={`${v.boneyardCount ?? 0} tiles to draw`}>
+              {v.boneyardCount ?? 0}
+            </span>
+          )}
 
           {/* chips */}
-          <div className="pointer-events-none absolute inset-x-2 top-2 z-10 flex items-center justify-between gap-1 text-[10px] font-black">
+          {!fifty && <div className="pointer-events-none absolute inset-x-2 top-2 z-10 flex items-center justify-between gap-1 text-[10px] font-black">
             <span className="rounded-full bg-black/35 px-2 py-0.5 text-white/85">Round {v.round ?? 1}</span>
             <span className="dm-target rounded-full px-2.5 py-0.5">
               Target: {v.target ?? 61}
-              {modeLabel ? ` · ${modeLabel}` : ''}
             </span>
             <span className="flex items-center gap-1 rounded-full bg-black/35 px-2 py-0.5 text-white/85">
               <span className="dm-mini-back" /> {v.boneyardCount ?? 0}
             </span>
-          </div>
+          </div>}
 
           {/* world (scaled/panned chain) */}
           <div className={`dm-world ${live ? 'dm-live' : ''}`} style={{ transform: `translate3d(${view.tx}px, ${view.ty}px, 0) scale(${view.s})` }}>
@@ -672,7 +716,7 @@ export const DominoBoard: React.FC<BoardProps> = ({ u, onMove, renderSeat, toast
               if (isFresh) style = { ...style, ['--fx' as any]: `${fresh.fx}px`, ['--fy' as any]: `${fresh.fy}px`, ['--fr' as any]: `${fresh.fr}deg` }
               return (
                 <div key={t.id} className={`dm-slot ${isFresh ? 'dm-new' : ''}`} style={style}>
-                  <Tile a={t.a} b={t.b} u={UNIT} vertical={t.vertical} />
+                  <Tile a={t.a} b={t.b} u={UNIT} vertical={t.vertical} classic={fifty} />
                   {isFresh && <span className="dm-land" />}
                 </div>
               )
@@ -689,7 +733,7 @@ export const DominoBoard: React.FC<BoardProps> = ({ u, onMove, renderSeat, toast
                   setSel(null)
                 }}
               >
-                <Tile a={g.a} b={g.b} u={UNIT} vertical={g.vertical} />
+                <Tile a={g.a} b={g.b} u={UNIT} vertical={g.vertical} classic={fifty} />
               </button>
             ))}
           </div>
@@ -766,9 +810,9 @@ export const DominoBoard: React.FC<BoardProps> = ({ u, onMove, renderSeat, toast
 
       {/* me: avatar beside my tiles, like a real seat at the table */}
       <div className="mt-1.5 flex shrink-0 items-center gap-1.5">
-        {seatBox(anchor, watching)}
+        {!fifty && seatBox(anchor, watching)}
         {!watching && (
-        <div ref={rackRef} className="dm-rack min-w-0 flex-1">
+        <div ref={rackRef} className={`${fifty ? '' : 'dm-rack'} min-w-0 flex-1`}>
           <div className="gc-scroll-x flex min-h-[64px] items-end justify-center gap-1 overflow-x-auto px-1.5 pb-2 pt-4">
             {hand.map((t) => {
               const can = !!playable[t.id]
@@ -781,7 +825,8 @@ export const DominoBoard: React.FC<BoardProps> = ({ u, onMove, renderSeat, toast
                     vertical
                     glow={can && sel === null}
                     selected={sel === t.id}
-                    dim={myTurn && !can && !drawOrPass}
+                    classic={fifty}
+                    dim={fifty ? !can : myTurn && !can && !drawOrPass}
                     onClick={can ? () => tapTile(t.id) : undefined}
                   />
                 </div>

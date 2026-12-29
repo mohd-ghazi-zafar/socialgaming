@@ -6,6 +6,32 @@
 let ctx: AudioContext | null = null
 let muted = typeof localStorage !== 'undefined' && localStorage.getItem('gc_muted') === '1'
 
+const stored = (key: string, fallback: number) => {
+  const v = typeof localStorage !== 'undefined' ? localStorage.getItem(key) : null
+  return v === null || Number.isNaN(Number(v)) ? fallback : Number(v)
+}
+const store = (key: string, v: number) => {
+  try {
+    localStorage.setItem(key, String(v))
+  } catch {
+    /* ignore */
+  }
+}
+let volume = stored('gc_volume', 0.8)
+let vibration = stored('gc_vibration', 1) === 1
+
+/** effects volume 0..1 */
+export const getVolume = () => volume
+export function setVolume(v: number) {
+  volume = v
+  store('gc_volume', v)
+}
+export const isVibrationOn = () => vibration
+export function setVibration(on: boolean) {
+  vibration = on
+  store('gc_vibration', on ? 1 : 0)
+}
+
 export const isMuted = () => muted
 export function setMuted(m: boolean) {
   muted = m
@@ -17,7 +43,7 @@ export function setMuted(m: boolean) {
 }
 
 function ac(): AudioContext | null {
-  if (muted) return null
+  if (muted || volume <= 0) return null
   try {
     if (!ctx) {
       const Ctx = (window as any).AudioContext || (window as any).webkitAudioContext
@@ -41,7 +67,7 @@ function tone(freq: number, dur: number, opts: { type?: OscillatorType; vol?: nu
   o.frequency.setValueAtTime(freq, t0)
   if (opts.slideTo) o.frequency.exponentialRampToValueAtTime(opts.slideTo, t0 + dur)
   g.gain.setValueAtTime(0.0001, t0)
-  g.gain.exponentialRampToValueAtTime(opts.vol ?? 0.12, t0 + 0.012)
+  g.gain.exponentialRampToValueAtTime(Math.max(0.0002, (opts.vol ?? 0.12) * volume * 1.25), t0 + 0.012)
   g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur)
   o.connect(g).connect(c.destination)
   o.start(t0)
@@ -61,14 +87,14 @@ function noise(dur: number, vol = 0.12, delay = 0, hp = 800) {
   f.type = 'highpass'
   f.frequency.value = hp
   const g = c.createGain()
-  g.gain.value = vol
+  g.gain.value = vol * volume * 1.25
   src.connect(f).connect(g).connect(c.destination)
   src.start(t0)
 }
 
 export function haptic(pattern: number | number[] = 12) {
   try {
-    if (!muted) navigator.vibrate?.(pattern)
+    if (vibration) navigator.vibrate?.(pattern)
   } catch {
     /* ignore */
   }
