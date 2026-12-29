@@ -46,6 +46,8 @@ export interface GamePlayer {
   name: string
   avatar: string | null
   online: boolean
+  /** computer player (Domino only) */
+  bot?: boolean
   /** surrendered / left the running match */
   left: boolean
   /** warnings given by the umpire */
@@ -179,6 +181,8 @@ async function authed(event: string, payload: any = {}) {
 export const quickMatch = (game: ServerGame, seats: number, mode: GameMode = 'normal', stake = 0) =>
   authed('game:quick', { game, seats, mode, stake })
 /** "Match others": let strangers fill the open seats of my private room */
+/** Domino: fill the empty seats with bots and start. */
+export const playWithBots = (tableId: string) => authed('game:bots', { tableId })
 export const matchOthers = (tableId: string) => authed('game:match', { tableId })
 /** round-trip time to the game server in ms (null when it does not answer) */
 export async function pingServer(): Promise<number | null> {

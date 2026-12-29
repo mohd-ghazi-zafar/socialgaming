@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { ChevronLeft, Coins, Eye, Loader2, Minus, Plus, ScrollText, Search, X } from 'lucide-react'
-import { createTable, ensureGameAuth, fetchStats, joinByCode, listLiveTables, quickMatch, resync, watchByCode, watchTable } from './gameSocket'
+import { createTable, ensureGameAuth, fetchStats, joinByCode, leaveTable, listLiveTables, playWithBots, quickMatch, resync, watchByCode, watchTable } from './gameSocket'
 import type { GameMode, RoomTable, ServerGame } from './gameSocket'
 import { Avatar, GAME_META, MODE_META, MODE_RULES, modeLabel } from './ui'
 import { TableScreen, useGameTable } from './GameTable'
@@ -24,8 +24,6 @@ interface Choice {
   desc: string
   mode: GameMode
   seats: number
-  /** set when the player count is picked in a second step */
-  seatOptions?: number[]
 }
 
 /** What "Casual" and "Battle" let you pick for a game. */
@@ -36,16 +34,15 @@ function choicesFor(game: ServerGame): Choice[] {
       .reverse()
       .map((n) => ({ label: `Ludo · ${n} players`, desc: MODE_META.ludo.normal!.desc, mode: 'normal' as GameMode, seats: n }))
   }
-  return MODE_RULES.game[game].map((m) => ({ label: modeLabel(game, m), desc: MODE_META[game][m]?.desc || '', mode: m, seats: meta.defaultSeats, seatOptions: MODE_META[game][m]?.seatOptions }))
+  return MODE_RULES.game[game].map((m) => ({ label: modeLabel(game, m), desc: MODE_META[game][m]?.desc || '', mode: m, seats: meta.defaultSeats }))
 }
 
-type Sheet = null | 'casual' | 'battle' | 'bet' | 'create' | 'search' | 'rules'
+type Sheet = null | 'casual' | 'battle' | 'bots' | 'bet' | 'create' | 'search' | 'rules'
 
 export const GameCenter: React.FC<GameCenterProps> = ({ initialGame, coins = 0, onClose, onCoins }) => {
   const [game, setGame] = useState<ServerGame>(initialGame || 'ludo')
   const [sheet, setSheet] = useState<Sheet>(null)
   const [choice, setChoice] = useState<Choice>(() => choicesFor(initialGame || 'ludo')[0])
-  const [seatsFor, setSeatsFor] = useState<Choice | null>(null) // mode waiting for a player count
   const [bet, setBet] = useState(0) // index into STAKES
   const [asUmpire, setAsUmpire] = useState(false)
   const [code, setCode] = useState('')
@@ -133,9 +130,8 @@ export const GameCenter: React.FC<GameCenterProps> = ({ initialGame, coins = 0, 
   }
 
   const choices = choicesFor(game)
-  const open = (next: 'casual' | 'battle' | 'create' | 'search' | 'rules') => {
+  const open = (next: 'casual' | 'battle' | 'bots' | 'create' | 'search' | 'rules') => {
     setError(null)
-    setSeatsFor(null)
     if (next === 'create') {
       setChoice(choices[0])
       setAsUmpire(false)
@@ -148,15 +144,21 @@ export const GameCenter: React.FC<GameCenterProps> = ({ initialGame, coins = 0, 
     setSheet(next)
   }
   const start = (c: Choice, stake: number) => enter('quick', () => quickMatch(game, c.seats, c.mode, stake))
+  /** Domino practice: a private table whose other seats are bots */
+  const startBots = (c: Choice) =>
+    enter('quick', async () => {
+      const room = await createTable(game, c.seats, c.mode, false)
+      if (!room.success) return room
+      const res = await playWithBots(room.tableId!)
+      if (!res.success) leaveTable(room.tableId!)
+      return res.success ? room : res
+    })
   const pick = (c: Choice) => {
-    if (c.seatOptions && !seatsFor) return setSeatsFor(c)
     setChoice(c)
     if (sheet === 'battle') setSheet('bet')
+    else if (sheet === 'bots') startBots(c)
     else start(c, 0)
   }
-
-  // the Mode sheet lists the modes, then the player counts of the picked mode
-  const options: Choice[] = seatsFor ? seatsFor.seatOptions!.map((n) => ({ ...seatsFor, seats: n, label: `${n} players`, desc: seatsFor.label })) : choices
 
   // ------------------------------------------------------------ table (waiting room or live match)
   if (table) {
@@ -215,6 +217,11 @@ export const GameCenter: React.FC<GameCenterProps> = ({ initialGame, coins = 0, 
           <button type="button" disabled={!!busy} onClick={() => open('battle')} className="gc-btn gc-btn-green w-full py-3.5 text-lg">
             Battle
           </button>
+          {game === 'domino' && (
+            <button type="button" disabled={!!busy} onClick={() => open('bots')} className="gc-btn gc-btn-blue w-full py-3.5 text-lg">
+              🤖 Play with Bots
+            </button>
+          )}
           <div className="grid grid-cols-2 gap-3">
             <button type="button" disabled={!!busy} onClick={() => open('create')} className="gc-btn gc-btn-purple py-3 text-base">
               Create
@@ -244,7 +251,7 @@ export const GameCenter: React.FC<GameCenterProps> = ({ initialGame, coins = 0, 
                     {seated[0]?.name || 'Open room'}
                   </div>
                   <div className="mt-0.5 truncate text-[11px] font-semibold text-white/60">
-                    {modeLabel(t.game, t.mode)} · {seated.length}/{t.seatsCount}
+                    {modeLabel(t.game, t.mode, 'game')} · {seated.length}/{t.seatsCount}
                     {!!t.stake && ` · Bet ${t.stake}`} · <Eye className="inline h-3 w-3" /> {t.viewers}
                   </div>
                 </div>
@@ -263,28 +270,23 @@ export const GameCenter: React.FC<GameCenterProps> = ({ initialGame, coins = 0, 
       </div>
 
       {/* MODE: which variant to play */}
-      {(sheet === 'casual' || sheet === 'battle') && (
+      {(sheet === 'casual' || sheet === 'battle' || sheet === 'bots') && (
         <div className="gc-overlay" onClick={() => setSheet(null)}>
           <div className="gc-slide-up gc-dark-sheet" role="dialog" aria-label="Mode" onClick={(e) => e.stopPropagation()}>
             <div className="relative py-4 text-center text-base font-bold">
-              {seatsFor && (
-                <button type="button" onClick={() => setSeatsFor(null)} className="absolute left-1 top-3 p-1" aria-label="Back to modes">
-                  <ChevronLeft className="h-5 w-5" />
-                </button>
-              )}
-              {seatsFor ? 'PLAYERS' : 'MODE'}
+              MODE
               <button type="button" onClick={() => setSheet(null)} className="absolute right-1 top-3 p-1" aria-label="Close">
                 <X className="h-5 w-5" />
               </button>
             </div>
             <div className="space-y-3 pb-6">
-              {options.map((c, i) => (
+              {choices.map((c, i) => (
                 <button key={c.label} type="button" disabled={!!busy} onClick={() => pick(c)} className={`gc-btn gc-mode ${i % 2 ? 'gc-btn-yellow' : 'gc-btn-blue'} w-full`}>
                   <span className="flex-1 text-left">
                     <span className="block text-lg">{c.label}</span>
                     <span className="block text-[11px] font-bold opacity-90">{c.desc}</span>
                   </span>
-                  {busy === 'quick' && choice.label === c.label ? <Loader2 className="h-6 w-6 animate-spin" /> : <span className="gc-ticket" aria-hidden>★</span>}
+                  {busy === 'quick' && choice === c ? <Loader2 className="h-6 w-6 animate-spin" /> : <span className="gc-ticket" aria-hidden>★</span>}
                 </button>
               ))}
               {errorLine}
@@ -319,7 +321,7 @@ export const GameCenter: React.FC<GameCenterProps> = ({ initialGame, coins = 0, 
                 Bet range: {STAKES[0]} ~ {STAKES[STAKES.length - 1]}
               </p>
               <p className="mt-0.5 text-center text-[11px] font-semibold text-white/80">
-                {choice.seatOptions ? `${choice.desc} · ${choice.label}` : choice.label} · the winners share the bets
+                {choice.label} · the winners share the bets
               </p>
               <button type="button" disabled={!!busy || coins < stake} onClick={() => start(choice, stake)} className="gc-btn gc-btn-green mt-4 w-full py-4 text-xl">
                 {busy === 'quick' && <Loader2 className="h-5 w-5 animate-spin" />} {coins < stake ? 'Not enough coins' : 'Start'}
@@ -340,24 +342,12 @@ export const GameCenter: React.FC<GameCenterProps> = ({ initialGame, coins = 0, 
             <h3 className="text-sm font-bold">Select Mode</h3>
             <div className="mt-2.5 grid grid-cols-2 gap-2.5">
               {choices.map((c) => (
-                <button key={c.label} type="button" className="gc-pill" data-on={c.mode === choice.mode && (!!c.seatOptions || c.seats === choice.seats)} onClick={() => setChoice(c)}>
+                <button key={c.label} type="button" className="gc-pill" data-on={c.label === choice.label} onClick={() => setChoice(c)}>
                   {c.label}
                 </button>
               ))}
             </div>
             <p className="mt-2 text-xs text-slate-500">{choice.desc}</p>
-            {choice.seatOptions && (
-              <>
-                <h3 className="mt-5 text-sm font-bold">Players</h3>
-                <div className="mt-2.5 grid grid-cols-3 gap-2.5">
-                  {choice.seatOptions.map((n) => (
-                    <button key={n} type="button" className="gc-pill" data-on={choice.seats === n} onClick={() => setChoice({ ...choice, seats: n })} aria-label={`${n} players`}>
-                      {n}
-                    </button>
-                  ))}
-                </div>
-              </>
-            )}
             <h3 className="mt-5 text-sm font-bold">Select Bet</h3>
             <div className="mt-2.5 grid grid-cols-2 gap-2.5">
               <span className="gc-pill" data-on="true">

@@ -52,17 +52,17 @@ export const GAME_META: Record<ServerGame, GameMeta> = {
     id: 'domino',
     title: 'Domino',
     arabic: 'دومينو',
-    tagline: 'Match the tiles, empty your hand',
+    tagline: '4 players · match the tiles',
     cover: '/games/domino.jpeg',
     seatOptions: [4],
     defaultSeats: 4,
     accent: '#f59e0b',
     rules: [
-      '7 tiles each. Match a tile to either open end of the line.',
-      'Cannot play? Draw until you can. When no tiles are left to draw, you pass.',
+      '4 players, 7 tiles each. Match a tile to either open end of the line.',
+      'Cannot play? You pass (or draw first, when a player has left and tiles remain).',
       'Empty your hand to win the round and score the pips left in all other hands.',
       'A blocked round goes to the lowest hand.',
-      'Domino: 2, 3 or 4 players, everyone for themselves, first to 61 points.',
+      'Domino: everyone for themselves, first to 61 points.',
       'Fasuli: 2 vs 2, your partner sits opposite. The first team to 61 points wins.',
     ],
   },
@@ -93,8 +93,6 @@ export interface ModeMeta {
   id: GameMode
   label: string
   desc: string
-  /** player counts to choose from, when the mode offers more than one */
-  seatOptions?: number[]
 }
 
 /** Which modes are offered in the Game Center ('game') and inside voice rooms ('room'). Mirrors server MODE_RULES. */
@@ -107,7 +105,7 @@ export const MODE_META: Record<ServerGame, Partial<Record<GameMode, ModeMeta>>> 
   ludo: { normal: { id: 'normal', label: 'Ludo', desc: 'Race all 4 tokens home' } },
   chess: { normal: { id: 'normal', label: 'Chess', desc: '1v1 with a 10-minute clock' } },
   domino: {
-    normal: { id: 'normal', label: 'Domino', desc: '2, 3 or 4 players · first to 61 points', seatOptions: [2, 3, 4] },
+    normal: { id: 'normal', label: 'Domino', desc: '4 players · first to 61 points' },
     fifty: { id: 'fifty', label: 'Domino 50', desc: '4 players · first to 50 points' },
     fasuly: { id: 'fasuly', label: 'Domino Fasuli', desc: '2 vs 2 · first team to 61 points' },
   },
@@ -117,7 +115,9 @@ export const MODE_META: Record<ServerGame, Partial<Record<GameMode, ModeMeta>>> 
   },
 }
 
-export const modeLabel = (game: ServerGame, mode?: GameMode | null) => (mode && MODE_META[game]?.[mode]?.label) || GAME_META[game].title
+/** Outside voice rooms domino is always just "Domino" — "Domino 50" is a voice-room name. */
+export const modeLabel = (game: ServerGame, mode?: GameMode | null, context?: GameContext) =>
+  (context === 'game' && mode === 'fifty' ? GAME_META[game].title : null) || (mode && MODE_META[game]?.[mode]?.label) || GAME_META[game].title
 
 export const GAME_ICON: Record<ServerGame, string> = { ludo: '🎲', chess: '♞', domino: '🁫', jakaro: '🃏' }
 
@@ -171,7 +171,7 @@ export const Avatar: React.FC<{ player: GamePlayer | null; size?: number; ring?:
       {src && !broken ? (
         <img src={src} alt="" className="w-full h-full object-cover" onError={() => setBroken(true)} />
       ) : (
-        initial
+        player?.bot ? '🤖' : initial
       )}
     </div>
   )
@@ -422,7 +422,7 @@ export const ResultModal: React.FC<{
                   <ThumbsUp className={`h-4 w-4 ${liked[s] ? 'fill-yellow-300 text-yellow-300' : ''}`} />
                 </button>
               )}
-              {s !== mySeat && mySeat >= 0 && onAddFriend && (
+              {s !== mySeat && mySeat >= 0 && onAddFriend && !p.bot && (
                 <button
                   type="button"
                   disabled={added[s]}

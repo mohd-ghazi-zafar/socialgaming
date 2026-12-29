@@ -4,6 +4,7 @@ import {
   fetchTableChat,
   leaveTable,
   matchOthers,
+  playWithBots,
   onGameEmoji,
   onGameUpdate,
   onTableChat,
@@ -224,7 +225,7 @@ const ChatInput: React.FC<{ tableId: string; toast: (t: string) => void }> = ({ 
 /** Bottom sheet with the room ID and ways to send it to friends. */
 const InviteSheet: React.FC<{ u: GameUpdate; onClose: () => void }> = ({ u, onClose }) => {
   const [copied, setCopied] = useState(false)
-  const text = `I've opened a ${modeLabel(u.game, u.mode)} room and I'm waiting for you! Open ${GAME_META[u.game].title}, tap Search and enter Room ID ${u.code}`
+  const text = `I've opened a ${modeLabel(u.game, u.mode, u.context)} room and I'm waiting for you! Open ${GAME_META[u.game].title}, tap Search and enter Room ID ${u.code}`
   const copy = async (value: string) => {
     try {
       await navigator.clipboard.writeText(value)
@@ -699,7 +700,7 @@ export const TableScreen: React.FC<TableScreenProps> = ({ table, emojis, onExit,
         <div className="gc-scroll-y flex min-h-0 flex-1 flex-col items-center overflow-y-auto px-6 pb-2">
           <div className="flex min-h-[120px] w-full flex-1 flex-col items-center justify-center py-2">
             <GameArt game={u.game} className="max-h-[230px] min-h-0 w-[64%] flex-1" />
-            <h2 className="mt-1 shrink-0 text-lg font-black">{modeLabel(u.game, u.mode)}</h2>
+            <h2 className="mt-1 shrink-0 text-lg font-black">{modeLabel(u.game, u.mode, u.context)}</h2>
             {!!u.stake && <p className="shrink-0 text-xs font-bold text-yellow-200">Battle · bet {u.stake} coins</p>}
           </div>
 
@@ -737,6 +738,11 @@ export const TableScreen: React.FC<TableScreenProps> = ({ table, emojis, onExit,
                 </button>
               )}
             </div>
+            {u.game === 'domino' && isHost && u.context !== 'room' && !u.stake && !full && (u.private || filled === 1) && (
+              <button type="button" disabled={busy} onClick={() => act(() => playWithBots(u.tableId))} className="gc-btn gc-btn-purple w-full rounded-full py-3 text-base">
+                🤖 Play with bots
+              </button>
+            )}
           </div>
 
           <div className="mt-5 flex shrink-0 justify-center gap-5">
