@@ -472,13 +472,13 @@ export const LudoBoard: React.FC<BoardProps> = ({ u, onMove, renderSeat, toast, 
 
   // ---------------------------------------------------------------- render
   return (
-    <div className="flex flex-1 flex-col items-center justify-between overflow-hidden px-2 py-1.5">
+    <div className="flex flex-1 flex-col items-center justify-evenly overflow-hidden px-1 py-1">
       <div className="flex w-full items-start justify-between px-1">
         {seatBlock(0)}
         {seatBlock(1)}
       </div>
 
-      <div className="ludo-stage my-1 w-full" style={{ maxWidth: 'min(420px, max(210px, calc(100cqh - 178px)))' }}>
+      <div className="ludo-stage my-1 w-full shrink-0" style={{ maxWidth: 'min(560px, max(210px, calc(var(--arena-h, 600px) - 160px)))' }}>
         <div className="ludo-frame">
           <div className="ludo-frame-inner">
             <svg viewBox="-0.15 -0.15 15.3 15.3" className="block aspect-square w-full" style={{ touchAction: 'manipulation' }}>

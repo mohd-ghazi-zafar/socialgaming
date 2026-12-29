@@ -82,22 +82,18 @@
 /* --cb-rest: height of everything in the arena except the board */
 .cb-root { --cb-rest: 128px; }
 .cb-history { display: none; }
-@container (min-height: 500px) {
-  .cb-root { --cb-rest: 160px; }
-  .cb-history { display: flex; }
-  .cb-lastsan { display: none; }
-}
+[data-fit='1'] .cb-root, [data-fit='2'] .cb-root { --cb-rest: 150px; }
+[data-fit='1'] .cb-history, [data-fit='2'] .cb-history { display: flex; }
+[data-fit='1'] .cb-lastsan, [data-fit='2'] .cb-lastsan { display: none; }
 
 /* captured pieces: full panels when the arena is tall, inline with the player bar otherwise */
 .cb-captured { display: none; }
 .cb-mini-cap { display: flex; }
 .cb-adv { display: none; }
-@container (min-height: 630px) {
-  .cb-root { --cb-rest: 220px; }
-  .cb-captured { display: flex; }
-  .cb-mini-cap { display: none; }
-  .cb-adv { display: inline; }
-}
+[data-fit='2'] .cb-root { --cb-rest: 215px; }
+[data-fit='2'] .cb-captured { display: flex; }
+[data-fit='2'] .cb-mini-cap { display: none; }
+[data-fit='2'] .cb-adv { display: inline; }
 
 @keyframes cb-check {
   0%, 100% { opacity: 0.75; }

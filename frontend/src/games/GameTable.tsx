@@ -448,6 +448,23 @@ export interface TableScreenProps {
   voice?: VoiceControl
 }
 
+/**
+ * Tells the boards how much room they have: --arena-h (px) and data-fit (0 tight, 1, 2 roomy).
+ * Measured here because CSS container units (cqh) came out as 0 inside the real app page.
+ */
+const arenaRef = (el: HTMLDivElement | null) => {
+  if (!el) return
+  const measure = () => {
+    const spare = el.clientHeight - el.clientWidth
+    el.style.setProperty('--arena-h', `${el.clientHeight}px`)
+    el.dataset.fit = spare >= 215 ? '2' : spare >= 150 ? '1' : '0'
+  }
+  measure()
+  const ro = new ResizeObserver(measure)
+  ro.observe(el)
+  return () => ro.disconnect()
+}
+
 export const TableScreen: React.FC<TableScreenProps> = ({ table, emojis, onExit, onPlayAgain, voice }) => {
   const [toastText, setToastText] = useState<string | null>(null)
   const [confirmLeave, setConfirmLeave] = useState(false)
@@ -778,7 +795,7 @@ export const TableScreen: React.FC<TableScreenProps> = ({ table, emojis, onExit,
     <div className="gc-root gc-play relative flex h-full w-full flex-1 flex-col overflow-hidden text-white" data-game={u.game} data-mode={u.mode}>
       {header}
       {roleStrip}
-      <div className="gc-arena-inner relative flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden">
+      <div ref={arenaRef} className="gc-arena-inner relative flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden">
         <Board u={u} onMove={onMove} renderSeat={renderSeat} toast={toast} spectator={spectator} />
       </div>
       <LiveChat msgs={msgs} colorOf={colorOf} />

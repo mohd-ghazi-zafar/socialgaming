@@ -2,7 +2,7 @@ import { getChatSocket } from '../services/chatSocket'
 import { getAuthToken, normalizeImageUrl } from '../services/api'
 
 export type ServerGame = 'ludo' | 'chess' | 'domino' | 'jakaro'
-/** normal everywhere except domino: fifty (to 50) / fasuly (2v2); jakaro also has crazy (jokers, fast) */
+/** normal everywhere except in voice rooms, where domino is fifty (to 50); domino also has fasuly (2v2); jakaro also has crazy (jokers, fast) */
 export type GameMode = 'normal' | 'fasuly' | 'fifty' | 'crazy'
 /** 'game' = Game Center tables, 'room' = tables inside a voice room */
 export type GameContext = 'game' | 'room'

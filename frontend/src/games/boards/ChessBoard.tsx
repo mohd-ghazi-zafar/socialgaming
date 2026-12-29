@@ -339,7 +339,7 @@ export const ChessBoard: React.FC<BoardProps> = ({ u, onMove, renderSeat, toast,
       <PieceDefs />
       {playerBar(topSeat)}
 
-      <div className="relative px-2" style={{ width: 'min(100%, 410px, max(240px, calc(100cqh - var(--cb-rest))))' }}>
+      <div className="relative shrink-0 px-1" style={{ width: 'min(100%, 560px, max(240px, calc(var(--arena-h, 600px) - var(--cb-rest))))' }}>
         <div className="cb-frame">
           <div className="cb-wood">
             <div className="relative aspect-square w-full overflow-hidden rounded-[4px] shadow-[0_0_0_1px_rgba(0,0,0,0.6)]">

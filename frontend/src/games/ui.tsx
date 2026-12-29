@@ -52,17 +52,17 @@ export const GAME_META: Record<ServerGame, GameMeta> = {
     id: 'domino',
     title: 'Domino',
     arabic: 'دومينو',
-    tagline: '4 players · match the tiles',
+    tagline: 'Match the tiles, empty your hand',
     cover: '/games/domino.jpeg',
     seatOptions: [4],
     defaultSeats: 4,
     accent: '#f59e0b',
     rules: [
-      '4 players, 7 tiles each. Match a tile to either open end of the line.',
-      'Cannot play? You pass (or draw first, when a player has left and tiles remain).',
+      '7 tiles each. Match a tile to either open end of the line.',
+      'Cannot play? Draw until you can. When no tiles are left to draw, you pass.',
       'Empty your hand to win the round and score the pips left in all other hands.',
       'A blocked round goes to the lowest hand.',
-      'Domino 50: everyone for themselves, first to 50 points.',
+      'Domino: 2, 3 or 4 players, everyone for themselves, first to 61 points.',
       'Fasuli: 2 vs 2, your partner sits opposite. The first team to 61 points wins.',
     ],
   },
@@ -93,11 +93,13 @@ export interface ModeMeta {
   id: GameMode
   label: string
   desc: string
+  /** player counts to choose from, when the mode offers more than one */
+  seatOptions?: number[]
 }
 
 /** Which modes are offered in the Game Center ('game') and inside voice rooms ('room'). Mirrors server MODE_RULES. */
 export const MODE_RULES: Record<GameContext, Record<ServerGame, GameMode[]>> = {
-  game: { ludo: ['normal'], chess: ['normal'], domino: ['fifty', 'fasuly'], jakaro: ['normal', 'crazy'] },
+  game: { ludo: ['normal'], chess: ['normal'], domino: ['normal', 'fasuly'], jakaro: ['normal', 'crazy'] },
   room: { ludo: ['normal'], chess: ['normal'], domino: ['fifty', 'fasuly'], jakaro: ['normal', 'crazy'] },
 }
 
@@ -105,6 +107,7 @@ export const MODE_META: Record<ServerGame, Partial<Record<GameMode, ModeMeta>>> 
   ludo: { normal: { id: 'normal', label: 'Ludo', desc: 'Race all 4 tokens home' } },
   chess: { normal: { id: 'normal', label: 'Chess', desc: '1v1 with a 10-minute clock' } },
   domino: {
+    normal: { id: 'normal', label: 'Domino', desc: '2, 3 or 4 players · first to 61 points', seatOptions: [2, 3, 4] },
     fifty: { id: 'fifty', label: 'Domino 50', desc: '4 players · first to 50 points' },
     fasuly: { id: 'fasuly', label: 'Domino Fasuli', desc: '2 vs 2 · first team to 61 points' },
   },

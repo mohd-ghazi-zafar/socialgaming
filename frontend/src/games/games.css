@@ -240,7 +240,6 @@
   -webkit-backdrop-filter: blur(8px);
 }
 
-.gc-arena-inner { container-type: size; /* boards size themselves with cqh */ }
 
 /* Instagram-live style chat: messages rise from the bottom and fade out at the top */
 .gc-live { height: clamp(64px, 11dvh, 170px); }

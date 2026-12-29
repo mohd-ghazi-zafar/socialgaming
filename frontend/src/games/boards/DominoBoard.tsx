@@ -654,8 +654,8 @@ export const DominoBoard: React.FC<BoardProps> = ({ u, onMove, renderSeat, toast
       {/* Domino 50: everybody in one row, me first */}
       {fifty && <div className="grid shrink-0 grid-cols-4">{Array.from({ length: n }, (_, i) => plate((anchor + i) % n))}</div>}
 
-      {/* Fasuli: opponents (left · top/partner · right) */}
-      {!fifty && <div className="grid grid-cols-3 gap-1">
+      {/* Domino and Fasuli: opponents (left · top/partner · right) */}
+      {!fifty && <div className="grid justify-items-center gap-1" style={{ gridTemplateColumns: `repeat(${opponents.length}, minmax(0, 1fr))` }}>
         {opponents.map((s) => (
           <div key={s} className="min-w-0">
             {seatBox(s)}

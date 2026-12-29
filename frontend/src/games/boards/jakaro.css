@@ -2,7 +2,7 @@
 
 /* old map on the table */
 .jk-board {
-  width: min(100% - 44px, 420px, max(220px, calc(100cqh - 232px)));
+  width: min(100% - 44px, 520px, max(220px, calc(var(--arena-h, 600px) - 232px)));
   margin-top: -14px;
 }
 .jk-board::before {
