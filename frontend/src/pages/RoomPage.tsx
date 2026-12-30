@@ -33,6 +33,8 @@ import {
   Armchair,
   Eraser,
   MoreVertical,
+  Palette,
+  Check,
 } from 'lucide-react'
 import { RoomGames } from '../games/RoomGames'
 import {
@@ -130,6 +132,16 @@ interface RoomChatMessage {
   reactions?: Record<string, string>
 }
 
+const ROOM_THEMES: { id: string; name: string; gradient: string | null }[] = [
+  { id: 'default', name: 'Default', gradient: null },
+  { id: 'teal-mint', name: 'Teal Mint', gradient: 'linear-gradient(180deg, #14C4DC 0%, #2EDDAA 100%)' },
+  { id: 'royal-purple', name: 'Royal', gradient: 'linear-gradient(180deg, #623AF4 0%, #865CFF 100%)' },
+  { id: 'orchid-pink', name: 'Orchid', gradient: 'linear-gradient(180deg, #C157FF 0%, #FF62CB 100%)' },
+  { id: 'sky-blue', name: 'Sky Blue', gradient: 'linear-gradient(180deg, #00CAFF 0%, #007FFF 100%)' },
+  { id: 'amber-gold', name: 'Amber', gradient: 'linear-gradient(180deg, #FFB82C 0%, #FFE443 100%)' },
+  { id: 'coral-rose', name: 'Coral', gradient: 'linear-gradient(180deg, #F77062 0%, #FE5196 100%)' },
+]
+
 const ROOM_GIFTS = [
   { id: 'rose', name: 'Rose', icon: '🌹', coins: 10 },
   { id: 'dice', name: 'Lucky Dice', icon: '🎲', coins: 50 },
@@ -188,6 +200,8 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
   const [isAddingSeats, setIsAddingSeats] = useState(false)
   const [confirmKickSeat, setConfirmKickSeat] = useState(false)
   const [isLeaveConfirmOpen, setIsLeaveConfirmOpen] = useState(false)
+  const [isThemePickerOpen, setIsThemePickerOpen] = useState(false)
+  const [roomThemeId, setRoomThemeId] = useState<string>('default')
   const [mutedMemberIds, setMutedMemberIds] = useState<Set<number>>(new Set())
   const [leaderMemberIds, setLeaderMemberIds] = useState<Set<number>>(new Set())
   const [activeMsgMenu, setActiveMsgMenu] = useState<string | null>(null)
@@ -755,6 +769,11 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
     setIsMicOn(room.isMine || false)
     setIsSpeakerOn(true)
     setInvitedUserIds(new Set(room.memberIds || []))
+    try {
+      setRoomThemeId(localStorage.getItem(`uada_room_theme_${room.id}`) || 'default')
+    } catch {
+      setRoomThemeId('default')
+    }
 
     const token = getAuthToken()
     if (token && room.id.startsWith('ROOM-')) {
@@ -1791,7 +1810,13 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
       {/* FULL-SCREEN ACTIVE VOICE & GAME ROOM INTERFACE               */}
       {/* ============================================================ */}
       {activeRoom && (
-        <div className="fixed inset-0 z-[90] w-full max-w-[471px] mx-auto bg-[var(--bg-primary)] text-[var(--text-primary)] flex flex-col h-full overflow-hidden animate-slide-up transition-colors duration-200">
+        <div
+          className="fixed inset-0 z-[90] w-full max-w-[471px] mx-auto bg-[var(--bg-primary)] text-[var(--text-primary)] flex flex-col h-full overflow-hidden animate-slide-up transition-all duration-300"
+          style={(() => {
+            const activeTheme = ROOM_THEMES.find((t) => t.id === roomThemeId)
+            return activeTheme?.gradient ? { background: activeTheme.gradient } : undefined
+          })()}
+        >
           {/* Floating Gift Animation */}
           {floatingGift && (
             <div className="fixed inset-0 pointer-events-none z-[110] flex flex-col items-center justify-center animate-bounce">
@@ -2971,6 +2996,20 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                   <button
                     type="button"
                     onClick={() => {
+                      setIsRoomSettingsOpen(false)
+                      setIsThemePickerOpen(true)
+                    }}
+                    className="flex flex-col items-center gap-1.5 cursor-pointer active:scale-95 transition-transform"
+                  >
+                    <span className={`w-12 h-12 rounded-2xl flex items-center justify-center ${isDark ? 'bg-fuchsia-500/20 text-fuchsia-300' : 'bg-fuchsia-50 text-fuchsia-600'}`}>
+                      <Palette className="w-5 h-5" />
+                    </span>
+                    <span className="text-[11px] font-semibold text-center leading-tight">Background</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
                       setRoomMessages([])
                       showToast('Chat cleared')
                       setIsRoomSettingsOpen(false)
@@ -2982,6 +3021,74 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                     </span>
                     <span className="text-[11px] font-semibold text-center leading-tight">Clear Chat</span>
                   </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Room Background / Theme Picker Sheet (ported from voice_room_settings_background_list & item_voice_room_background) */}
+          {isThemePickerOpen && (
+            <div
+              className="fixed inset-0 z-[115] bg-black/55 backdrop-blur-[2px] flex items-end justify-center animate-fade-in"
+              onClick={() => setIsThemePickerOpen(false)}
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="w-full max-w-[471px] bg-[var(--bg-primary)] text-[var(--text-primary)] rounded-t-[28px] px-5 pt-2.5 pb-6 shadow-2xl border-t border-black/5 dark:border-white/10 animate-slide-up max-h-[75vh] flex flex-col"
+              >
+                <div className="w-10 h-1 rounded-full bg-black/15 dark:bg-white/20 mx-auto mb-3 shrink-0" />
+                <div className="flex items-center justify-between mb-4 shrink-0">
+                  <h3 className="text-[16px] font-black">Room Theme</h3>
+                  <button
+                    type="button"
+                    onClick={() => setIsThemePickerOpen(false)}
+                    className="w-8 h-8 rounded-full bg-black/5 dark:bg-white/10 flex items-center justify-center text-[var(--text-muted)] cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-3 gap-3 overflow-y-auto no-scrollbar pb-1">
+                  {ROOM_THEMES.map((theme) => {
+                    const isSelected = roomThemeId === theme.id
+                    return (
+                      <button
+                        key={theme.id}
+                        type="button"
+                        onClick={() => {
+                          setRoomThemeId(theme.id)
+                          try {
+                            localStorage.setItem(`uada_room_theme_${activeRoom.id}`, theme.id)
+                          } catch {}
+                          showToast(`Theme set to ${theme.name}`)
+                        }}
+                        className={`relative aspect-[5/7] rounded-xl overflow-hidden cursor-pointer transition-all active:scale-[0.97] ${
+                          isSelected
+                            ? 'ring-2 ring-[var(--accent)] ring-offset-2 ring-offset-[var(--bg-primary)]'
+                            : 'border border-black/10 dark:border-white/10'
+                        }`}
+                        style={
+                          theme.gradient
+                            ? { background: theme.gradient }
+                            : undefined
+                        }
+                      >
+                        {!theme.gradient && (
+                          <div className={`w-full h-full ${isDark ? 'bg-[#07241C]' : 'bg-[#EBF0F5]'}`} />
+                        )}
+
+                        {isSelected && (
+                          <span className="absolute top-1.5 right-1.5 w-5 h-5 rounded-full bg-[var(--accent)] text-white flex items-center justify-center shadow-sm">
+                            <Check className="w-3 h-3 stroke-[3]" />
+                          </span>
+                        )}
+
+                        <span className="absolute inset-x-0 bottom-0 py-1.5 text-[11px] font-bold text-white bg-black/35 backdrop-blur-[2px] text-center">
+                          {theme.name}
+                        </span>
+                      </button>
+                    )
+                  })}
                 </div>
               </div>
             </div>
