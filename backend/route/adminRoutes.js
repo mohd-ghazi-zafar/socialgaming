@@ -19,7 +19,7 @@ const {
 } = require("../controller/bannerController");
 const { verifyToken, authorizeRoles } = require("../middleware/jwtauthication");
 
-const {viewAllRooms,editRoom,removeRoom} = require ("../controller/Room/roomControllers")
+const {viewAllRooms,editRoom,removeRoom,changeRoomRoleByAdmin} = require ("../controller/Room/roomControllers")
 
 const {
     addProduct,
@@ -112,6 +112,8 @@ router.get("/room/allrooms", verifyToken, authorizeRoles("admin") ,viewAllRooms)
 router.put("/room/update/:room_uid", verifyToken, authorizeRoles("admin"),editRoom);            // PUT    /api/rooms/:room_uid
 
 router.delete("/room/delete/:room_uid", verifyToken, authorizeRoles("admin"),removeRoom);     // DELETE /api/rooms/:room_uid
+
+router.put("/room/role/:room_uid", verifyToken, authorizeRoles("admin"), changeRoomRoleByAdmin);
 
 
 // // =====================================================

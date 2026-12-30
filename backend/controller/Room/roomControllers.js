@@ -1574,20 +1574,20 @@ const createNewRoom = async (req, res) => {
 };
 
 
-// 2. GET ALL ROOMS
-const viewAllRooms = async (req, res) => {
-    try {
-        const rooms = await getAllRooms();
-        return res.status(200).json({
-            message: "Rooms fetched successfully",
-            count: rooms.length,
-            rooms
-        });
-    } catch (err) {
-        console.error("viewAllRooms error:", err.message);
-        return res.status(500).json({ message: "Server error", error: err.message });
-    }
-};
+// // 2. GET ALL ROOMS
+// const viewAllRooms = async (req, res) => {
+//     try {
+//         const rooms = await getAllRooms();
+//         return res.status(200).json({
+//             message: "Rooms fetched successfully",
+//             count: rooms.length,
+//             rooms
+//         });
+//     } catch (err) {
+//         console.error("viewAllRooms error:", err.message);
+//         return res.status(500).json({ message: "Server error", error: err.message });
+//     }
+// };
 
 
 // 3. UPDATE ROOM
@@ -2326,10 +2326,90 @@ const takeSeatController = async (req, res) => {
     return res.status(500).json({ message: err.message });
   }
 };
+
+// =====================================================
+// ADMIN: GET ALL ROOMS (WITH OWNER NAME & UID)
+// GET /api/admin/room/allrooms
+// =====================================================
+const viewAllRooms = async (req, res) => {
+    try {
+        const rooms = await getAllRooms();
+
+        return res.status(200).json({
+            success: true,
+            message: "Rooms fetched successfully",
+            count: rooms.length,
+            rooms
+        });
+    } catch (err) {
+        console.error("viewAllRooms error:", err.message);
+        return res.status(500).json({
+            success: false,
+            message: "Server error",
+            error: err.message
+        });
+    }
+};
+
+// =====================================================
+// ADMIN: CHANGE ROOM ROLE ('members' | 'special_members')
+// PUT /api/admin/room/role/:room_uid
+// Body: { "room_role": "special_members" }
+// =====================================================
+const changeRoomRoleByAdmin = async (req, res) => {
+    try {
+        const { room_uid } = req.params;
+        const { room_role } = req.body;
+
+        const allowedRoles = ["members", "special_members"];
+        if (!room_role || !allowedRoles.includes(room_role.trim().toLowerCase())) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid room_role. Allowed: members, special_members"
+            });
+        }
+
+        const updatedRoom = await adminChangeRoomRole(
+            room_uid,
+            room_role.trim().toLowerCase()
+        );
+
+        if (!updatedRoom) {
+            return res.status(404).json({
+                success: false,
+                message: "Room not found"
+            });
+        }
+
+        const io = req.app.get("io");
+        if (io) {
+            io.emit("room_role_updated", {
+                room_uid: updatedRoom.room_uid,
+                room_role: updatedRoom.room_role,
+                owner_name: updatedRoom.owner_name
+            });
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: "Room role updated successfully",
+            room: updatedRoom
+        });
+    } catch (err) {
+        console.error("changeRoomRoleByAdmin error:", err.message);
+        return res.status(500).json({
+            success: false,
+            message: "Server error",
+            error: err.message
+        });
+    }
+};
+
 module.exports = {
     createNewRoom,
     takeSeatController,
     viewAllRooms,
+    changeRoomRoleByAdmin,
     editRoom,
     removeRoom,
     addMemberToRoom,

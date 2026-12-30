@@ -224,6 +224,7 @@ const productRoutes = require("./e-commerce/routes/productRoutes");
 const userProfileRoutes = require("./route/userprofileRoutes");
 const cartDirectRoutes = require("./e-commerce/routes/cart_directRoutes");
 const videoResolverRoutes = require("./utils/room/videoResolver"); // ghazi edited
+const adminTeamRoutes = require("./route/signupAdminTeamRoutes");
 const app = express();
 
 /* ================= MIDDLEWARE ================= */
@@ -258,7 +259,7 @@ app.use("/api/products", productRoutes);
 app.use("/api/userprofile", userProfileRoutes);
 app.use("/api/cart", cartDirectRoutes);
 app.use("/api/video", videoResolverRoutes); // ghazi edited
-
+app.use("/api/adminteam", adminTeamRoutes);
 /* ================= DEFAULT ROUTE ================= */
 app.get("/", (req, res) => {
     return res.status(200).json({

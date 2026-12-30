@@ -2525,16 +2525,32 @@ const createRoom = async ({
 };
 
 
+// // =====================================================
+// // 2. GET ALL ROOMS
+// // =====================================================
+// const getAllRooms = async () => {
+//     const result = await pool.query(
+//         `SELECT * FROM rooms ORDER BY created_at DESC`
+//     );
+//     return result.rows;
+// };
+
 // =====================================================
-// 2. GET ALL ROOMS
+// 2. GET ALL ROOMS (WITH OWNER NAME & UID)
 // =====================================================
 const getAllRooms = async () => {
     const result = await pool.query(
-        `SELECT * FROM rooms ORDER BY created_at DESC`
+        `SELECT
+            r.*,
+            u.name AS owner_name,
+            u.user_uid AS owner_uid,
+            u.profile_image AS owner_profile_image
+         FROM rooms r
+         LEFT JOIN users u ON u.id = r.user_id
+         ORDER BY r.created_at DESC`
     );
     return result.rows;
 };
-
 
 // =====================================================
 // 3. UPDATE ROOM
@@ -3204,6 +3220,42 @@ const takeRoomSeat = async (room_uid, user_id, seat_number) => {
     return result.rows[0] || null;
 };
 
+// =====================================================
+// 21. ADMIN: CHANGE ROOM ROLE ('members' | 'special_members')
+// =====================================================
+const adminChangeRoomRole = async (room_uid, room_role) => {
+    const allowedRoles = ["members", "special_members"];
+    if (!allowedRoles.includes(room_role)) {
+        throw new Error("Invalid room_role. Allowed: 'members', 'special_members'");
+    }
+
+    const result = await pool.query(
+        `UPDATE rooms
+         SET
+            room_role = $1,
+            updated_at = CURRENT_TIMESTAMP
+         WHERE room_uid = $2
+         RETURNING *`,
+        [room_role, room_uid]
+    );
+
+    if (!result.rows[0]) return null;
+
+    // Fetch updated room along with owner name
+    const roomWithOwner = await pool.query(
+        `SELECT
+            r.*,
+            u.name AS owner_name,
+            u.user_uid AS owner_uid
+         FROM rooms r
+         LEFT JOIN users u ON u.id = r.user_id
+         WHERE r.room_uid = $1
+         LIMIT 1`,
+        [room_uid]
+    );
+
+    return roomWithOwner.rows[0];
+};
 
 // module.exports = {
 //     getRequesterRoles,
@@ -3252,5 +3304,6 @@ module.exports = {
     makeGroupLeader,
     kickOutMemberSeat,
     setRoomPassword,
-    getRoomPassword
+    getRoomPassword,
+    adminChangeRoomRole
 };
