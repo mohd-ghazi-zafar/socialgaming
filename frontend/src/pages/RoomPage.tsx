@@ -35,6 +35,10 @@ import {
   MoreVertical,
   Palette,
   Check,
+  ChevronRight,
+  Share2,
+  Ban,
+  ClipboardList,
 } from 'lucide-react'
 import { RoomGames } from '../games/RoomGames'
 import {
@@ -203,12 +207,22 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
   const [roomPinCode, setRoomPinCode] = useState<string | null>(null)
   const [isPinLoading, setIsPinLoading] = useState(false)
   const [isSeatPickerOpen, setIsSeatPickerOpen] = useState(false)
-  const [seatsToAdd, setSeatsToAdd] = useState(2)
+  const [seatsToAdd, setSeatsToAdd] = useState(5)
   const [isAddingSeats, setIsAddingSeats] = useState(false)
   const [confirmKickSeat, setConfirmKickSeat] = useState(false)
   const [isLeaveConfirmOpen, setIsLeaveConfirmOpen] = useState(false)
   const [isThemePickerOpen, setIsThemePickerOpen] = useState(false)
   const [roomThemeId, setRoomThemeId] = useState<string>('default')
+  const [isRoomSettingsPageOpen, setIsRoomSettingsPageOpen] = useState(false)
+  const [isBlacklistOpen, setIsBlacklistOpen] = useState(false)
+  const [blacklistTab, setBlacklistTab] = useState<'permanent' | 'temporary'>('permanent')
+  const [isAdminRecordsOpen, setIsAdminRecordsOpen] = useState(false)
+  const [roomAnnouncement, setRoomAnnouncement] = useState('')
+  const [isAnnouncementModalOpen, setIsAnnouncementModalOpen] = useState(false)
+  const [announcementDraft, setAnnouncementDraft] = useState('')
+  const [entryPolicy, setEntryPolicy] = useState<'open' | 'pin' | 'members_only'>('open')
+  const [micPolicy, setMicPolicy] = useState<'open' | 'approval_only'>('open')
+  const [chatEnabled, setChatEnabled] = useState(true)
   const [mutedMemberIds, setMutedMemberIds] = useState<Set<number>>(new Set())
   const [leaderMemberIds, setLeaderMemberIds] = useState<Set<number>>(new Set())
   const [activeMsgMenu, setActiveMsgMenu] = useState<string | null>(null)
@@ -1908,9 +1922,10 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                     }
                   }}
                   className="neu-btn w-9 h-9 rounded-full flex items-center justify-center text-[var(--text-primary)] cursor-pointer shrink-0 relative"
-                  title="Room Settings"
+                  title="Room Options"
+                  aria-label="Room Options"
                 >
-                  <Settings className="w-4 h-4 stroke-[2.25]" />
+                  <MoreVertical className="w-4 h-4 stroke-[2.5]" />
                   {activeRoom.isLocked && (
                     <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-amber-500 ring-2 ring-[var(--bg-primary)]" />
                   )}
@@ -2910,119 +2925,34 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
             </div>
           )}
 
-          {/* Quick Room Settings Panel (4-column icon grid) */}
+          {/* Top Options Panel sliding down from top (ported from dialog_voice_room_settings_layout.xml) */}
           {isRoomSettingsOpen && (
             <div
-              className="fixed inset-0 z-[105] bg-black/55 backdrop-blur-[2px] flex items-end justify-center animate-fade-in"
+              className="fixed inset-0 z-[105] bg-black/45 backdrop-blur-[2px] flex items-start justify-center animate-fade-in"
               onClick={() => setIsRoomSettingsOpen(false)}
             >
               <div
                 onClick={(e) => e.stopPropagation()}
-                className="w-full max-w-[471px] bg-[var(--bg-primary)] text-[var(--text-primary)] rounded-t-[28px] px-5 pt-2.5 pb-6 shadow-[0_-10px_40px_rgba(0,0,0,0.2)] border-t border-black/5 dark:border-white/10 animate-slide-up"
+                className={`w-full max-w-[471px] rounded-b-[24px] px-4 pt-6 pb-6 shadow-[0_12px_40px_rgba(0,0,0,0.22)] animate-slide-down ${
+                  isDark
+                    ? 'bg-[#0B2D24] text-white border-b border-white/10'
+                    : 'bg-white text-[#232323] border-b border-black/5'
+                }`}
               >
-                <div className="w-10 h-1 rounded-full bg-black/15 dark:bg-white/20 mx-auto mb-4" />
-                <div className="flex items-center justify-between mb-4">
-                  <div className="min-w-0">
-                    <h3 className="text-[15px] font-black truncate">{activeRoom.title}</h3>
-                    <p className="text-[11px] font-mono text-[var(--text-muted)]">{activeRoom.id}</p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setIsRoomSettingsOpen(false)}
-                    className="w-8 h-8 rounded-full bg-black/5 dark:bg-white/10 flex items-center justify-center text-[var(--text-muted)] cursor-pointer"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-
-                {/* 4-column icon grid (modeled on recovered dialog_voice_room_settings_layout) */}
-                <div className="grid grid-cols-4 gap-3 mb-4">
+                {/* Row 1: Settings, Background, Lock, Share */}
+                <div className="grid grid-cols-4 gap-2">
                   <button
                     type="button"
                     onClick={() => {
                       setIsRoomSettingsOpen(false)
-                      setIsMembersModalOpen(true)
+                      setIsRoomSettingsPageOpen(true)
                     }}
-                    className="flex flex-col items-center gap-1.5 cursor-pointer active:scale-95 transition-transform"
+                    className="flex flex-col items-center gap-2 py-1 cursor-pointer active:scale-95 transition-transform"
                   >
-                    <span className={`w-12 h-12 rounded-2xl flex items-center justify-center ${isDark ? 'bg-indigo-500/20 text-indigo-300' : 'bg-indigo-50 text-indigo-600'}`}>
-                      <Users className="w-5 h-5" />
+                    <span className={`w-12 h-12 rounded-2xl flex items-center justify-center ${isDark ? 'bg-slate-500/20 text-slate-200' : 'bg-slate-100 text-slate-700'}`}>
+                      <Settings className="w-5 h-5" />
                     </span>
-                    <span className="text-[11px] font-semibold text-center leading-tight">Members</span>
-                  </button>
-
-                  {(activeRoom.isMine || (myId !== 0 && leaderMemberIds.has(myId))) && (
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        setIsRoomSettingsOpen(false)
-                        setIsPinModalOpen(true)
-                        setIsPinLoading(true)
-                        const token = getAuthToken()
-                        if (token && activeRoom.id.startsWith('ROOM-')) {
-                          try {
-                            const res: any = await getRoomPasswordApi(activeRoom.id, token)
-                            setRoomPinCode(res?.data?.room_password || null)
-                          } catch {
-                            setRoomPinCode(null)
-                          }
-                        }
-                        setIsPinLoading(false)
-                      }}
-                      className="flex flex-col items-center gap-1.5 cursor-pointer active:scale-95 transition-transform"
-                    >
-                      <span
-                        className={`relative w-12 h-12 rounded-2xl flex items-center justify-center ${
-                          activeRoom.isLocked || roomPinCode
-                            ? isDark
-                              ? 'bg-amber-500/30 text-amber-300 ring-1 ring-amber-400/50'
-                              : 'bg-amber-100 text-amber-700 ring-1 ring-amber-300'
-                            : isDark
-                            ? 'bg-amber-500/20 text-amber-300'
-                            : 'bg-amber-50 text-amber-600'
-                        }`}
-                      >
-                        <KeyRound className="w-5 h-5" />
-                        {(activeRoom.isLocked || roomPinCode) && (
-                          <span className="absolute -top-0.5 -right-0.5 w-3 h-3 rounded-full bg-rose-500 ring-2 ring-[var(--bg-primary)]" />
-                        )}
-                      </span>
-                      <span className="text-[11px] font-semibold text-center leading-tight">
-                        {activeRoom.isLocked || roomPinCode ? 'Locked' : 'Room PIN'}
-                      </span>
-                    </button>
-                  )}
-
-                  {activeRoom.isMine && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsRoomSettingsOpen(false)
-                        setSeatsToAdd(2)
-                        setIsSeatPickerOpen(true)
-                      }}
-                      className="flex flex-col items-center gap-1.5 cursor-pointer active:scale-95 transition-transform"
-                    >
-                      <span className={`w-12 h-12 rounded-2xl flex items-center justify-center ${isDark ? 'bg-emerald-500/20 text-emerald-300' : 'bg-emerald-50 text-emerald-600'}`}>
-                        <Armchair className="w-5 h-5" />
-                      </span>
-                      <span className="text-[11px] font-semibold text-center leading-tight">Add Seats</span>
-                    </button>
-                  )}
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      navigator.clipboard?.writeText(activeRoom.id).catch(() => {})
-                      showToast(`Copied ${activeRoom.id}`)
-                      setIsRoomSettingsOpen(false)
-                    }}
-                    className="flex flex-col items-center gap-1.5 cursor-pointer active:scale-95 transition-transform"
-                  >
-                    <span className={`w-12 h-12 rounded-2xl flex items-center justify-center ${isDark ? 'bg-sky-500/20 text-sky-300' : 'bg-sky-50 text-sky-600'}`}>
-                      <Copy className="w-5 h-5" />
-                    </span>
-                    <span className="text-[11px] font-semibold text-center leading-tight">Copy ID</span>
+                    <span className="text-[12px] font-medium text-center leading-tight">Settings</span>
                   </button>
 
                   <button
@@ -3031,14 +2961,80 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                       setIsRoomSettingsOpen(false)
                       setIsThemePickerOpen(true)
                     }}
-                    className="flex flex-col items-center gap-1.5 cursor-pointer active:scale-95 transition-transform"
+                    className="flex flex-col items-center gap-2 py-1 cursor-pointer active:scale-95 transition-transform"
                   >
                     <span className={`w-12 h-12 rounded-2xl flex items-center justify-center ${isDark ? 'bg-fuchsia-500/20 text-fuchsia-300' : 'bg-fuchsia-50 text-fuchsia-600'}`}>
                       <Palette className="w-5 h-5" />
                     </span>
-                    <span className="text-[11px] font-semibold text-center leading-tight">Background</span>
+                    <span className="text-[12px] font-medium text-center leading-tight">Background</span>
                   </button>
 
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      if (!activeRoom.isMine && !(myId !== 0 && leaderMemberIds.has(myId))) {
+                        showToast('Only host or leaders can manage room lock')
+                        return
+                      }
+                      setIsRoomSettingsOpen(false)
+                      setIsPinModalOpen(true)
+                      setIsPinLoading(true)
+                      const token = getAuthToken()
+                      if (token && activeRoom.id.startsWith('ROOM-')) {
+                        try {
+                          const res: any = await getRoomPasswordApi(activeRoom.id, token)
+                          setRoomPinCode(res?.data?.room_password || null)
+                        } catch {
+                          setRoomPinCode(null)
+                        }
+                      }
+                      setIsPinLoading(false)
+                    }}
+                    className="flex flex-col items-center gap-2 py-1 cursor-pointer active:scale-95 transition-transform"
+                  >
+                    <span
+                      className={`relative w-12 h-12 rounded-2xl flex items-center justify-center ${
+                        activeRoom.isLocked || roomPinCode
+                          ? isDark
+                            ? 'bg-amber-500/30 text-amber-300 ring-1 ring-amber-400/50'
+                            : 'bg-amber-100 text-amber-700 ring-1 ring-amber-300'
+                          : isDark
+                          ? 'bg-amber-500/20 text-amber-300'
+                          : 'bg-amber-50 text-amber-600'
+                      }`}
+                    >
+                      <KeyRound className="w-5 h-5" />
+                      {(activeRoom.isLocked || roomPinCode) && (
+                        <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-rose-500 ring-2 ring-white dark:ring-[#0B2D24]" />
+                      )}
+                    </span>
+                    <span className="text-[12px] font-medium text-center leading-tight">
+                      {activeRoom.isLocked || roomPinCode ? 'Locked' : 'Lock'}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (navigator.share) {
+                        navigator.share({ title: activeRoom.title, text: `Join my room ${activeRoom.id}` }).catch(() => {})
+                      } else {
+                        navigator.clipboard?.writeText(activeRoom.id).catch(() => {})
+                        showToast(`Copied ${activeRoom.id}`)
+                      }
+                      setIsRoomSettingsOpen(false)
+                    }}
+                    className="flex flex-col items-center gap-2 py-1 cursor-pointer active:scale-95 transition-transform"
+                  >
+                    <span className={`w-12 h-12 rounded-2xl flex items-center justify-center ${isDark ? 'bg-sky-500/20 text-sky-300' : 'bg-sky-50 text-sky-600'}`}>
+                      <Share2 className="w-5 h-5" />
+                    </span>
+                    <span className="text-[12px] font-medium text-center leading-tight">Share</span>
+                  </button>
+                </div>
+
+                {/* Row 2: Clean Chat, Members, Add Seats */}
+                <div className="grid grid-cols-4 gap-2 mt-5">
                   <button
                     type="button"
                     onClick={() => {
@@ -3046,14 +3042,363 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                       showToast('Chat cleared')
                       setIsRoomSettingsOpen(false)
                     }}
-                    className="flex flex-col items-center gap-1.5 cursor-pointer active:scale-95 transition-transform"
+                    className="flex flex-col items-center gap-2 py-1 cursor-pointer active:scale-95 transition-transform"
                   >
                     <span className={`w-12 h-12 rounded-2xl flex items-center justify-center ${isDark ? 'bg-white/10 text-white/80' : 'bg-slate-100 text-slate-700'}`}>
                       <Eraser className="w-5 h-5" />
                     </span>
-                    <span className="text-[11px] font-semibold text-center leading-tight">Clear Chat</span>
+                    <span className="text-[12px] font-medium text-center leading-tight">Clean Chat</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsRoomSettingsOpen(false)
+                      setIsMembersModalOpen(true)
+                    }}
+                    className="flex flex-col items-center gap-2 py-1 cursor-pointer active:scale-95 transition-transform"
+                  >
+                    <span className={`w-12 h-12 rounded-2xl flex items-center justify-center ${isDark ? 'bg-indigo-500/20 text-indigo-300' : 'bg-indigo-50 text-indigo-600'}`}>
+                      <Users className="w-5 h-5" />
+                    </span>
+                    <span className="text-[12px] font-medium text-center leading-tight">Members</span>
+                  </button>
+
+                  {activeRoom.isMine && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsRoomSettingsOpen(false)
+                        setSeatsToAdd(5)
+                        setIsSeatPickerOpen(true)
+                      }}
+                      className="flex flex-col items-center gap-2 py-1 cursor-pointer active:scale-95 transition-transform"
+                    >
+                      <span className={`w-12 h-12 rounded-2xl flex items-center justify-center ${isDark ? 'bg-emerald-500/20 text-emerald-300' : 'bg-emerald-50 text-emerald-600'}`}>
+                        <Armchair className="w-5 h-5" />
+                      </span>
+                      <span className="text-[12px] font-medium text-center leading-tight">Add Seats</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Full-Screen Room Settings Page (ported from activity_voice_room_settings.xml) */}
+          {isRoomSettingsPageOpen && (
+            <div
+              className={`fixed inset-0 z-[112] w-full max-w-[471px] mx-auto flex flex-col animate-fade-in ${
+                isDark ? 'bg-[#041B15] text-white' : 'bg-[#F5F7F9] text-[#303030]'
+              }`}
+            >
+              {/* Top App Bar */}
+              <div
+                className={`h-14 px-3 flex items-center gap-2 shrink-0 border-b ${
+                  isDark ? 'bg-[#07241C] border-white/10' : 'bg-white border-black/5'
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => setIsRoomSettingsPageOpen(false)}
+                  className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+                  aria-label="Back"
+                >
+                  <ChevronLeft className="w-5 h-5 stroke-[2.25]" />
+                </button>
+                <h2 className="text-[17px] font-bold tracking-tight">Room Settings</h2>
+              </div>
+
+              {/* Scrollable Settings List */}
+              <div className="flex-1 overflow-y-auto no-scrollbar">
+                {/* Group 1: Cover, Name, Announcement */}
+                <div className={isDark ? 'bg-[#07241C]' : 'bg-white'}>
+                  <button
+                    type="button"
+                    onClick={() => setIsThemePickerOpen(true)}
+                    className={`w-full h-20 px-5 flex items-center justify-between border-b cursor-pointer active:bg-black/[0.03] dark:active:bg-white/[0.04] ${
+                      isDark ? 'border-white/5' : 'border-[#F5F7F9]'
+                    }`}
+                  >
+                    <span className="text-[14px] font-medium">Room Cover</span>
+                    <div className="flex items-center gap-3">
+                      <div className="w-[52px] h-[52px] rounded-md overflow-hidden border border-black/10 dark:border-white/10 flex items-center justify-center bg-[var(--accent)]/15 text-[var(--accent)] font-black text-lg">
+                        {activeRoom.avatarImage ? (
+                          <img src={activeRoom.avatarImage} alt={activeRoom.title} className="w-full h-full object-cover" />
+                        ) : (
+                          <span>{activeRoom.avatarInitial}</span>
+                        )}
+                      </div>
+                      <ChevronRight className="w-4 h-4 text-[var(--text-muted)]" />
+                    </div>
+                  </button>
+
+                  <div
+                    className={`w-full h-[60px] px-5 flex items-center justify-between border-b ${
+                      isDark ? 'border-white/5' : 'border-[#F5F7F9]'
+                    }`}
+                  >
+                    <span className="text-[14px] font-medium">Room Name</span>
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="text-[14px] font-bold truncate max-w-[160px]">{activeRoom.title}</span>
+                      <ChevronRight className="w-4 h-4 text-[var(--text-muted)] shrink-0" />
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAnnouncementDraft(roomAnnouncement)
+                      setIsAnnouncementModalOpen(true)
+                    }}
+                    className="w-full h-[60px] px-5 flex items-center justify-between cursor-pointer active:bg-black/[0.03] dark:active:bg-white/[0.04]"
+                  >
+                    <span className="text-[14px] font-medium">Announcement</span>
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="text-[13px] font-semibold text-[var(--text-muted)] truncate max-w-[150px]">
+                        {roomAnnouncement || 'Not set'}
+                      </span>
+                      <ChevronRight className="w-4 h-4 text-[var(--text-muted)] shrink-0" />
+                    </div>
                   </button>
                 </div>
+
+                {/* Group 2: Number of Seats */}
+                <div className={`mt-1.5 ${isDark ? 'bg-[#07241C]' : 'bg-white'}`}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!activeRoom.isMine) {
+                        showToast('Only room owner can add seats')
+                        return
+                      }
+                      setSeatsToAdd(5)
+                      setIsSeatPickerOpen(true)
+                    }}
+                    className="w-full h-[60px] px-5 flex items-center justify-between cursor-pointer active:bg-black/[0.03] dark:active:bg-white/[0.04]"
+                  >
+                    <span className="text-[14px] font-medium">Number of Seats</span>
+                    <div className="flex items-center gap-2">
+                      <span className="text-[14px] font-bold">{seats.length}</span>
+                      <ChevronRight className="w-4 h-4 text-[var(--text-muted)]" />
+                    </div>
+                  </button>
+                </div>
+
+                {/* Group 3: Permissions (Entry, Mic, Text Chat) */}
+                <div className={`mt-1.5 ${isDark ? 'bg-[#07241C]' : 'bg-white'}`}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const order: ('open' | 'pin' | 'members_only')[] = ['open', 'pin', 'members_only']
+                      const next = order[(order.indexOf(entryPolicy) + 1) % order.length]
+                      setEntryPolicy(next)
+                      showToast(`Entry: ${next === 'open' ? 'Open' : next === 'pin' ? 'PIN Required' : 'Members Only'}`)
+                    }}
+                    className={`w-full h-[60px] px-5 flex items-center justify-between border-b cursor-pointer active:bg-black/[0.03] dark:active:bg-white/[0.04] ${
+                      isDark ? 'border-white/5' : 'border-[#F5F7F9]'
+                    }`}
+                  >
+                    <span className="text-[14px] font-medium">Entry Permission</span>
+                    <div className="flex items-center gap-2">
+                      <span className="text-[13px] font-bold">
+                        {entryPolicy === 'open' ? 'Open' : entryPolicy === 'pin' ? 'PIN' : 'Members Only'}
+                      </span>
+                      <ChevronRight className="w-4 h-4 text-[var(--text-muted)]" />
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = micPolicy === 'open' ? 'approval_only' : 'open'
+                      setMicPolicy(next)
+                      showToast(`Mic: ${next === 'open' ? 'Open' : 'Approval Only'}`)
+                    }}
+                    className={`w-full h-[60px] px-5 flex items-center justify-between border-b cursor-pointer active:bg-black/[0.03] dark:active:bg-white/[0.04] ${
+                      isDark ? 'border-white/5' : 'border-[#F5F7F9]'
+                    }`}
+                  >
+                    <span className="text-[14px] font-medium">Mic Permission</span>
+                    <div className="flex items-center gap-2">
+                      <span className="text-[13px] font-bold">
+                        {micPolicy === 'open' ? 'Open' : 'Approval Only'}
+                      </span>
+                      <ChevronRight className="w-4 h-4 text-[var(--text-muted)]" />
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = !chatEnabled
+                      setChatEnabled(next)
+                      showToast(`Text chat ${next ? 'enabled' : 'disabled'}`)
+                    }}
+                    className="w-full h-[60px] px-5 flex items-center justify-between cursor-pointer active:bg-black/[0.03] dark:active:bg-white/[0.04]"
+                  >
+                    <span className="text-[14px] font-medium">Text Chat Permission</span>
+                    <div className="flex items-center gap-2">
+                      <span className="text-[13px] font-bold">{chatEnabled ? 'On' : 'Off'}</span>
+                      <ChevronRight className="w-4 h-4 text-[var(--text-muted)]" />
+                    </div>
+                  </button>
+                </div>
+
+                {/* Group 4: Blacklist & Admin Records */}
+                <div className={`mt-1.5 ${isDark ? 'bg-[#07241C]' : 'bg-white'}`}>
+                  <button
+                    type="button"
+                    onClick={() => setIsBlacklistOpen(true)}
+                    className={`w-full h-[60px] px-5 flex items-center justify-between border-b cursor-pointer active:bg-black/[0.03] dark:active:bg-white/[0.04] ${
+                      isDark ? 'border-white/5' : 'border-[#F5F7F9]'
+                    }`}
+                  >
+                    <span className="text-[14px] font-medium flex items-center gap-2">
+                      <Ban className="w-4 h-4 text-rose-500" />
+                      <span>Blacklist</span>
+                    </span>
+                    <ChevronRight className="w-4 h-4 text-[var(--text-muted)]" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setIsAdminRecordsOpen(true)}
+                    className="w-full h-[60px] px-5 flex items-center justify-between cursor-pointer active:bg-black/[0.03] dark:active:bg-white/[0.04]"
+                  >
+                    <span className="text-[14px] font-medium flex items-center gap-2">
+                      <ClipboardList className="w-4 h-4 text-[var(--accent)]" />
+                      <span>Admin Records</span>
+                    </span>
+                    <ChevronRight className="w-4 h-4 text-[var(--text-muted)]" />
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Announcement Editor Modal */}
+          {isAnnouncementModalOpen && (
+            <div
+              className="fixed inset-0 z-[120] bg-black/55 backdrop-blur-[2px] flex items-center justify-center p-4 animate-fade-in"
+              onClick={() => setIsAnnouncementModalOpen(false)}
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="w-full max-w-[360px] bg-[var(--bg-primary)] text-[var(--text-primary)] rounded-3xl p-5 shadow-2xl border border-black/10 dark:border-white/10"
+              >
+                <h3 className="text-[16px] font-black mb-3">Room Announcement</h3>
+                <textarea
+                  rows={4}
+                  value={announcementDraft}
+                  onChange={(e) => setAnnouncementDraft(e.target.value)}
+                  placeholder="Write a welcome message or room rules..."
+                  className={`w-full rounded-2xl p-3 text-xs resize-none focus:outline-none border ${
+                    isDark
+                      ? 'bg-white/[0.06] border-white/10 text-white placeholder-white/40'
+                      : 'bg-white border-slate-200 text-slate-900 placeholder-slate-400'
+                  }`}
+                />
+                <div className="flex items-center gap-2 mt-4">
+                  <button
+                    type="button"
+                    onClick={() => setIsAnnouncementModalOpen(false)}
+                    className={`flex-1 py-2.5 rounded-2xl border text-[13px] font-semibold cursor-pointer ${
+                      isDark ? 'bg-white/10 border-white/15 text-white' : 'bg-slate-100 border-slate-200 text-slate-700'
+                    }`}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRoomAnnouncement(announcementDraft.trim())
+                      setIsAnnouncementModalOpen(false)
+                      showToast('Announcement saved')
+                    }}
+                    className="flex-1 py-2.5 rounded-2xl bg-[var(--accent)] text-white text-[13px] font-semibold cursor-pointer"
+                  >
+                    Save
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Blacklist Screen (ported from activity_room_blacklist.xml) */}
+          {isBlacklistOpen && (
+            <div
+              className={`fixed inset-0 z-[115] w-full max-w-[471px] mx-auto flex flex-col animate-fade-in ${
+                isDark ? 'bg-[#041B15] text-white' : 'bg-white text-[#303030]'
+              }`}
+            >
+              <div className={`h-14 px-3 flex items-center gap-2 shrink-0 border-b ${isDark ? 'bg-[#07241C] border-white/10' : 'bg-white border-black/5'}`}>
+                <button
+                  type="button"
+                  onClick={() => setIsBlacklistOpen(false)}
+                  className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+                >
+                  <ChevronLeft className="w-5 h-5 stroke-[2.25]" />
+                </button>
+                <h2 className="text-[17px] font-bold">Blacklist</h2>
+              </div>
+              <div className="flex items-center gap-2 px-4 py-3 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setBlacklistTab('permanent')}
+                  className={`px-3 py-1 rounded-full text-[12px] font-bold cursor-pointer ${
+                    blacklistTab === 'permanent'
+                      ? 'bg-[var(--accent)] text-white'
+                      : isDark
+                      ? 'bg-white/10 text-white/70'
+                      : 'bg-slate-100 text-slate-600'
+                  }`}
+                >
+                  Permanent
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBlacklistTab('temporary')}
+                  className={`px-3 py-1 rounded-full text-[12px] font-bold cursor-pointer ${
+                    blacklistTab === 'temporary'
+                      ? 'bg-[var(--accent)] text-white'
+                      : isDark
+                      ? 'bg-white/10 text-white/70'
+                      : 'bg-slate-100 text-slate-600'
+                  }`}
+                >
+                  Temporary
+                </button>
+              </div>
+              <div className="flex-1 flex flex-col items-center justify-center px-6 text-center text-[var(--text-muted)]">
+                <Ban className="w-10 h-10 mb-2 opacity-40" />
+                <p className="text-sm font-semibold">No {blacklistTab} banned users</p>
+                <p className="text-xs mt-1 opacity-75">Connected to backend once blacklist API is live</p>
+              </div>
+            </div>
+          )}
+
+          {/* Admin Records Screen */}
+          {isAdminRecordsOpen && (
+            <div
+              className={`fixed inset-0 z-[115] w-full max-w-[471px] mx-auto flex flex-col animate-fade-in ${
+                isDark ? 'bg-[#041B15] text-white' : 'bg-white text-[#303030]'
+              }`}
+            >
+              <div className={`h-14 px-3 flex items-center gap-2 shrink-0 border-b ${isDark ? 'bg-[#07241C] border-white/10' : 'bg-white border-black/5'}`}>
+                <button
+                  type="button"
+                  onClick={() => setIsAdminRecordsOpen(false)}
+                  className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+                >
+                  <ChevronLeft className="w-5 h-5 stroke-[2.25]" />
+                </button>
+                <h2 className="text-[17px] font-bold">Admin Records</h2>
+              </div>
+              <div className="flex-1 flex flex-col items-center justify-center px-6 text-center text-[var(--text-muted)]">
+                <ClipboardList className="w-10 h-10 mb-2 opacity-40" />
+                <p className="text-sm font-semibold">No admin records yet</p>
+                <p className="text-xs mt-1 opacity-75">Mutes, kicks, locks, and role changes will appear here</p>
               </div>
             </div>
           )}
@@ -3313,14 +3658,15 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                 </p>
 
                 <div className="grid grid-cols-4 gap-2.5 mb-5">
-                  {[1, 2, 4, 6].map((count) => {
+                  {[5, 10, 15, 20].map((count) => {
                     const selected = seatsToAdd === count
+                    const rows = count / 5
                     return (
                       <button
                         key={count}
                         type="button"
                         onClick={() => setSeatsToAdd(count)}
-                        className={`py-3.5 rounded-2xl border text-center font-bold text-sm cursor-pointer transition-all ${
+                        className={`py-3 rounded-2xl border text-center cursor-pointer transition-all flex flex-col items-center justify-center ${
                           selected
                             ? 'bg-[var(--accent)] border-[var(--accent)] text-white shadow-sm'
                             : isDark
@@ -3328,7 +3674,10 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                             : 'bg-slate-50 border-slate-200 text-slate-800'
                         }`}
                       >
-                        +{count}
+                        <span className="font-bold text-sm leading-tight">+{count}</span>
+                        <span className={`text-[10px] mt-0.5 ${selected ? 'text-white/80' : 'text-[var(--text-muted)]'}`}>
+                          {rows} {rows === 1 ? 'row' : 'rows'}
+                        </span>
                       </button>
                     )
                   })}

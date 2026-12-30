@@ -39,6 +39,21 @@ html, body {
   transition: background-color 0.25s ease, color 0.25s ease;
 }
 
+@keyframes slideDownFromTop {
+  from {
+    opacity: 0;
+    transform: translateY(-24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-slide-down {
+  animation: slideDownFromTop 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 /* Neumorphic 60:30:10 Surface Utilities */
 .neu-card {
   background: var(--bg-surface);
