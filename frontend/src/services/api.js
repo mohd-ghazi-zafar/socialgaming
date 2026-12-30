@@ -1378,6 +1378,72 @@ export const getBuyNowItemApi = (buyNowId, token) => {
   return get(`${CART_BASE_URL}/buy-now/${id(buyNowId)}`, token);
 };
 
+// ==================== ADMIN & TEAM AUTH (/api/adminteam) ====================
+
+const ADMIN_TEAM_BASE_URL = `${API_BASE_ROOT}/api/adminteam`;
+
+// Admin Auth (no OTP)
+export const adminTeamSignupApi = ({ name, email, phone_number, password, confirm_password }) => {
+  return post(`${ADMIN_TEAM_BASE_URL}/admin/signup`, null, {
+    name,
+    email: email || undefined,
+    phone_number: phone_number || undefined,
+    password,
+    confirm_password
+  });
+};
+
+export const adminTeamLoginApi = (identifier, password) => {
+  return post(`${ADMIN_TEAM_BASE_URL}/admin/login`, null, {
+    identifier,
+    password
+  });
+};
+
+export const getAdminTeamMeApi = (token) => {
+  return get(`${ADMIN_TEAM_BASE_URL}/admin/me`, token);
+};
+
+// Team Auth (agent, support, management — requires admin approval)
+export const teamSignupApi = (formData) => {
+  return post(`${ADMIN_TEAM_BASE_URL}/team/signup`, null, formData);
+};
+
+export const teamLoginApi = (identifier, password) => {
+  return post(`${ADMIN_TEAM_BASE_URL}/team/login`, null, {
+    identifier,
+    password
+  });
+};
+
+export const getTeamMeApi = (token) => {
+  return get(`${ADMIN_TEAM_BASE_URL}/team/me`, token);
+};
+
+// Admin Team Management
+export const adminGetTeamMembersApi = (token, params = {}) => {
+  const qs = new URLSearchParams();
+  if (params.role) qs.set('role', String(params.role));
+  if (params.approval_status) qs.set('approval_status', String(params.approval_status));
+  const q = qs.toString() ? `?${qs.toString()}` : '';
+  return get(`${ADMIN_TEAM_BASE_URL}/admin/team${q}`, token);
+};
+
+export const adminApproveRejectTeamApi = (memberId, status, rejection_reason, token) => {
+  const payload = { status };
+  if (rejection_reason) payload.rejection_reason = rejection_reason;
+  return put(`${ADMIN_TEAM_BASE_URL}/admin/team/approval/${id(memberId)}`, token, payload);
+};
+
+export const adminDeleteTeamMemberApi = (memberId, token) => {
+  return del(`${ADMIN_TEAM_BASE_URL}/admin/team/${id(memberId)}`, token);
+};
+
+// Admin change room role
+export const adminChangeRoomRoleApi = (roomUid, room_role, token) => {
+  return put(`${ADMIN_BASE_URL}/room/role/${id(roomUid)}`, token, { room_role });
+};
+
 // ==================== ADMIN AUTH & ROLE MANAGEMENT (/api/signuproute) ====================
 
 const SIGNUP_BASE_URL = `${API_BASE_ROOT}/api/signuproute`;

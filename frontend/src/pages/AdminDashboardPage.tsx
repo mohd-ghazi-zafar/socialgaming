@@ -52,17 +52,23 @@ import {
   getCentralDepositValuationApi,
   getCoinRateHistoryApi,
   setCoinRateApi,
+  adminApproveRejectTeamApi,
+  adminDeleteTeamMemberApi,
+  adminGetTeamMembersApi,
+  adminTeamLoginApi,
+  adminTeamSignupApi,
+  getAdminTeamMeApi,
   getStoredAuth,
-  loginAdminOtpApi,
+  getTeamMeApi,
   loginWithUniqueId,
   normalizeImageUrl,
   parseJwt,
-  registerAdminApi,
-  sendAdminOtpApi,
+  teamLoginApi,
+  teamSignupApi,
 } from '../services/api'
 import { formatBytes, MAX_TOTAL_UPLOAD_BYTES, prepareProductMediaFiles } from '../utils/mediaCompressor'
 
-type AdminTab = 'overview' | 'users' | 'reports' | 'rooms' | 'banners' | 'products' | 'bank'
+type AdminTab = 'overview' | 'users' | 'team' | 'reports' | 'rooms' | 'banners' | 'products' | 'bank'
 
 interface ProductFormState {
   product_uid?: string
@@ -139,17 +145,23 @@ export const AdminDashboardPage: React.FC = () => {
     }
     return null
   })
-  const [loginMode, setLoginMode] = useState<'id' | 'otp' | 'register'>('id')
+  const [loginMode, setLoginMode] = useState<'admin_login' | 'admin_signup' | 'team_login' | 'team_signup'>('admin_login')
   const [loginId, setLoginId] = useState('')
   const [loginPass, setLoginPass] = useState('')
-  const [otpPhone, setOtpPhone] = useState('')
-  const [otpCode, setOtpCode] = useState('')
   const [regName, setRegName] = useState('')
+  const [regEmail, setRegEmail] = useState('')
+  const [regPhone, setRegPhone] = useState('')
   const [regPass, setRegPass] = useState('')
-  const [otpSentHint, setOtpSentHint] = useState<string | null>(null)
-  const [otpBusy, setOtpBusy] = useState(false)
+  const [regConfirmPass, setRegConfirmPass] = useState('')
+  const [teamRole, setTeamRole] = useState<'agent' | 'support' | 'management'>('agent')
+  const [teamCountry, setTeamCountry] = useState('')
+  const [teamHometown, setTeamHometown] = useState('')
+  const [teamTribe, setTeamTribe] = useState('')
+  const [teamProfileFile, setTeamProfileFile] = useState<File | null>(null)
+  const [loginNotice, setLoginNotice] = useState<string | null>(null)
   const [loginBusy, setLoginBusy] = useState(false)
   const [loginError, setLoginError] = useState<string | null>(null)
+  const [teamProfile, setTeamProfile] = useState<any | null>(null)
 
   const jwtRole = useMemo(() => {
     if (!auth?.token) return null
@@ -167,6 +179,10 @@ export const AdminDashboardPage: React.FC = () => {
   const [rooms, setRooms] = useState<any[]>([])
   const [banners, setBanners] = useState<any[]>([])
   const [products, setProducts] = useState<any[]>([])
+  const [teamMembers, setTeamMembers] = useState<any[]>([])
+  const [teamLoading, setTeamLoading] = useState(false)
+  const [teamFilterRole, setTeamFilterRole] = useState<'all' | 'agent' | 'support' | 'management'>('all')
+  const [teamFilterStatus, setTeamFilterStatus] = useState<'all' | 'pending' | 'approved' | 'rejected'>('all')
 
   // Filters
   const [userSearch, setUserSearch] = useState('')
@@ -307,12 +323,40 @@ export const AdminDashboardPage: React.FC = () => {
     }
   }, [auth?.token, rateCurrency])
 
+  const loadTeamMembers = useCallback(async () => {
+    if (!auth?.token) return
+    setTeamLoading(true)
+    try {
+      const res: any = await adminGetTeamMembersApi(auth.token)
+      const list = res?.members || res?.data || []
+      setTeamMembers(Array.isArray(list) ? list : [])
+    } catch {
+      setTeamMembers([])
+    } finally {
+      setTeamLoading(false)
+    }
+  }, [auth?.token])
+
   useEffect(() => {
-    if (auth?.token) {
+    if (!auth?.token) return
+    const role = String(auth.user?.role || parseJwt(auth.token)?.role || '').toLowerCase()
+    if (role === 'admin') {
       loadAll()
       loadBank()
+      loadTeamMembers()
+      getAdminTeamMeApi(auth.token)
+        .then((res: any) => {
+          if (res?.admin) {
+            setAuth((prev) => (prev ? { ...prev, user: { ...prev.user, ...res.admin } } : prev))
+          }
+        })
+        .catch(() => {})
+    } else if (['agent', 'support', 'management'].includes(role)) {
+      getTeamMeApi(auth.token)
+        .then((res: any) => setTeamProfile(res?.member || res?.data || null))
+        .catch(() => {})
     }
-  }, [auth?.token, loadAll, loadBank])
+  }, [auth?.token, loadAll, loadBank, loadTeamMembers])
 
   // Real-time Socket.IO updates for Bank coin entries, central deposit & rates
   useEffect(() => {
@@ -435,66 +479,151 @@ export const AdminDashboardPage: React.FC = () => {
     }
   }
 
-  const handleSendAdminOtp = async () => {
-    if (!otpPhone.trim()) {
-      setLoginError('Please enter a phone number')
-      return
-    }
-    setOtpBusy(true)
-    setLoginError(null)
-    setOtpSentHint(null)
+  const handleApproveTeam = async (memberId: number | string, name?: string) => {
+    if (!auth?.token) return
     try {
-      const res: any = await sendAdminOtpApi(otpPhone.trim())
-      const devOtp = res?.otp ? ` (OTP: ${res.otp})` : ''
-      setOtpSentHint(`6-digit OTP sent to ${otpPhone.trim()}${devOtp}`)
+      const res: any = await adminApproveRejectTeamApi(memberId, 'approved', undefined, auth.token)
+      const updated = res?.member
+      setTeamMembers((prev) =>
+        prev.map((m) => (String(m.id) === String(memberId) || m.team_uid === memberId ? (updated || { ...m, approval_status: 'approved' }) : m))
+      )
+      showToast(`Approved ${name || memberId}`)
     } catch (err: any) {
-      setLoginError(err?.message || 'Failed to send OTP')
-    } finally {
-      setOtpBusy(false)
+      showToast(err?.message || 'Failed to approve team member')
     }
   }
 
-  // Login handler (supports Unique ID + Password, Phone + OTP Login, and Admin Register)
+  const handleRejectTeam = async (memberId: number | string, name?: string) => {
+    if (!auth?.token) return
+    const reason = window.prompt(`Optional rejection reason for "${name || memberId}":`, '')
+    if (reason === null) return
+    try {
+      const res: any = await adminApproveRejectTeamApi(memberId, 'rejected', reason.trim() || undefined, auth.token)
+      const updated = res?.member
+      setTeamMembers((prev) =>
+        prev.map((m) => (String(m.id) === String(memberId) || m.team_uid === memberId ? (updated || { ...m, approval_status: 'rejected', rejection_reason: reason.trim() }) : m))
+      )
+      showToast(`Rejected ${name || memberId}`)
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to reject team member')
+    }
+  }
+
+  const handleDeleteTeam = async (memberId: number | string, name?: string) => {
+    if (!auth?.token) return
+    if (!window.confirm(`Delete team member "${name || memberId}"?`)) return
+    try {
+      await adminDeleteTeamMemberApi(memberId, auth.token)
+      setTeamMembers((prev) => prev.filter((m) => String(m.id) !== String(memberId) && m.team_uid !== memberId))
+      showToast(`Deleted ${name || memberId}`)
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to delete team member')
+    }
+  }
+
+  // Auth handler for /api/adminteam (Admin Login/Signup & Team Login/Signup — no OTP)
   const handleAdminLogin = async (e: React.FormEvent) => {
     e.preventDefault()
     setLoginBusy(true)
     setLoginError(null)
+    setLoginNotice(null)
     try {
-      let res: any
-      if (loginMode === 'id') {
-        if (!loginId.trim() || !loginPass.trim()) throw new Error('Enter Unique ID and Password')
-        res = await loginWithUniqueId(loginId.trim(), loginPass.trim())
-      } else if (loginMode === 'otp') {
-        if (!otpPhone.trim() || !otpCode.trim()) throw new Error('Enter phone number and 6-digit OTP')
-        res = await loginAdminOtpApi(otpPhone.trim(), otpCode.trim())
-      } else {
-        if (!otpPhone.trim() || !regName.trim() || !otpCode.trim()) {
-          throw new Error('Phone number, name, and 6-digit OTP are required')
+      if (loginMode === 'admin_login') {
+        if (!loginId.trim() || !loginPass.trim()) throw new Error('Enter email/phone/admin ID and password')
+        let res: any
+        try {
+          res = await adminTeamLoginApi(loginId.trim(), loginPass.trim())
+        } catch (err: any) {
+          // Fallback to legacy user-table login if admin was created before /api/adminteam
+          if (err?.status === 404) {
+            res = await loginWithUniqueId(loginId.trim(), loginPass.trim())
+          } else {
+            throw err
+          }
         }
-        res = await registerAdminApi({
-          phone_number: otpPhone.trim(),
+        const token = res?.token || res?.accessToken
+        const user = res?.admin || res?.user || res?.data
+        if (!token) throw new Error(res?.message || 'Authentication failed')
+        const role = user?.role || parseJwt(token)?.role
+        if (role !== 'admin') throw new Error(`Not an admin account (role: ${role || 'user'}).`)
+        try {
+          sessionStorage.setItem(ADMIN_AUTH_KEY, JSON.stringify({ token, user }))
+        } catch {}
+        setAuth({ token, user })
+        setLoginPass('')
+        showToast('Signed in to Admin Console')
+      } else if (loginMode === 'admin_signup') {
+        if (!regName.trim() || !regPass.trim() || (!regEmail.trim() && !regPhone.trim())) {
+          throw new Error('Name, password, and email or phone number are required')
+        }
+        if (regPass !== regConfirmPass) throw new Error('Passwords do not match')
+        if (regPass.length < 6) throw new Error('Password must be at least 6 characters')
+        const res: any = await adminTeamSignupApi({
           name: regName.trim(),
-          otp: otpCode.trim(),
-          ...(regPass.trim() ? { password: regPass.trim() } : {}),
+          email: regEmail.trim() || undefined,
+          phone_number: regPhone.trim() || undefined,
+          password: regPass,
+          confirm_password: regConfirmPass,
         })
+        const token = res?.token || res?.accessToken
+        const user = res?.admin || res?.user || res?.data
+        if (!token) throw new Error(res?.message || 'Admin registration failed')
+        try {
+          sessionStorage.setItem(ADMIN_AUTH_KEY, JSON.stringify({ token, user }))
+        } catch {}
+        setAuth({ token, user })
+        setRegPass('')
+        setRegConfirmPass('')
+        showToast('Admin account created')
+      } else if (loginMode === 'team_login') {
+        if (!loginId.trim() || !loginPass.trim()) throw new Error('Enter phone number / team ID and password')
+        const res: any = await teamLoginApi(loginId.trim(), loginPass.trim())
+        const token = res?.token || res?.accessToken
+        const user = res?.member || res?.user || res?.data
+        if (!token) throw new Error(res?.message || 'Team login failed')
+        try {
+          sessionStorage.setItem(ADMIN_AUTH_KEY, JSON.stringify({ token, user }))
+        } catch {}
+        setAuth({ token, user })
+        setTeamProfile(user)
+        setLoginPass('')
+        showToast(`Signed in as ${user?.role || 'team member'}`)
+      } else {
+        if (
+          !regName.trim() ||
+          !regPhone.trim() ||
+          !regPass.trim() ||
+          !teamCountry.trim() ||
+          !teamHometown.trim() ||
+          !teamTribe.trim()
+        ) {
+          throw new Error('Name, phone, password, country, hometown, and tribe are required')
+        }
+        if (regPass !== regConfirmPass) throw new Error('Passwords do not match')
+        if (regPass.length < 6) throw new Error('Password must be at least 6 characters')
+        const fd = new FormData()
+        fd.append('name', regName.trim())
+        fd.append('phone_number', regPhone.trim())
+        fd.append('password', regPass)
+        fd.append('confirm_password', regConfirmPass)
+        fd.append('role', teamRole)
+        fd.append('country', teamCountry.trim())
+        fd.append('home_town', teamHometown.trim())
+        fd.append('tribe', teamTribe.trim())
+        if (teamProfileFile) fd.append('profile', teamProfileFile)
+        const res: any = await teamSignupApi(fd)
+        setLoginNotice(res?.message || 'Team signup submitted. Wait for admin approval before logging in.')
+        setRegName('')
+        setRegPhone('')
+        setRegPass('')
+        setRegConfirmPass('')
+        setTeamCountry('')
+        setTeamHometown('')
+        setTeamTribe('')
+        setTeamProfileFile(null)
       }
-      const token = res?.token || res?.accessToken
-      const user = res?.user || res?.admin || res?.data
-      if (!token) throw new Error(res?.message || 'Authentication failed')
-      const role = user?.role || parseJwt(token)?.role
-      if (role !== 'admin') {
-        throw new Error(`This account is not an admin (role: ${role || 'user'}). Please use an admin account.`)
-      }
-      try {
-        sessionStorage.setItem(ADMIN_AUTH_KEY, JSON.stringify({ token, user }))
-      } catch { }
-      setAuth({ token, user })
-      setLoginPass('')
-      setOtpCode('')
-      setRegPass('')
-      showToast('Signed in to Admin Console')
     } catch (err: any) {
-      setLoginError(err?.message || 'Login failed')
+      setLoginError(err?.message || 'Authentication failed')
     } finally {
       setLoginBusy(false)
     }
@@ -865,11 +994,12 @@ export const AdminDashboardPage: React.FC = () => {
           </div>
 
           {/* Auth Mode Switcher */}
-          <div className={`grid grid-cols-3 gap-1 p-1 rounded-xl mb-4 ${isDark ? 'bg-white/5' : 'bg-slate-100'}`}>
+          <div className={`grid grid-cols-4 gap-1 p-1 rounded-xl mb-4 ${isDark ? 'bg-white/5' : 'bg-slate-100'}`}>
             {[
-              { id: 'id' as const, label: 'Unique ID' },
-              { id: 'otp' as const, label: 'Phone OTP' },
-              { id: 'register' as const, label: 'Register' },
+              { id: 'admin_login' as const, label: 'Admin In' },
+              { id: 'admin_signup' as const, label: 'Admin Up' },
+              { id: 'team_login' as const, label: 'Team In' },
+              { id: 'team_signup' as const, label: 'Team Up' },
             ].map((m) => (
               <button
                 key={m.id}
@@ -877,9 +1007,9 @@ export const AdminDashboardPage: React.FC = () => {
                 onClick={() => {
                   setLoginMode(m.id)
                   setLoginError(null)
-                  setOtpSentHint(null)
+                  setLoginNotice(null)
                 }}
-                className={`py-1.5 rounded-lg text-[11px] font-bold cursor-pointer transition ${
+                className={`py-1.5 rounded-lg text-[10.5px] font-bold cursor-pointer transition ${
                   loginMode === m.id
                     ? 'bg-[#007AFF] text-white shadow-xs'
                     : isDark
@@ -892,18 +1022,18 @@ export const AdminDashboardPage: React.FC = () => {
             ))}
           </div>
 
-          <form onSubmit={handleAdminLogin} className="space-y-3.5">
-            {loginMode === 'id' ? (
+          <form onSubmit={handleAdminLogin} className="space-y-3">
+            {(loginMode === 'admin_login' || loginMode === 'team_login') && (
               <>
                 <div>
                   <label className={`block text-[11px] font-bold uppercase tracking-wider mb-1 ${muted}`}>
-                    User ID / Phone
+                    {loginMode === 'admin_login' ? 'Email / Phone / Admin UID' : 'Phone / Team UID'}
                   </label>
                   <input
                     type="text"
                     value={loginId}
                     onChange={(e) => setLoginId(e.target.value)}
-                    placeholder="G-XXXXXX-2026"
+                    placeholder={loginMode === 'admin_login' ? 'ADM-XXXXXX-2026 or email' : 'AGT-XXXXXX-2026 or phone'}
                     className={`w-full rounded-xl px-3.5 py-2.5 text-sm outline-none transition ${inputCls}`}
                   />
                 </div>
@@ -920,78 +1050,126 @@ export const AdminDashboardPage: React.FC = () => {
                   />
                 </div>
               </>
-            ) : (
+            )}
+
+            {loginMode === 'admin_signup' && (
               <>
-                <div>
-                  <label className={`block text-[11px] font-bold uppercase tracking-wider mb-1 ${muted}`}>
-                    Phone Number
-                  </label>
-                  <div className="flex gap-2">
-                    <input
-                      type="tel"
-                      value={otpPhone}
-                      onChange={(e) => setOtpPhone(e.target.value)}
-                      placeholder="+966..."
-                      className={`flex-1 rounded-xl px-3.5 py-2.5 text-sm outline-none transition ${inputCls}`}
-                    />
-                    <button
-                      type="button"
-                      disabled={otpBusy || !otpPhone.trim()}
-                      onClick={handleSendAdminOtp}
-                      className="px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold whitespace-nowrap cursor-pointer disabled:opacity-50"
-                    >
-                      {otpBusy ? '...' : 'Send OTP'}
-                    </button>
-                  </div>
-                </div>
-                {loginMode === 'register' && (
-                  <>
-                    <div>
-                      <label className={`block text-[11px] font-bold uppercase tracking-wider mb-1 ${muted}`}>
-                        Admin Name
-                      </label>
-                      <input
-                        type="text"
-                        value={regName}
-                        onChange={(e) => setRegName(e.target.value)}
-                        placeholder="Admin name"
-                        className={`w-full rounded-xl px-3.5 py-2.5 text-sm outline-none transition ${inputCls}`}
-                      />
-                    </div>
-                    <div>
-                      <label className={`block text-[11px] font-bold uppercase tracking-wider mb-1 ${muted}`}>
-                        Password (optional)
-                      </label>
-                      <input
-                        type="password"
-                        value={regPass}
-                        onChange={(e) => setRegPass(e.target.value)}
-                        placeholder="Optional password"
-                        className={`w-full rounded-xl px-3.5 py-2.5 text-sm outline-none transition ${inputCls}`}
-                      />
-                    </div>
-                  </>
-                )}
-                <div>
-                  <label className={`block text-[11px] font-bold uppercase tracking-wider mb-1 ${muted}`}>
-                    6-Digit OTP
-                  </label>
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    maxLength={6}
-                    value={otpCode}
-                    onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                    placeholder="••••••"
-                    className={`w-full rounded-xl px-3.5 py-2.5 text-sm font-mono tracking-[0.3em] outline-none transition ${inputCls}`}
-                  />
-                </div>
+                <input
+                  type="text"
+                  value={regName}
+                  onChange={(e) => setRegName(e.target.value)}
+                  placeholder="Full name *"
+                  className={`w-full rounded-xl px-3.5 py-2.5 text-sm outline-none transition ${inputCls}`}
+                />
+                <input
+                  type="email"
+                  value={regEmail}
+                  onChange={(e) => setRegEmail(e.target.value)}
+                  placeholder="Email (or enter phone below)"
+                  className={`w-full rounded-xl px-3.5 py-2.5 text-sm outline-none transition ${inputCls}`}
+                />
+                <input
+                  type="tel"
+                  value={regPhone}
+                  onChange={(e) => setRegPhone(e.target.value)}
+                  placeholder="Phone number (optional if email given)"
+                  className={`w-full rounded-xl px-3.5 py-2.5 text-sm outline-none transition ${inputCls}`}
+                />
+                <input
+                  type="password"
+                  value={regPass}
+                  onChange={(e) => setRegPass(e.target.value)}
+                  placeholder="Password (min 6 chars) *"
+                  className={`w-full rounded-xl px-3.5 py-2.5 text-sm outline-none transition ${inputCls}`}
+                />
+                <input
+                  type="password"
+                  value={regConfirmPass}
+                  onChange={(e) => setRegConfirmPass(e.target.value)}
+                  placeholder="Confirm password *"
+                  className={`w-full rounded-xl px-3.5 py-2.5 text-sm outline-none transition ${inputCls}`}
+                />
               </>
             )}
 
-            {otpSentHint && (
+            {loginMode === 'team_signup' && (
+              <>
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    type="text"
+                    value={regName}
+                    onChange={(e) => setRegName(e.target.value)}
+                    placeholder="Full name *"
+                    className={`w-full rounded-xl px-3 py-2 text-xs outline-none transition ${inputCls}`}
+                  />
+                  <input
+                    type="tel"
+                    value={regPhone}
+                    onChange={(e) => setRegPhone(e.target.value)}
+                    placeholder="Phone *"
+                    className={`w-full rounded-xl px-3 py-2 text-xs outline-none transition ${inputCls}`}
+                  />
+                </div>
+                <select
+                  value={teamRole}
+                  onChange={(e) => setTeamRole(e.target.value as 'agent' | 'support' | 'management')}
+                  className={`w-full rounded-xl px-3 py-2 text-xs outline-none transition ${inputCls}`}
+                >
+                  <option value="agent">Agent</option>
+                  <option value="support">Support</option>
+                  <option value="management">Management</option>
+                </select>
+                <div className="grid grid-cols-3 gap-2">
+                  <input
+                    type="text"
+                    value={teamCountry}
+                    onChange={(e) => setTeamCountry(e.target.value)}
+                    placeholder="Country *"
+                    className={`w-full rounded-xl px-3 py-2 text-xs outline-none transition ${inputCls}`}
+                  />
+                  <input
+                    type="text"
+                    value={teamHometown}
+                    onChange={(e) => setTeamHometown(e.target.value)}
+                    placeholder="Hometown *"
+                    className={`w-full rounded-xl px-3 py-2 text-xs outline-none transition ${inputCls}`}
+                  />
+                  <input
+                    type="text"
+                    value={teamTribe}
+                    onChange={(e) => setTeamTribe(e.target.value)}
+                    placeholder="Tribe *"
+                    className={`w-full rounded-xl px-3 py-2 text-xs outline-none transition ${inputCls}`}
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    type="password"
+                    value={regPass}
+                    onChange={(e) => setRegPass(e.target.value)}
+                    placeholder="Password *"
+                    className={`w-full rounded-xl px-3 py-2 text-xs outline-none transition ${inputCls}`}
+                  />
+                  <input
+                    type="password"
+                    value={regConfirmPass}
+                    onChange={(e) => setRegConfirmPass(e.target.value)}
+                    placeholder="Confirm *"
+                    className={`w-full rounded-xl px-3 py-2 text-xs outline-none transition ${inputCls}`}
+                  />
+                </div>
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => setTeamProfileFile(e.target.files?.[0] || null)}
+                  className={`w-full text-[11px] ${muted}`}
+                />
+              </>
+            )}
+
+            {loginNotice && (
               <p className="text-xs font-medium text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 rounded-xl px-3 py-2">
-                {otpSentHint}
+                {loginNotice}
               </p>
             )}
             {loginError && (
@@ -1005,7 +1183,11 @@ export const AdminDashboardPage: React.FC = () => {
               className="w-full py-2.5 rounded-xl bg-[#007AFF] hover:bg-[#0066D6] text-white font-bold text-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
             >
               {loginBusy && <Loader2 className="w-4 h-4 animate-spin" />}
-              {loginMode === 'register' ? 'Register Admin' : 'Sign In'}
+              {loginMode === 'admin_signup'
+                ? 'Create Admin Account'
+                : loginMode === 'team_signup'
+                  ? 'Submit Team Application'
+                  : 'Sign In'}
             </button>
           </form>
 
@@ -1021,9 +1203,56 @@ export const AdminDashboardPage: React.FC = () => {
     )
   }
 
+  // Team Member Portal (agent / support / management)
+  if (jwtRole && ['agent', 'support', 'management'].includes(String(jwtRole).toLowerCase())) {
+    const member = teamProfile || auth.user
+    const avatar = normalizeImageUrl(member?.profile_image)
+    return (
+      <div className={`min-h-screen flex items-center justify-center p-4 ${surface}`}>
+        <div className={`w-full max-w-md rounded-3xl p-6 space-y-4 ${card}`}>
+          <div className="flex items-center gap-3">
+            {avatar ? (
+              <img src={avatar} alt={member?.name} className="w-14 h-14 rounded-2xl object-cover" />
+            ) : (
+              <div className="w-14 h-14 rounded-2xl bg-[#007AFF] text-white flex items-center justify-center text-xl font-black">
+                {String(member?.name || 'T').charAt(0).toUpperCase()}
+              </div>
+            )}
+            <div className="min-w-0">
+              <div className="text-base font-black truncate">{member?.name || 'Team Member'}</div>
+              <div className={`text-xs font-mono ${muted}`}>{member?.team_uid || '—'}</div>
+              <span className="inline-block mt-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-emerald-500/15 text-emerald-500">
+                {member?.role || jwtRole} · {member?.approval_status || 'approved'}
+              </span>
+            </div>
+          </div>
+
+          <div className={`rounded-2xl p-3.5 space-y-1.5 text-xs ${isDark ? 'bg-white/5' : 'bg-slate-50'}`}>
+            <div className="flex justify-between"><span className={muted}>Phone</span><span className="font-bold">{member?.phone_number || '—'}</span></div>
+            <div className="flex justify-between"><span className={muted}>Country</span><span className="font-bold">{member?.country || '—'}</span></div>
+            <div className="flex justify-between"><span className={muted}>Hometown</span><span className="font-bold">{member?.home_town || '—'}</span></div>
+            <div className="flex justify-between"><span className={muted}>Tribe</span><span className="font-bold">{member?.tribe || '—'}</span></div>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleSignOut}
+            className="w-full py-2.5 rounded-xl bg-rose-500/15 text-rose-500 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+          >
+            <LogOut className="w-4 h-4" />
+            Sign Out
+          </button>
+        </div>
+      </div>
+    )
+  }
+
+  const pendingTeamCount = teamMembers.filter((m) => String(m.approval_status || '').toLowerCase() === 'pending').length
+
   const navItems: { id: AdminTab; label: string; icon: React.ReactNode; badge?: number }[] = [
     { id: 'overview', label: 'Overview', icon: <LayoutDashboard className="w-4 h-4" /> },
     { id: 'users', label: 'Users', icon: <Users className="w-4 h-4" />, badge: users.length || undefined },
+    { id: 'team', label: 'Team', icon: <Shield className="w-4 h-4" />, badge: pendingTeamCount || undefined },
     {
       id: 'reports',
       label: 'Reports',
@@ -2127,6 +2356,167 @@ export const AdminDashboardPage: React.FC = () => {
                         <tr>
                           <td colSpan={7} className={`px-4 py-10 text-center ${muted}`}>
                             No {bankFilterCoinType} coin generation entries yet.
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          )
+        })()}
+
+        {/* Team Management (Agent, Support, Management) */}
+        {tab === 'team' && (() => {
+          const filteredTeam = teamMembers.filter((m) => {
+            if (teamFilterRole !== 'all' && String(m.role || '').toLowerCase() !== teamFilterRole) return false
+            if (teamFilterStatus !== 'all' && String(m.approval_status || '').toLowerCase() !== teamFilterStatus) return false
+            return true
+          })
+          return (
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  {(['all', 'agent', 'support', 'management'] as const).map((r) => (
+                    <button
+                      key={r}
+                      type="button"
+                      onClick={() => setTeamFilterRole(r)}
+                      className={`px-3 py-1.5 rounded-full text-[11px] font-bold capitalize cursor-pointer ${
+                        teamFilterRole === r
+                          ? 'bg-[#007AFF] text-white'
+                          : isDark ? 'bg-white/10 text-slate-300' : 'bg-slate-200 text-slate-700'
+                      }`}
+                    >
+                      {r}
+                    </button>
+                  ))}
+                  <span className={`mx-1 text-xs ${muted}`}>|</span>
+                  {(['all', 'pending', 'approved', 'rejected'] as const).map((st) => (
+                    <button
+                      key={st}
+                      type="button"
+                      onClick={() => setTeamFilterStatus(st)}
+                      className={`px-3 py-1.5 rounded-full text-[11px] font-bold capitalize cursor-pointer ${
+                        teamFilterStatus === st
+                          ? st === 'pending'
+                            ? 'bg-amber-500 text-white'
+                            : st === 'approved'
+                              ? 'bg-emerald-500 text-white'
+                              : st === 'rejected'
+                                ? 'bg-rose-500 text-white'
+                                : 'bg-[#007AFF] text-white'
+                          : isDark ? 'bg-white/10 text-slate-300' : 'bg-slate-200 text-slate-700'
+                      }`}
+                    >
+                      {st}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={loadTeamMembers}
+                  disabled={teamLoading}
+                  className="px-3 py-1.5 rounded-xl bg-[#007AFF]/15 text-[#007AFF] text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${teamLoading ? 'animate-spin' : ''}`} />
+                  Refresh
+                </button>
+              </div>
+
+              <div className={`rounded-2xl overflow-hidden ${card}`}>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className={isDark ? 'bg-white/5 text-slate-400' : 'bg-slate-50 text-slate-500'}>
+                      <tr>
+                        <th className="px-4 py-3 font-bold">Member</th>
+                        <th className="px-4 py-3 font-bold">Role</th>
+                        <th className="px-4 py-3 font-bold">Location / Tribe</th>
+                        <th className="px-4 py-3 font-bold">Status</th>
+                        <th className="px-4 py-3 font-bold text-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-black/5 dark:divide-white/10">
+                      {filteredTeam.map((m) => {
+                        const avatar = normalizeImageUrl(m.profile_image)
+                        const status = String(m.approval_status || 'pending').toLowerCase()
+                        return (
+                          <tr key={m.id || m.team_uid} className={isDark ? 'hover:bg-white/5' : 'hover:bg-slate-50'}>
+                            <td className="px-4 py-3">
+                              <div className="flex items-center gap-2.5">
+                                {avatar ? (
+                                  <img src={avatar} alt="" className="w-8 h-8 rounded-full object-cover shrink-0" />
+                                ) : (
+                                  <div className="w-8 h-8 rounded-full bg-[#007AFF]/15 text-[#007AFF] flex items-center justify-center font-bold shrink-0">
+                                    {String(m.name || 'T').charAt(0).toUpperCase()}
+                                  </div>
+                                )}
+                                <div>
+                                  <div className="font-bold">{m.name}</div>
+                                  <div className={`text-[10px] font-mono ${muted}`}>
+                                    {m.team_uid} · {m.phone_number}
+                                  </div>
+                                </div>
+                              </div>
+                            </td>
+                            <td className="px-4 py-3 capitalize font-semibold">{m.role}</td>
+                            <td className={`px-4 py-3 ${muted}`}>
+                              {m.country || '—'} · {m.home_town || '—'} · {m.tribe || '—'}
+                            </td>
+                            <td className="px-4 py-3">
+                              <span
+                                className={`px-2 py-0.5 rounded-full text-[10px] font-bold capitalize ${
+                                  status === 'approved'
+                                    ? 'bg-emerald-500/15 text-emerald-500'
+                                    : status === 'rejected'
+                                      ? 'bg-rose-500/15 text-rose-500'
+                                      : 'bg-amber-500/15 text-amber-500'
+                                }`}
+                              >
+                                {status}
+                              </span>
+                              {m.rejection_reason && (
+                                <div className="text-[10px] text-rose-400 mt-0.5">{m.rejection_reason}</div>
+                              )}
+                            </td>
+                            <td className="px-4 py-3">
+                              <div className="flex items-center justify-end gap-1.5">
+                                {status !== 'approved' && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleApproveTeam(m.id, m.name)}
+                                    className="px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-500 font-bold text-[11px] cursor-pointer"
+                                  >
+                                    Approve
+                                  </button>
+                                )}
+                                {status !== 'rejected' && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleRejectTeam(m.id, m.name)}
+                                    className="px-2.5 py-1 rounded-lg bg-amber-500/15 text-amber-500 font-bold text-[11px] cursor-pointer"
+                                  >
+                                    Reject
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteTeam(m.id, m.name)}
+                                  className="p-1.5 rounded-lg bg-rose-500/15 text-rose-500 cursor-pointer"
+                                  title="Delete team member"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        )
+                      })}
+                      {filteredTeam.length === 0 && (
+                        <tr>
+                          <td colSpan={5} className={`px-4 py-10 text-center ${muted}`}>
+                            No team members found.
                           </td>
                         </tr>
                       )}
