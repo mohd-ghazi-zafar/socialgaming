@@ -28,11 +28,11 @@ import {
   Maximize2,
   PictureInPicture2,
   Settings,
-  Trash2,
   KeyRound,
   Copy,
   Armchair,
   Eraser,
+  MoreVertical,
 } from 'lucide-react'
 import { RoomGames } from '../games/RoomGames'
 import {
@@ -186,8 +186,8 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
   const [isSeatPickerOpen, setIsSeatPickerOpen] = useState(false)
   const [seatsToAdd, setSeatsToAdd] = useState(2)
   const [isAddingSeats, setIsAddingSeats] = useState(false)
-  const [confirmDeleteRoom, setConfirmDeleteRoom] = useState(false)
   const [confirmKickSeat, setConfirmKickSeat] = useState(false)
+  const [isLeaveConfirmOpen, setIsLeaveConfirmOpen] = useState(false)
   const [mutedMemberIds, setMutedMemberIds] = useState<Set<number>>(new Set())
   const [leaderMemberIds, setLeaderMemberIds] = useState<Set<number>>(new Set())
   const [activeMsgMenu, setActiveMsgMenu] = useState<string | null>(null)
@@ -1518,15 +1518,28 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                   </div>
                 </div>
 
-                {/* Right: Listener Count + Join Button */}
-                <div className="flex flex-col items-end gap-1.5 shrink-0 ml-2">
-                  <div className="neu-inset flex items-center gap-1 text-[var(--accent)] font-bold text-xs px-2.5 py-0.5 rounded-full">
-                    <Volume2 className="w-3 h-3 animate-pulse" />
-                    <span>{room.listenersCount}</span>
+                {/* Right: Listener Count + Join Button + More Menu */}
+                <div className="flex items-center gap-1.5 shrink-0 ml-2">
+                  <div className="flex flex-col items-end gap-1.5">
+                    <div className="neu-inset flex items-center gap-1 text-[var(--accent)] font-bold text-xs px-2.5 py-0.5 rounded-full">
+                      <Volume2 className="w-3 h-3 animate-pulse" />
+                      <span>{room.listenersCount}</span>
+                    </div>
+                    <span className="px-3.5 py-1 rounded-full bg-emerald-500 text-white text-[10.5px] font-black shadow-xs">
+                      Join
+                    </span>
                   </div>
-                  <span className="px-3.5 py-1 rounded-full bg-emerald-500 text-white text-[10.5px] font-black shadow-xs">
-                    Join
-                  </span>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      setManagingRoom(room)
+                    }}
+                    aria-label="Room options"
+                    className="w-7 h-7 rounded-full flex items-center justify-center text-[var(--text-muted)] hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer transition-colors"
+                  >
+                    <MoreVertical className="w-4 h-4" />
+                  </button>
                 </div>
               </div>
             )
@@ -1831,38 +1844,35 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                 <button
                   type="button"
                   onClick={() => {
-                    setConfirmDeleteRoom(false)
                     setIsRoomSettingsOpen(true)
+                    const token = getAuthToken()
+                    if (
+                      token &&
+                      activeRoom.id.startsWith('ROOM-') &&
+                      (activeRoom.isMine || (myId !== 0 && leaderMemberIds.has(myId)))
+                    ) {
+                      getRoomPasswordApi(activeRoom.id, token)
+                        .then((res: any) => {
+                          const code = res?.data?.room_password || null
+                          setRoomPinCode(code)
+                          if (res?.data?.has_password) {
+                            setActiveRoom((prev) => (prev ? { ...prev, isLocked: true } : prev))
+                          }
+                        })
+                        .catch(() => {})
+                    }
                   }}
-                  className="neu-btn w-9 h-9 rounded-full flex items-center justify-center text-[var(--text-primary)] cursor-pointer shrink-0"
+                  className="neu-btn w-9 h-9 rounded-full flex items-center justify-center text-[var(--text-primary)] cursor-pointer shrink-0 relative"
                   title="Room Settings"
                 >
                   <Settings className="w-4 h-4 stroke-[2.25]" />
+                  {activeRoom.isLocked && (
+                    <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-amber-500 ring-2 ring-[var(--bg-primary)]" />
+                  )}
                 </button>
                 <button
                   type="button"
-                  onClick={async () => {
-                    const roomId = activeRoom.id
-                    const token = getAuthToken()
-                    sessionStorage.removeItem('open_room_uid')
-                    try {
-                      localStorage.removeItem(`uada_room_seats_${roomId}`)
-                    } catch { }
-                    leaveLiveRoom(roomId)
-                    setSeats((prev) =>
-                      prev.map((s) =>
-                        (s.userId === myId && myId !== 0) || s.name === myName
-                          ? { seatNumber: s.seatNumber, isLocked: s.isLocked }
-                          : s
-                      )
-                    )
-                    setActiveRoom(null)
-                    showToast('Left room')
-                    if (token && roomId.startsWith('ROOM-')) {
-                      await kickMemberFromSeatApi(roomId, myId, token).catch(() => { })
-                      await removeRoomMemberApi(roomId, myId, token).catch(() => { })
-                    }
-                  }}
+                  onClick={() => setIsLeaveConfirmOpen(true)}
                   className="neu-btn w-9 h-9 rounded-full flex items-center justify-center text-rose-500 cursor-pointer shrink-0"
                   title="Leave Room"
                 >
@@ -2847,10 +2857,7 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
           {isRoomSettingsOpen && (
             <div
               className="fixed inset-0 z-[105] bg-black/55 backdrop-blur-[2px] flex items-end justify-center animate-fade-in"
-              onClick={() => {
-                setConfirmDeleteRoom(false)
-                setIsRoomSettingsOpen(false)
-              }}
+              onClick={() => setIsRoomSettingsOpen(false)}
             >
               <div
                 onClick={(e) => e.stopPropagation()}
@@ -2864,10 +2871,7 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                   </div>
                   <button
                     type="button"
-                    onClick={() => {
-                      setConfirmDeleteRoom(false)
-                      setIsRoomSettingsOpen(false)
-                    }}
+                    onClick={() => setIsRoomSettingsOpen(false)}
                     className="w-8 h-8 rounded-full bg-black/5 dark:bg-white/10 flex items-center justify-center text-[var(--text-muted)] cursor-pointer"
                   >
                     <X className="w-4 h-4" />
@@ -2910,10 +2914,25 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                       }}
                       className="flex flex-col items-center gap-1.5 cursor-pointer active:scale-95 transition-transform"
                     >
-                      <span className={`w-12 h-12 rounded-2xl flex items-center justify-center ${isDark ? 'bg-amber-500/20 text-amber-300' : 'bg-amber-50 text-amber-600'}`}>
+                      <span
+                        className={`relative w-12 h-12 rounded-2xl flex items-center justify-center ${
+                          activeRoom.isLocked || roomPinCode
+                            ? isDark
+                              ? 'bg-amber-500/30 text-amber-300 ring-1 ring-amber-400/50'
+                              : 'bg-amber-100 text-amber-700 ring-1 ring-amber-300'
+                            : isDark
+                            ? 'bg-amber-500/20 text-amber-300'
+                            : 'bg-amber-50 text-amber-600'
+                        }`}
+                      >
                         <KeyRound className="w-5 h-5" />
+                        {(activeRoom.isLocked || roomPinCode) && (
+                          <span className="absolute -top-0.5 -right-0.5 w-3 h-3 rounded-full bg-rose-500 ring-2 ring-[var(--bg-primary)]" />
+                        )}
                       </span>
-                      <span className="text-[11px] font-semibold text-center leading-tight">Room PIN</span>
+                      <span className="text-[11px] font-semibold text-center leading-tight">
+                        {activeRoom.isLocked || roomPinCode ? 'Locked' : 'Room PIN'}
+                      </span>
                     </button>
                   )}
 
@@ -2964,58 +2983,69 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                     <span className="text-[11px] font-semibold text-center leading-tight">Clear Chat</span>
                   </button>
                 </div>
+              </div>
+            </div>
+          )}
 
-                {/* Owner Destructive Action (2-step confirm) */}
-                {activeRoom.isMine && (
-                  !confirmDeleteRoom ? (
-                    <button
-                      type="button"
-                      onClick={() => setConfirmDeleteRoom(true)}
-                      className={`w-full py-3 rounded-2xl border text-[13px] font-semibold flex items-center justify-center gap-2 cursor-pointer transition-colors ${
-                        isDark
-                          ? 'bg-rose-500/15 border-rose-500/30 text-rose-400 hover:bg-rose-500/20'
-                          : 'bg-rose-50 border-rose-200 text-rose-600 hover:bg-rose-100'
-                      }`}
-                    >
-                      <Trash2 className="w-4 h-4" />
-                      <span>Delete Room</span>
-                    </button>
-                  ) : (
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setConfirmDeleteRoom(false)}
-                        className={`flex-1 py-3 rounded-2xl border text-[13px] font-semibold cursor-pointer ${
-                          isDark
-                            ? 'bg-white/10 border-white/15 text-white'
-                            : 'bg-slate-100 border-slate-200 text-slate-700'
-                        }`}
-                      >
-                        Cancel
-                      </button>
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          const roomId = activeRoom.id
-                          const token = getAuthToken()
-                          if (token && roomId.startsWith('ROOM-')) {
-                            await deleteRoomApi(roomId, token).catch(() => {})
-                          }
-                          leaveLiveRoom(roomId)
-                          sessionStorage.removeItem('open_room_uid')
-                          setRooms((prev) => prev.filter((r) => r.id !== roomId))
-                          setConfirmDeleteRoom(false)
-                          setIsRoomSettingsOpen(false)
-                          setActiveRoom(null)
-                          showToast('Room deleted')
-                        }}
-                        className="flex-1 py-3 rounded-2xl bg-rose-500 hover:bg-rose-600 text-white text-[13px] font-semibold cursor-pointer"
-                      >
-                        Confirm Delete
-                      </button>
-                    </div>
-                  )
-                )}
+          {/* Leave Room Confirmation Modal */}
+          {isLeaveConfirmOpen && (
+            <div
+              className="fixed inset-0 z-[120] bg-black/60 backdrop-blur-[2px] flex items-center justify-center p-4 animate-fade-in"
+              onClick={() => setIsLeaveConfirmOpen(false)}
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="w-full max-w-[330px] bg-[var(--bg-primary)] text-[var(--text-primary)] rounded-3xl p-5 shadow-2xl border border-black/10 dark:border-white/10 text-center"
+              >
+                <div className={`w-12 h-12 rounded-full mx-auto mb-3 flex items-center justify-center ${isDark ? 'bg-rose-500/20 text-rose-400' : 'bg-rose-50 text-rose-500'}`}>
+                  <Power className="w-5 h-5 stroke-[2.5]" />
+                </div>
+                <h3 className="text-[16px] font-black">Leave Room?</h3>
+                <p className="text-xs text-[var(--text-muted)] mt-1 mb-5">
+                  Are you sure you want to leave <span className="font-semibold text-[var(--text-primary)]">{activeRoom.title}</span>?
+                </p>
+                <div className="flex items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setIsLeaveConfirmOpen(false)}
+                    className={`flex-1 py-2.5 rounded-2xl border text-[13px] font-semibold cursor-pointer ${
+                      isDark
+                        ? 'bg-white/10 border-white/15 text-white hover:bg-white/15'
+                        : 'bg-slate-100 border-slate-200 text-slate-700 hover:bg-slate-200'
+                    }`}
+                  >
+                    Stay
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const roomId = activeRoom.id
+                      const token = getAuthToken()
+                      setIsLeaveConfirmOpen(false)
+                      sessionStorage.removeItem('open_room_uid')
+                      try {
+                        localStorage.removeItem(`uada_room_seats_${roomId}`)
+                      } catch { }
+                      leaveLiveRoom(roomId)
+                      setSeats((prev) =>
+                        prev.map((s) =>
+                          (s.userId === myId && myId !== 0) || s.name === myName
+                            ? { seatNumber: s.seatNumber, isLocked: s.isLocked }
+                            : s
+                        )
+                      )
+                      setActiveRoom(null)
+                      showToast('Left room')
+                      if (token && roomId.startsWith('ROOM-')) {
+                        await kickMemberFromSeatApi(roomId, myId, token).catch(() => { })
+                        await removeRoomMemberApi(roomId, myId, token).catch(() => { })
+                      }
+                    }}
+                    className="flex-1 py-2.5 rounded-2xl bg-rose-500 hover:bg-rose-600 text-white text-[13px] font-semibold cursor-pointer"
+                  >
+                    Leave
+                  </button>
+                </div>
               </div>
             </div>
           )}
@@ -3090,6 +3120,12 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                         const res: any = await generateRoomPasswordApi(activeRoom.id, token)
                         const code = res?.data?.room_password || null
                         setRoomPinCode(code)
+                        if (code) {
+                          setActiveRoom((prev) => (prev ? { ...prev, isLocked: true } : prev))
+                          setRooms((prev) =>
+                            prev.map((r) => (r.id === activeRoom.id ? { ...r, isLocked: true } : r))
+                          )
+                        }
                         showToast('New 6-digit PIN generated')
                       } catch (err: any) {
                         showToast(err?.message || 'Could not generate PIN')
