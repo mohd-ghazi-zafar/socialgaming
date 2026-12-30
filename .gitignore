@@ -20,3 +20,6 @@ Thumbs.db
 # Android APKs
 *.apk
 base.apk
+
+# Decompiled reference source
+recovered-src/

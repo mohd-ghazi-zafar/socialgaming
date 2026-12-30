@@ -27,6 +27,12 @@ import {
   VideoOff,
   Maximize2,
   PictureInPicture2,
+  Settings,
+  Trash2,
+  KeyRound,
+  Copy,
+  Armchair,
+  Eraser,
 } from 'lucide-react'
 import { RoomGames } from '../games/RoomGames'
 import {
@@ -58,6 +64,8 @@ import {
   pinRoomMessageApi,
   removeRoomMessageApi,
   resolveRoomVideoApi,
+  generateRoomPasswordApi,
+  getRoomPasswordApi,
 } from '../services/api'
 import {
   getChatSocket,
@@ -109,6 +117,7 @@ interface SeatMember {
   isMuted?: boolean
   isSpeaking?: boolean
   isLocked?: boolean
+  role?: 'owner' | 'leader' | 'member'
 }
 
 interface RoomChatMessage {
@@ -170,6 +179,17 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
   const [selectedSeatForMod, setSelectedSeatForMod] = useState<SeatMember | null>(null)
   const [isMembersModalOpen, setIsMembersModalOpen] = useState(false)
   const [memberSearch, setMemberSearch] = useState('')
+  const [isRoomSettingsOpen, setIsRoomSettingsOpen] = useState(false)
+  const [isPinModalOpen, setIsPinModalOpen] = useState(false)
+  const [roomPinCode, setRoomPinCode] = useState<string | null>(null)
+  const [isPinLoading, setIsPinLoading] = useState(false)
+  const [isSeatPickerOpen, setIsSeatPickerOpen] = useState(false)
+  const [seatsToAdd, setSeatsToAdd] = useState(2)
+  const [isAddingSeats, setIsAddingSeats] = useState(false)
+  const [confirmDeleteRoom, setConfirmDeleteRoom] = useState(false)
+  const [confirmKickSeat, setConfirmKickSeat] = useState(false)
+  const [mutedMemberIds, setMutedMemberIds] = useState<Set<number>>(new Set())
+  const [leaderMemberIds, setLeaderMemberIds] = useState<Set<number>>(new Set())
   const [activeMsgMenu, setActiveMsgMenu] = useState<string | null>(null)
   const msgHoldTimerRef = useRef<number | null>(null)
   const [managingRoom, setManagingRoom] = useState<DynamicVoiceRoom | null>(null)
@@ -619,6 +639,15 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
           const mutedMembersArr: string[] = Array.isArray(stageRoom?.muted_members)
             ? stageRoom.muted_members.map(String)
             : []
+          setMutedMemberIds(new Set(mutedMembersArr.map(Number).filter((n) => Number.isFinite(n) && n > 0)))
+          const leaderIdsFromStage = new Set<number>()
+          stageSeats.forEach((st: any) => {
+            const uid = Number(st?.user_id || 0)
+            if (uid > 0 && st?.group_role === 'group_leader') {
+              leaderIdsFromStage.add(uid)
+            }
+          })
+          setLeaderMemberIds(leaderIdsFromStage)
 
           try {
             localStorage.setItem(
@@ -667,6 +696,7 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                     (uid === Number(myId) && myId !== 0 ? currentUser?.profile_image : null)
                   ),
                   isHost: isActualHost || match.group_role === 'group_leader',
+                  role: isActualHost ? 'owner' : match.group_role === 'group_leader' ? 'leader' : 'member',
                   isLocked: seatLocked,
                   isMuted:
                     uid === Number(myId) && myId !== 0
@@ -749,6 +779,15 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
           const mutedMembersArr: string[] = Array.isArray(stageRoom?.muted_members)
             ? stageRoom.muted_members.map(String)
             : []
+          setMutedMemberIds(new Set(mutedMembersArr.map(Number).filter((n) => Number.isFinite(n) && n > 0)))
+          const leaderIdsFromStage = new Set<number>()
+          stageSeats.forEach((st: any) => {
+            const uid = Number(st?.user_id || 0)
+            if (uid > 0 && st?.group_role === 'group_leader') {
+              leaderIdsFromStage.add(uid)
+            }
+          })
+          setLeaderMemberIds(leaderIdsFromStage)
 
           try {
             localStorage.setItem(
@@ -930,9 +969,12 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
     showToast('Room created & live! 🎙️')
   }
 
-  // Take or leave a mic seat (or open Host Seat Moderation Sheet)
+  // Take or leave a mic seat (or open Host / Leader Seat Moderation Sheet)
   const handleSeatClick = (seat: SeatMember) => {
-    if (activeRoom?.isMine && !seat.isHost) {
+    const canModerate = Boolean(activeRoom?.isMine || (myId !== 0 && leaderMemberIds.has(myId)))
+    const isTargetOwner = seat.role === 'owner' || (Boolean(seat.isHost) && seat.role !== 'leader')
+    if (canModerate && !isTargetOwner) {
+      setConfirmKickSeat(false)
       setSelectedSeatForMod(seat)
       return
     }
@@ -1785,35 +1827,48 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                 {activeRoom.title}
               </span>
 
-              <button
-                type="button"
-                onClick={async () => {
-                  const roomId = activeRoom.id
-                  const token = getAuthToken()
-                  sessionStorage.removeItem('open_room_uid')
-                  try {
-                    localStorage.removeItem(`uada_room_seats_${roomId}`)
-                  } catch { }
-                  leaveLiveRoom(roomId)
-                  setSeats((prev) =>
-                    prev.map((s) =>
-                      (s.userId === myId && myId !== 0) || s.name === myName
-                        ? { seatNumber: s.seatNumber, isLocked: s.isLocked }
-                        : s
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConfirmDeleteRoom(false)
+                    setIsRoomSettingsOpen(true)
+                  }}
+                  className="neu-btn w-9 h-9 rounded-full flex items-center justify-center text-[var(--text-primary)] cursor-pointer shrink-0"
+                  title="Room Settings"
+                >
+                  <Settings className="w-4 h-4 stroke-[2.25]" />
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const roomId = activeRoom.id
+                    const token = getAuthToken()
+                    sessionStorage.removeItem('open_room_uid')
+                    try {
+                      localStorage.removeItem(`uada_room_seats_${roomId}`)
+                    } catch { }
+                    leaveLiveRoom(roomId)
+                    setSeats((prev) =>
+                      prev.map((s) =>
+                        (s.userId === myId && myId !== 0) || s.name === myName
+                          ? { seatNumber: s.seatNumber, isLocked: s.isLocked }
+                          : s
+                      )
                     )
-                  )
-                  setActiveRoom(null)
-                  showToast('Left room')
-                  if (token && roomId.startsWith('ROOM-')) {
-                    await kickMemberFromSeatApi(roomId, myId, token).catch(() => { })
-                    await removeRoomMemberApi(roomId, myId, token).catch(() => { })
-                  }
-                }}
-                className="neu-btn w-9 h-9 rounded-full flex items-center justify-center text-rose-500 cursor-pointer shrink-0"
-                title="Leave Room"
-              >
-                <Power className="w-4 h-4 stroke-[2.5]" />
-              </button>
+                    setActiveRoom(null)
+                    showToast('Left room')
+                    if (token && roomId.startsWith('ROOM-')) {
+                      await kickMemberFromSeatApi(roomId, myId, token).catch(() => { })
+                      await removeRoomMemberApi(roomId, myId, token).catch(() => { })
+                    }
+                  }}
+                  className="neu-btn w-9 h-9 rounded-full flex items-center justify-center text-rose-500 cursor-pointer shrink-0"
+                  title="Leave Room"
+                >
+                  <Power className="w-4 h-4 stroke-[2.5]" />
+                </button>
+              </div>
             </div>
           </div>
 
@@ -2394,9 +2449,36 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                       </div>
                     )}
                     <div className="min-w-0">
-                      <h3 className="text-[15px] font-bold tracking-tight truncate">
-                        {selectedSeatForMod.name || `Seat #${selectedSeatForMod.seatNumber}`}
-                      </h3>
+                      <div className="flex items-center gap-1.5">
+                        <h3 className="text-[15px] font-bold tracking-tight truncate">
+                          {selectedSeatForMod.name || `Seat #${selectedSeatForMod.seatNumber}`}
+                        </h3>
+                        {selectedSeatForMod.userId && (
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
+                              selectedSeatForMod.role === 'owner'
+                                ? isDark
+                                  ? 'bg-amber-500/20 text-amber-300'
+                                  : 'bg-amber-100 text-amber-700'
+                                : selectedSeatForMod.role === 'leader' ||
+                                  leaderMemberIds.has(selectedSeatForMod.userId)
+                                ? isDark
+                                  ? 'bg-indigo-500/20 text-indigo-300'
+                                  : 'bg-indigo-100 text-indigo-700'
+                                : isDark
+                                ? 'bg-white/10 text-white/70'
+                                : 'bg-slate-100 text-slate-600'
+                            }`}
+                          >
+                            {selectedSeatForMod.role === 'owner'
+                              ? 'Owner'
+                              : selectedSeatForMod.role === 'leader' ||
+                                leaderMemberIds.has(selectedSeatForMod.userId)
+                              ? 'Leader'
+                              : 'Member'}
+                          </span>
+                        )}
+                      </div>
                       <p className="text-xs text-[var(--text-muted)] flex items-center gap-1.5 mt-0.5">
                         <span>Seat #{selectedSeatForMod.seatNumber}</span>
                         <span>•</span>
@@ -2481,7 +2563,9 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                 {/* Symmetrical Quick Actions Grid */}
                 <div
                   className={`grid gap-2.5 ${
-                    selectedSeatForMod.userId ? 'grid-cols-3' : 'grid-cols-2'
+                    selectedSeatForMod.userId && activeRoom?.isMine
+                      ? 'grid-cols-3'
+                      : 'grid-cols-2'
                   }`}
                 >
                   {/* Lock / Unlock Seat */}
@@ -2542,21 +2626,36 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                       type="button"
                       onClick={() => {
                         const token = getAuthToken()
+                        const targetSeatNo = selectedSeatForMod.seatNumber
                         const wasMuted = Boolean(selectedSeatForMod.isMuted)
-                        if (token && activeRoom?.id) {
-                          const fn = wasMuted ? unmuteRoomSeatApi : muteRoomSeatApi
-                          fn(activeRoom.id, selectedSeatForMod.seatNumber, token).catch((err: any) => {
-                            setRoomDebugError(`${wasMuted ? 'Unmute' : 'Mute'} seat failed: ${err?.message || 'Unknown error'}`)
-                          })
-                        }
                         setSeats((prev) =>
                           prev.map((s) =>
-                            s.seatNumber === selectedSeatForMod.seatNumber
+                            s.seatNumber === targetSeatNo
                               ? { ...s, isMuted: !wasMuted }
                               : s
                           )
                         )
-                        showToast(wasMuted ? 'Seat unmuted' : 'Seat muted')
+                        if (token && activeRoom?.id) {
+                          const fn = wasMuted ? unmuteRoomSeatApi : muteRoomSeatApi
+                          fn(activeRoom.id, targetSeatNo, token)
+                            .then(() => {
+                              showToast(wasMuted ? 'Seat unmuted' : 'Seat muted')
+                            })
+                            .catch((err: any) => {
+                              setSeats((prev) =>
+                                prev.map((s) =>
+                                  s.seatNumber === targetSeatNo
+                                    ? { ...s, isMuted: wasMuted }
+                                    : s
+                                )
+                              )
+                              const msg = err?.message || 'Unknown error'
+                              setRoomDebugError(`${wasMuted ? 'Unmute' : 'Mute'} seat failed: ${msg}`)
+                              showToast(msg)
+                            })
+                        } else {
+                          showToast(wasMuted ? 'Seat unmuted' : 'Seat muted')
+                        }
                         setSelectedSeatForMod(null)
                       }}
                       className={`flex flex-col items-center justify-center gap-2 py-3.5 px-2 rounded-2xl border active:scale-[0.97] transition-all cursor-pointer ${
@@ -2635,71 +2734,453 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                         </span>
                       </button>
 
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const token = getAuthToken()
-                          if (token && activeRoom?.id && selectedSeatForMod.userId) {
-                            assignRoomGroupLeaderApi(activeRoom.id, selectedSeatForMod.userId, token)
-                              .then(() => {
-                                showToast(`${selectedSeatForMod.name} promoted to Leader`)
-                              })
-                              .catch((err: any) => {
-                                setRoomDebugError(`Make leader failed: ${err?.message || 'Unknown error'}`)
-                              })
-                          }
-                          setSelectedSeatForMod(null)
-                        }}
-                        className={`flex flex-col items-center justify-center gap-2 py-3.5 px-2 rounded-2xl border active:scale-[0.97] transition-all cursor-pointer ${
-                          isDark
-                            ? 'bg-white/[0.06] border-white/10 hover:bg-white/[0.1]'
-                            : 'bg-white border-slate-200/90 shadow-xs hover:bg-slate-50'
-                        }`}
-                      >
-                        <span className="w-10 h-10 rounded-full bg-amber-100 text-amber-600 flex items-center justify-center">
-                          <Crown className="w-[18px] h-[18px] stroke-[2.25]" />
-                        </span>
-                        <span className="text-[11.5px] font-semibold leading-tight text-center text-[var(--text-primary)]">
-                          Make Leader
-                        </span>
-                      </button>
+                      {activeRoom?.isMine && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const token = getAuthToken()
+                            const targetUid = selectedSeatForMod.userId
+                            if (token && activeRoom?.id && targetUid) {
+                              assignRoomGroupLeaderApi(activeRoom.id, targetUid, token)
+                                .then(() => {
+                                  setLeaderMemberIds((prev) => new Set([...prev, targetUid]))
+                                  setSeats((prev) =>
+                                    prev.map((s) =>
+                                      s.userId === targetUid ? { ...s, role: 'leader', isHost: true } : s
+                                    )
+                                  )
+                                  showToast(`${selectedSeatForMod.name} promoted to Leader`)
+                                })
+                                .catch((err: any) => {
+                                  const msg = err?.message || 'Unknown error'
+                                  setRoomDebugError(`Make leader failed: ${msg}`)
+                                  showToast(msg)
+                                })
+                            }
+                            setSelectedSeatForMod(null)
+                          }}
+                          className={`flex flex-col items-center justify-center gap-2 py-3.5 px-2 rounded-2xl border active:scale-[0.97] transition-all cursor-pointer ${
+                            isDark
+                              ? 'bg-white/[0.06] border-white/10 hover:bg-white/[0.1]'
+                              : 'bg-white border-slate-200/90 shadow-xs hover:bg-slate-50'
+                          }`}
+                        >
+                          <span className="w-10 h-10 rounded-full bg-amber-100 text-amber-600 flex items-center justify-center">
+                            <Crown className="w-[18px] h-[18px] stroke-[2.25]" />
+                          </span>
+                          <span className="text-[11.5px] font-semibold leading-tight text-center text-[var(--text-primary)]">
+                            {leaderMemberIds.has(selectedSeatForMod.userId) ? 'Leader' : 'Make Leader'}
+                          </span>
+                        </button>
+                      )}
                     </>
                   )}
                 </div>
 
-                {/* Destructive Action */}
+                {/* Destructive Action (2-step confirm) */}
                 {selectedSeatForMod.userId && (
+                  !confirmKickSeat ? (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmKickSeat(true)}
+                      className={`w-full mt-3.5 py-3 rounded-2xl border active:scale-[0.99] text-[13px] font-semibold flex items-center justify-center transition-all cursor-pointer ${
+                        isDark
+                          ? 'bg-rose-500/15 border-rose-500/30 text-rose-400 hover:bg-rose-500/20'
+                          : 'bg-rose-50 border-rose-200 text-rose-600 hover:bg-rose-100'
+                      }`}
+                    >
+                      Kick from Seat
+                    </button>
+                  ) : (
+                    <div className="mt-3.5 flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setConfirmKickSeat(false)}
+                        className={`flex-1 py-3 rounded-2xl border text-[13px] font-semibold cursor-pointer ${
+                          isDark
+                            ? 'bg-white/10 border-white/15 text-white'
+                            : 'bg-slate-100 border-slate-200 text-slate-700'
+                        }`}
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const token = getAuthToken()
+                          const targetUid = selectedSeatForMod.userId
+                          const targetSeatNo = selectedSeatForMod.seatNumber
+                          const targetName = selectedSeatForMod.name
+                          if (token && activeRoom?.id && targetUid) {
+                            kickMemberFromSeatApi(activeRoom.id, targetUid, token)
+                              .then(() => {
+                                setSeats((prev) =>
+                                  prev.map((s) =>
+                                    s.seatNumber === targetSeatNo
+                                      ? { seatNumber: s.seatNumber }
+                                      : s
+                                  )
+                                )
+                                showToast(`Removed ${targetName} from seat`)
+                              })
+                              .catch((err: any) => {
+                                const msg = err?.message || 'Unknown error'
+                                setRoomDebugError(`Kick failed: ${msg}`)
+                                showToast(msg)
+                              })
+                          }
+                          setConfirmKickSeat(false)
+                          setSelectedSeatForMod(null)
+                        }}
+                        className="flex-1 py-3 rounded-2xl bg-rose-500 hover:bg-rose-600 text-white text-[13px] font-semibold cursor-pointer"
+                      >
+                        Confirm Kick
+                      </button>
+                    </div>
+                  )
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Quick Room Settings Panel (4-column icon grid) */}
+          {isRoomSettingsOpen && (
+            <div
+              className="fixed inset-0 z-[105] bg-black/55 backdrop-blur-[2px] flex items-end justify-center animate-fade-in"
+              onClick={() => {
+                setConfirmDeleteRoom(false)
+                setIsRoomSettingsOpen(false)
+              }}
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="w-full max-w-[471px] bg-[var(--bg-primary)] text-[var(--text-primary)] rounded-t-[28px] px-5 pt-2.5 pb-6 shadow-[0_-10px_40px_rgba(0,0,0,0.2)] border-t border-black/5 dark:border-white/10 animate-slide-up"
+              >
+                <div className="w-10 h-1 rounded-full bg-black/15 dark:bg-white/20 mx-auto mb-4" />
+                <div className="flex items-center justify-between mb-4">
+                  <div className="min-w-0">
+                    <h3 className="text-[15px] font-black truncate">{activeRoom.title}</h3>
+                    <p className="text-[11px] font-mono text-[var(--text-muted)]">{activeRoom.id}</p>
+                  </div>
                   <button
                     type="button"
                     onClick={() => {
-                      const token = getAuthToken()
-                      if (token && activeRoom?.id && selectedSeatForMod.userId) {
-                        kickMemberFromSeatApi(activeRoom.id, selectedSeatForMod.userId, token)
-                          .then(() => {
-                            setSeats((prev) =>
-                              prev.map((s) =>
-                                s.seatNumber === selectedSeatForMod.seatNumber
-                                  ? { seatNumber: s.seatNumber }
-                                  : s
-                              )
-                            )
-                            showToast(`Removed ${selectedSeatForMod.name} from seat`)
-                          })
-                          .catch((err: any) => {
-                            setRoomDebugError(`Kick failed: ${err?.message || 'Unknown error'}`)
-                          })
-                      }
-                      setSelectedSeatForMod(null)
+                      setConfirmDeleteRoom(false)
+                      setIsRoomSettingsOpen(false)
                     }}
-                    className={`w-full mt-3.5 py-3 rounded-2xl border active:scale-[0.99] text-[13px] font-semibold flex items-center justify-center transition-all cursor-pointer ${
-                      isDark
-                        ? 'bg-rose-500/15 border-rose-500/30 text-rose-400 hover:bg-rose-500/20'
-                        : 'bg-rose-50 border-rose-200 text-rose-600 hover:bg-rose-100'
-                    }`}
+                    className="w-8 h-8 rounded-full bg-black/5 dark:bg-white/10 flex items-center justify-center text-[var(--text-muted)] cursor-pointer"
                   >
-                    Kick from Seat
+                    <X className="w-4 h-4" />
                   </button>
+                </div>
+
+                {/* 4-column icon grid (modeled on recovered dialog_voice_room_settings_layout) */}
+                <div className="grid grid-cols-4 gap-3 mb-4">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsRoomSettingsOpen(false)
+                      setIsMembersModalOpen(true)
+                    }}
+                    className="flex flex-col items-center gap-1.5 cursor-pointer active:scale-95 transition-transform"
+                  >
+                    <span className={`w-12 h-12 rounded-2xl flex items-center justify-center ${isDark ? 'bg-indigo-500/20 text-indigo-300' : 'bg-indigo-50 text-indigo-600'}`}>
+                      <Users className="w-5 h-5" />
+                    </span>
+                    <span className="text-[11px] font-semibold text-center leading-tight">Members</span>
+                  </button>
+
+                  {(activeRoom.isMine || (myId !== 0 && leaderMemberIds.has(myId))) && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        setIsRoomSettingsOpen(false)
+                        setIsPinModalOpen(true)
+                        setIsPinLoading(true)
+                        const token = getAuthToken()
+                        if (token && activeRoom.id.startsWith('ROOM-')) {
+                          try {
+                            const res: any = await getRoomPasswordApi(activeRoom.id, token)
+                            setRoomPinCode(res?.data?.room_password || null)
+                          } catch {
+                            setRoomPinCode(null)
+                          }
+                        }
+                        setIsPinLoading(false)
+                      }}
+                      className="flex flex-col items-center gap-1.5 cursor-pointer active:scale-95 transition-transform"
+                    >
+                      <span className={`w-12 h-12 rounded-2xl flex items-center justify-center ${isDark ? 'bg-amber-500/20 text-amber-300' : 'bg-amber-50 text-amber-600'}`}>
+                        <KeyRound className="w-5 h-5" />
+                      </span>
+                      <span className="text-[11px] font-semibold text-center leading-tight">Room PIN</span>
+                    </button>
+                  )}
+
+                  {activeRoom.isMine && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsRoomSettingsOpen(false)
+                        setSeatsToAdd(2)
+                        setIsSeatPickerOpen(true)
+                      }}
+                      className="flex flex-col items-center gap-1.5 cursor-pointer active:scale-95 transition-transform"
+                    >
+                      <span className={`w-12 h-12 rounded-2xl flex items-center justify-center ${isDark ? 'bg-emerald-500/20 text-emerald-300' : 'bg-emerald-50 text-emerald-600'}`}>
+                        <Armchair className="w-5 h-5" />
+                      </span>
+                      <span className="text-[11px] font-semibold text-center leading-tight">Add Seats</span>
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(activeRoom.id).catch(() => {})
+                      showToast(`Copied ${activeRoom.id}`)
+                      setIsRoomSettingsOpen(false)
+                    }}
+                    className="flex flex-col items-center gap-1.5 cursor-pointer active:scale-95 transition-transform"
+                  >
+                    <span className={`w-12 h-12 rounded-2xl flex items-center justify-center ${isDark ? 'bg-sky-500/20 text-sky-300' : 'bg-sky-50 text-sky-600'}`}>
+                      <Copy className="w-5 h-5" />
+                    </span>
+                    <span className="text-[11px] font-semibold text-center leading-tight">Copy ID</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRoomMessages([])
+                      showToast('Chat cleared')
+                      setIsRoomSettingsOpen(false)
+                    }}
+                    className="flex flex-col items-center gap-1.5 cursor-pointer active:scale-95 transition-transform"
+                  >
+                    <span className={`w-12 h-12 rounded-2xl flex items-center justify-center ${isDark ? 'bg-white/10 text-white/80' : 'bg-slate-100 text-slate-700'}`}>
+                      <Eraser className="w-5 h-5" />
+                    </span>
+                    <span className="text-[11px] font-semibold text-center leading-tight">Clear Chat</span>
+                  </button>
+                </div>
+
+                {/* Owner Destructive Action (2-step confirm) */}
+                {activeRoom.isMine && (
+                  !confirmDeleteRoom ? (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteRoom(true)}
+                      className={`w-full py-3 rounded-2xl border text-[13px] font-semibold flex items-center justify-center gap-2 cursor-pointer transition-colors ${
+                        isDark
+                          ? 'bg-rose-500/15 border-rose-500/30 text-rose-400 hover:bg-rose-500/20'
+                          : 'bg-rose-50 border-rose-200 text-rose-600 hover:bg-rose-100'
+                      }`}
+                    >
+                      <Trash2 className="w-4 h-4" />
+                      <span>Delete Room</span>
+                    </button>
+                  ) : (
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteRoom(false)}
+                        className={`flex-1 py-3 rounded-2xl border text-[13px] font-semibold cursor-pointer ${
+                          isDark
+                            ? 'bg-white/10 border-white/15 text-white'
+                            : 'bg-slate-100 border-slate-200 text-slate-700'
+                        }`}
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const roomId = activeRoom.id
+                          const token = getAuthToken()
+                          if (token && roomId.startsWith('ROOM-')) {
+                            await deleteRoomApi(roomId, token).catch(() => {})
+                          }
+                          leaveLiveRoom(roomId)
+                          sessionStorage.removeItem('open_room_uid')
+                          setRooms((prev) => prev.filter((r) => r.id !== roomId))
+                          setConfirmDeleteRoom(false)
+                          setIsRoomSettingsOpen(false)
+                          setActiveRoom(null)
+                          showToast('Room deleted')
+                        }}
+                        className="flex-1 py-3 rounded-2xl bg-rose-500 hover:bg-rose-600 text-white text-[13px] font-semibold cursor-pointer"
+                      >
+                        Confirm Delete
+                      </button>
+                    </div>
+                  )
                 )}
+              </div>
+            </div>
+          )}
+
+          {/* 6-Digit Room Lock PIN Modal (modeled on recovered dialog_voice_room_lock_setting) */}
+          {isPinModalOpen && (
+            <div
+              className="fixed inset-0 z-[110] bg-black/60 backdrop-blur-[2px] flex items-center justify-center p-4 animate-fade-in"
+              onClick={() => setIsPinModalOpen(false)}
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="w-full max-w-[360px] bg-[var(--bg-primary)] text-[var(--text-primary)] rounded-3xl p-6 shadow-2xl border border-black/10 dark:border-white/10 text-center"
+              >
+                <div className="flex justify-end -mt-2 -mr-2 mb-1">
+                  <button
+                    type="button"
+                    onClick={() => setIsPinModalOpen(false)}
+                    className="w-8 h-8 rounded-full bg-black/5 dark:bg-white/10 flex items-center justify-center text-[var(--text-muted)] cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+                <h3 className="text-[17px] font-black">Room Lock PIN</h3>
+                <p className="text-xs text-[var(--text-muted)] mt-1 mb-5">
+                  Share this 6-digit code with invited guests
+                </p>
+
+                <div className="flex items-center justify-center gap-2 mb-5" dir="ltr">
+                  {Array.from({ length: 6 }).map((_, idx) => {
+                    const digit = roomPinCode ? roomPinCode[idx] : ''
+                    return (
+                      <div
+                        key={idx}
+                        className={`w-10 h-14 rounded-xl border flex items-center justify-center text-2xl font-black ${
+                          isDark
+                            ? 'bg-white/[0.06] border-white/15 text-sky-300'
+                            : 'bg-slate-50 border-slate-200 text-sky-600'
+                        }`}
+                      >
+                        {isPinLoading ? '·' : digit || '—'}
+                      </div>
+                    )
+                  })}
+                </div>
+
+                <div className="flex items-center gap-2">
+                  {roomPinCode && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard?.writeText(roomPinCode).catch(() => {})
+                        showToast('PIN copied')
+                      }}
+                      className={`flex-1 py-3 rounded-2xl border text-[13px] font-semibold cursor-pointer ${
+                        isDark
+                          ? 'bg-white/10 border-white/15 text-white'
+                          : 'bg-slate-100 border-slate-200 text-slate-700'
+                      }`}
+                    >
+                      Copy PIN
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    disabled={isPinLoading}
+                    onClick={async () => {
+                      const token = getAuthToken()
+                      if (!token || !activeRoom.id.startsWith('ROOM-')) return
+                      setIsPinLoading(true)
+                      try {
+                        const res: any = await generateRoomPasswordApi(activeRoom.id, token)
+                        const code = res?.data?.room_password || null
+                        setRoomPinCode(code)
+                        showToast('New 6-digit PIN generated')
+                      } catch (err: any) {
+                        showToast(err?.message || 'Could not generate PIN')
+                      } finally {
+                        setIsPinLoading(false)
+                      }
+                    }}
+                    className="flex-1 py-3 rounded-2xl bg-[var(--accent)] hover:opacity-95 disabled:opacity-50 text-white text-[13px] font-semibold cursor-pointer"
+                  >
+                    {roomPinCode ? 'Regenerate' : 'Generate PIN'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Add Seats Picker Sheet (modeled on recovered dialog_seat_num_setting_layout) */}
+          {isSeatPickerOpen && (
+            <div
+              className="fixed inset-0 z-[110] bg-black/60 backdrop-blur-[2px] flex items-end justify-center animate-fade-in"
+              onClick={() => setIsSeatPickerOpen(false)}
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="w-full max-w-[471px] bg-[var(--bg-primary)] text-[var(--text-primary)] rounded-t-[28px] px-5 pt-2.5 pb-6 shadow-2xl border-t border-black/5 dark:border-white/10 animate-slide-up"
+              >
+                <div className="w-10 h-1 rounded-full bg-black/15 dark:bg-white/20 mx-auto mb-4" />
+                <div className="flex items-center justify-between mb-1">
+                  <h3 className="text-[15px] font-black">Add Mic Seats</h3>
+                  <button
+                    type="button"
+                    onClick={() => setIsSeatPickerOpen(false)}
+                    className="w-8 h-8 rounded-full bg-black/5 dark:bg-white/10 flex items-center justify-center text-[var(--text-muted)] cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+                <p className="text-xs text-[var(--text-muted)] mb-4">
+                  Currently {seats.length} seats on stage
+                </p>
+
+                <div className="grid grid-cols-4 gap-2.5 mb-5">
+                  {[1, 2, 4, 6].map((count) => {
+                    const selected = seatsToAdd === count
+                    return (
+                      <button
+                        key={count}
+                        type="button"
+                        onClick={() => setSeatsToAdd(count)}
+                        className={`py-3.5 rounded-2xl border text-center font-bold text-sm cursor-pointer transition-all ${
+                          selected
+                            ? 'bg-[var(--accent)] border-[var(--accent)] text-white shadow-sm'
+                            : isDark
+                            ? 'bg-white/[0.06] border-white/10 text-white'
+                            : 'bg-slate-50 border-slate-200 text-slate-800'
+                        }`}
+                      >
+                        +{count}
+                      </button>
+                    )
+                  })}
+                </div>
+
+                <button
+                  type="button"
+                  disabled={isAddingSeats}
+                  onClick={async () => {
+                    const token = getAuthToken()
+                    if (!token || !activeRoom.id.startsWith('ROOM-')) return
+                    setIsAddingSeats(true)
+                    try {
+                      await addRoomSeatsApi(activeRoom.id, seatsToAdd, token)
+                      setSeats((prev) => {
+                        const start = prev.length > 0 ? Math.max(...prev.map((s) => s.seatNumber)) : 0
+                        const added: SeatMember[] = Array.from({ length: seatsToAdd }, (_, i) => ({
+                          seatNumber: start + i + 1,
+                        }))
+                        return [...prev, ...added]
+                      })
+                      showToast(`Added ${seatsToAdd} seat${seatsToAdd > 1 ? 's' : ''}`)
+                      setIsSeatPickerOpen(false)
+                    } catch (err: any) {
+                      showToast(err?.message || 'Could not add seats')
+                    } finally {
+                      setIsAddingSeats(false)
+                    }
+                  }}
+                  className="w-full py-3 rounded-2xl bg-[var(--accent)] hover:opacity-95 disabled:opacity-50 text-white text-sm font-semibold cursor-pointer"
+                >
+                  {isAddingSeats ? 'Adding...' : `Add ${seatsToAdd} Seat${seatsToAdd > 1 ? 's' : ''}`}
+                </button>
               </div>
             </div>
           )}
@@ -2784,7 +3265,31 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                               )}
                             </div>
                             <div className="flex flex-col min-w-0">
-                              <span className="text-xs font-bold text-[var(--text-primary)] truncate">{u.name}</span>
+                              <div className="flex items-center gap-1.5 min-w-0">
+                                <span className="text-xs font-bold text-[var(--text-primary)] truncate">{u.name}</span>
+                                {leaderMemberIds.has(uid) && (
+                                  <span
+                                    className={`px-1.5 py-0.5 rounded-full text-[9px] font-bold shrink-0 ${
+                                      isDark
+                                        ? 'bg-amber-500/20 text-amber-300'
+                                        : 'bg-amber-100 text-amber-700'
+                                    }`}
+                                  >
+                                    Leader
+                                  </span>
+                                )}
+                                {mutedMemberIds.has(uid) && (
+                                  <span
+                                    className={`px-1.5 py-0.5 rounded-full text-[9px] font-bold shrink-0 ${
+                                      isDark
+                                        ? 'bg-rose-500/20 text-rose-300'
+                                        : 'bg-rose-100 text-rose-700'
+                                    }`}
+                                  >
+                                    Muted
+                                  </span>
+                                )}
+                              </div>
                               <span className="text-[10px] text-[var(--text-muted)]">ID: {u.user_uid || uid}</span>
                             </div>
                           </div>
@@ -2792,54 +3297,113 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                           <div className="flex items-center gap-1.5 shrink-0">
                             {isInRoom ? (
                               <>
+                                {(activeRoom.isMine || (myId !== 0 && leaderMemberIds.has(myId))) && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const token = getAuthToken()
+                                      const wasMuted = mutedMemberIds.has(uid)
+                                      if (token && activeRoom.id.startsWith('ROOM-')) {
+                                        const fn = wasMuted ? unmuteRoomMemberApi : muteRoomMemberApi
+                                        fn(activeRoom.id, uid, token)
+                                          .then(() => {
+                                            setMutedMemberIds((prev) => {
+                                              const next = new Set(prev)
+                                              if (wasMuted) next.delete(uid)
+                                              else next.add(uid)
+                                              return next
+                                            })
+                                            setSeats((prev) =>
+                                              prev.map((s) =>
+                                                s.userId === uid ? { ...s, isMuted: !wasMuted } : s
+                                              )
+                                            )
+                                            showToast(`${wasMuted ? 'Unmuted' : 'Muted'} ${u.name}`)
+                                          })
+                                          .catch((err: any) => {
+                                            showToast(err?.message || `Could not ${wasMuted ? 'unmute' : 'mute'} ${u.name}`)
+                                          })
+                                      }
+                                    }}
+                                    className={`px-2 py-1 rounded-full text-[10px] font-bold cursor-pointer border transition-colors ${
+                                      mutedMemberIds.has(uid)
+                                        ? isDark
+                                          ? 'bg-emerald-500/20 border-emerald-500/30 text-emerald-300 hover:bg-emerald-500/30'
+                                          : 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100'
+                                        : isDark
+                                        ? 'bg-white/10 border-white/15 text-white/90 hover:bg-white/15'
+                                        : 'bg-slate-100 border-slate-200 text-slate-700 hover:bg-slate-200'
+                                    }`}
+                                  >
+                                    {mutedMemberIds.has(uid) ? 'Unmute' : 'Mute'}
+                                  </button>
+                                )}
                                 {activeRoom.isMine && (
                                   <>
+                                    {!leaderMemberIds.has(uid) && (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          const token = getAuthToken()
+                                          if (token && activeRoom.id.startsWith('ROOM-')) {
+                                            assignRoomGroupLeaderApi(activeRoom.id, uid, token)
+                                              .then(() => {
+                                                setLeaderMemberIds((prev) => new Set([...prev, uid]))
+                                                setSeats((prev) =>
+                                                  prev.map((s) =>
+                                                    s.userId === uid ? { ...s, role: 'leader', isHost: true } : s
+                                                  )
+                                                )
+                                                showToast(`${u.name} is now Group Leader 👑`)
+                                              })
+                                              .catch((err: any) => {
+                                                showToast(err?.message || `Could not promote ${u.name}`)
+                                              })
+                                          }
+                                        }}
+                                        className={`px-2 py-1 rounded-full text-[10px] font-bold cursor-pointer border transition-colors ${
+                                          isDark
+                                            ? 'bg-amber-500/20 border-amber-500/30 text-amber-300 hover:bg-amber-500/30'
+                                            : 'bg-amber-50 border-amber-200 text-amber-700 hover:bg-amber-100'
+                                        }`}
+                                      >
+                                        Leader
+                                      </button>
+                                    )}
                                     <button
                                       type="button"
                                       onClick={() => {
                                         const token = getAuthToken()
                                         if (token && activeRoom.id.startsWith('ROOM-')) {
-                                          muteRoomMemberApi(activeRoom.id, uid, token).catch(() => { })
+                                          removeRoomMemberApi(activeRoom.id, uid, token)
+                                            .then(() => {
+                                              setInvitedUserIds((prev) => {
+                                                const next = new Set(prev)
+                                                next.delete(uid)
+                                                return next
+                                              })
+                                              setSeats((prev) =>
+                                                prev.map((s) =>
+                                                  s.userId === uid ? { seatNumber: s.seatNumber } : s
+                                                )
+                                              )
+                                              showToast(`Removed ${u.name} from room`)
+                                            })
+                                            .catch((err: any) => {
+                                              showToast(err?.message || `Could not remove ${u.name}`)
+                                            })
                                         }
-                                        showToast(`Muted ${u.name}`)
                                       }}
-                                      className="px-2 py-1 rounded-full bg-slate-800 hover:bg-slate-700 text-[10px] font-bold text-slate-200 cursor-pointer"
+                                      className={`px-2.5 py-1 rounded-full text-[10px] font-bold cursor-pointer border transition-colors ${
+                                        isDark
+                                          ? 'bg-rose-500/20 border-rose-500/30 text-rose-300 hover:bg-rose-500/30'
+                                          : 'bg-rose-50 border-rose-200 text-rose-600 hover:bg-rose-100'
+                                      }`}
                                     >
-                                      Mute
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        const token = getAuthToken()
-                                        if (token && activeRoom.id.startsWith('ROOM-')) {
-                                          assignRoomGroupLeaderApi(activeRoom.id, uid, token).catch(() => { })
-                                        }
-                                        showToast(`${u.name} is now Group Leader 👑`)
-                                      }}
-                                      className="px-2 py-1 rounded-full bg-amber-500/20 hover:bg-amber-500/30 text-[10px] font-bold text-amber-300 cursor-pointer"
-                                    >
-                                      Leader
+                                      Remove
                                     </button>
                                   </>
                                 )}
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    const token = getAuthToken()
-                                    if (token && activeRoom.id.startsWith('ROOM-')) {
-                                      removeRoomMemberApi(activeRoom.id, uid, token).catch(() => { })
-                                    }
-                                    setInvitedUserIds((prev) => {
-                                      const next = new Set(prev)
-                                      next.delete(uid)
-                                      return next
-                                    })
-                                    showToast(`Removed ${u.name} from room`)
-                                  }}
-                                  className="px-2.5 py-1 rounded-full bg-rose-500/20 hover:bg-rose-500/30 text-[10px] font-bold text-rose-300 cursor-pointer"
-                                >
-                                  Remove
-                                </button>
                               </>
                             ) : (
                               <button

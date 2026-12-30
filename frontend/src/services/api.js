@@ -1146,6 +1146,25 @@ export const kickMemberFromSeatApi = (roomUid, targetUserId, token) => {
   return patchRoom(`${ROOM_BASE_URL}/${id(roomUid)}/seats/kick`, { target_user_id: targetUserId }, token);
 };
 
+export const generateRoomPasswordApi = async (roomUid, token) => {
+  const res = await fetch(`${ROOM_BASE_URL}/${id(roomUid)}/password`, {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.message || `Request failed (${res.status})`);
+  }
+  return data;
+};
+
+export const getRoomPasswordApi = (roomUid, token) => {
+  return get(`${ROOM_BASE_URL}/${id(roomUid)}/password`, token);
+};
+
 // ==================== BANNERS, BLOCK LIST & REPORTS ====================
 
 export const getAllBannersApi = (token) => {
