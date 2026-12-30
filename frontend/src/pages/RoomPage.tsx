@@ -132,8 +132,15 @@ interface RoomChatMessage {
   reactions?: Record<string, string>
 }
 
-const ROOM_THEMES: { id: string; name: string; gradient: string | null }[] = [
-  { id: 'default', name: 'Default', gradient: null },
+const ROOM_THEMES: { id: string; name: string; gradient?: string; image?: string }[] = [
+  { id: 'default', name: 'Default' },
+  { id: 'voice-hall', name: 'Voice Hall', image: '/room-themes/ic_voice_room_bg.webp' },
+  { id: 'candy', name: 'Candy', image: '/room-themes/candy_room_bg.webp' },
+  { id: 'ninja', name: 'Ninja', image: '/room-themes/ninja_room_bg.webp' },
+  { id: 'domino', name: 'Domino', image: '/room-themes/domino_room_bg.webp' },
+  { id: 'domino-quick', name: 'Domino Gold', image: '/room-themes/domino_quick_room_bg.webp' },
+  { id: 'ludo', name: 'Ludo Arena', image: '/room-themes/battle_ludo_room_bg.webp' },
+  { id: 'uno', name: 'UNO Club', image: '/room-themes/uno_room_bg.webp' },
   { id: 'teal-mint', name: 'Teal Mint', gradient: 'linear-gradient(180deg, #14C4DC 0%, #2EDDAA 100%)' },
   { id: 'royal-purple', name: 'Royal', gradient: 'linear-gradient(180deg, #623AF4 0%, #865CFF 100%)' },
   { id: 'orchid-pink', name: 'Orchid', gradient: 'linear-gradient(180deg, #C157FF 0%, #FF62CB 100%)' },
@@ -1814,7 +1821,15 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
           className="fixed inset-0 z-[90] w-full max-w-[471px] mx-auto bg-[var(--bg-primary)] text-[var(--text-primary)] flex flex-col h-full overflow-hidden animate-slide-up transition-all duration-300"
           style={(() => {
             const activeTheme = ROOM_THEMES.find((t) => t.id === roomThemeId)
-            return activeTheme?.gradient ? { background: activeTheme.gradient } : undefined
+            if (!activeTheme || activeTheme.id === 'default') return undefined
+            if (activeTheme.image) {
+              return {
+                backgroundImage: `linear-gradient(180deg, rgba(0,0,0,0.28) 0%, rgba(0,0,0,0.45) 100%), url("${activeTheme.image}")`,
+                backgroundSize: 'cover',
+                backgroundPosition: 'center',
+              }
+            }
+            return activeTheme.gradient ? { background: activeTheme.gradient } : undefined
           })()}
         >
           {/* Floating Gift Animation */}
@@ -1842,8 +1857,13 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
 
           {/* 1. Room Header (2-row clean layout, no overlapping) */}
           <div
-            className={`px-4 py-3.5 flex flex-col gap-3 border-b backdrop-blur-md shrink-0 transition-colors duration-200 ${isDark ? 'border-emerald-900/50 bg-[#07241C]/95' : 'border-black/5 bg-[#EBF0F5]/95'
-              }`}
+            className={`px-4 py-3.5 flex flex-col gap-3 border-b backdrop-blur-md shrink-0 transition-colors duration-200 ${
+              roomThemeId !== 'default'
+                ? 'border-white/15 bg-black/25 text-white'
+                : isDark
+                ? 'border-emerald-900/50 bg-[#07241C]/95'
+                : 'border-black/5 bg-[#EBF0F5]/95'
+            }`}
           >
             {/* Row 1: Back, Centered Title, iOS Power Leave Button */}
             <div className="flex items-center justify-between gap-2">
@@ -1861,7 +1881,7 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                 <ChevronLeft className="w-5 h-5 stroke-[2.5]" />
               </button>
 
-              <span className="flex-1 text-center text-[15px] font-black text-[var(--text-primary)] truncate px-2">
+              <span className={`flex-1 text-center text-[15px] font-black truncate px-2 ${roomThemeId !== 'default' ? 'text-white drop-shadow-xs' : 'text-[var(--text-primary)]'}`}>
                 {activeRoom.title}
               </span>
 
@@ -1991,7 +2011,13 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
             </div>
           )}
           {/* Stage Container: Watch Party (Video + Horizontal Seats) OR 2 + 5 + 5 Grid */}
-          <div className="neu-card relative mx-3 mt-2 rounded-3xl p-3.5 flex flex-col gap-3 shrink-0 ring-1 ring-slate-900/25 dark:ring-white/25">
+          <div
+            className={`relative mx-3 mt-2 rounded-3xl p-3.5 flex flex-col gap-3 shrink-0 transition-colors duration-200 ${
+              roomThemeId !== 'default'
+                ? 'bg-black/25 backdrop-blur-sm ring-1 ring-white/20 text-white'
+                : 'neu-card ring-1 ring-slate-900/25 dark:ring-white/25'
+            }`}
+          >
             {pipVideoUrl && !pipHiddenLocally && pipMode === 'inline' ? (
               <>
                 <InlineStageVideo
@@ -2218,7 +2244,13 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
           {/* 3. Quick Game / PK Action Strip removed */}
 
           {/* 4. Contained Live Room Chat Box */}
-          <div className="neu-card relative mx-3 my-2 rounded-3xl flex-1 overflow-hidden flex flex-col ring-1 ring-slate-900/25 dark:ring-white/25">
+          <div
+            className={`relative mx-3 my-2 rounded-3xl flex-1 overflow-hidden flex flex-col transition-colors duration-200 ${
+              roomThemeId !== 'default'
+                ? 'bg-black/20 backdrop-blur-[2px] ring-1 ring-white/15 text-white'
+                : 'neu-card ring-1 ring-slate-900/25 dark:ring-white/25'
+            }`}
+          >
             {roomMessages.length > 0 && (
               <button
                 type="button"
@@ -3073,9 +3105,15 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                             : undefined
                         }
                       >
-                        {!theme.gradient && (
+                        {theme.image ? (
+                          <img
+                            src={theme.image}
+                            alt={theme.name}
+                            className="w-full h-full object-cover"
+                          />
+                        ) : !theme.gradient ? (
                           <div className={`w-full h-full ${isDark ? 'bg-[#07241C]' : 'bg-[#EBF0F5]'}`} />
-                        )}
+                        ) : null}
 
                         {isSelected && (
                           <span className="absolute top-1.5 right-1.5 w-5 h-5 rounded-full bg-[var(--accent)] text-white flex items-center justify-center shadow-sm">
