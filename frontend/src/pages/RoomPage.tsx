@@ -200,12 +200,14 @@ const ROOM_THEMES: { id: string; name: string; gradient?: string; image?: string
 ]
 
 const ROOM_GIFTS = [
-  { id: 'rose', name: 'Rose', icon: '🌹', coins: 10, tier: 'Basic' },
-  { id: 'dice', name: 'Lucky Dice', icon: '🎲', coins: 50, tier: 'Lucky' },
-  { id: 'crown', name: 'Royal Crown', icon: '👑', coins: 199, tier: 'Salute Lv.1' },
-  { id: 'rocket', name: 'Rocket', icon: '🚀', coins: 500, tier: 'Salute Lv.2' },
-  { id: 'dragon', name: 'Fire Dragon', icon: '🐉', coins: 999, tier: 'Salute Lv.3' },
-  { id: 'trophy', name: 'Champion', icon: '🏆', coins: 1500, tier: 'World Float' },
+  { id: 'rose', name: 'Rose Bouquet', icon: '🌹', coins: 10, tier: 'Basic', category: 'HOT' as const },
+  { id: 'ring', name: 'Diamond Ring', icon: '💍', coins: 99, tier: 'CP', category: 'Token' as const },
+  { id: 'watch', name: 'Gold Watch', icon: '⌚', coins: 199, tier: 'Bond', category: 'Token' as const },
+  { id: 'blindbox', name: 'Blind Box', icon: '🎁', coins: 50, tier: 'Box', category: 'Lucky' as const },
+  { id: 'crown', name: 'Royal Crown', icon: '👑', coins: 299, tier: 'Salute Lv.1', category: 'VIP' as const },
+  { id: 'rocket', name: 'Space Rocket', icon: '🚀', coins: 500, tier: 'Salute Lv.2', category: 'World' as const },
+  { id: 'car', name: 'Hyper Car', icon: '🏎️', coins: 999, tier: 'Salute Lv.3', category: 'World' as const },
+  { id: 'trophy', name: 'Champion Cup', icon: '🏆', coins: 1500, tier: 'World Float', category: 'VIP' as const },
 ]
 
 export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) => {
@@ -1263,7 +1265,7 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
   }, [activeRoom?.id, myName])
 
   // Send gift inside room with combo counter, quantity, sponsors update & world-float marquee
-  const handleSendGift = (gift: (typeof ROOM_GIFTS)[0], qty = 1) => {
+  const handleSendGift = (gift: (typeof ROOM_GIFTS)[0], qty = 1, recipient?: string) => {
     const nextCount = lastGiftId === gift.id ? lastGiftCount + qty : qty
     setLastGiftId(gift.id)
     setLastGiftCount(nextCount)
@@ -1292,7 +1294,7 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
     const msg: RoomChatMessage = {
       id: `gift-${Date.now()}-${nextCount}`,
       sender: myName,
-      text: `sent ${gift.icon} ${gift.name}${qty > 1 ? ` x${qty}` : ''} (${totalCoins} coins) to ${activeRoom?.hostName || 'the room'}!`,
+      text: `sent ${gift.icon} ${gift.name}${qty > 1 ? ` x${qty}` : ''} (${totalCoins} coins) to ${recipient || activeRoom?.hostName || 'the room'}!`,
       type: 'gift',
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     }
@@ -2775,11 +2777,17 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
             </div>
           )}
 
-          {/* Advanced Gift Drawer: Quantity Selector, Lucky Bag, Probability Draw & Salute */}
+          {/* Professional Theme-Aware Tabbed Gift Panel */}
           <AdvancedGiftModal
             open={isGiftDrawerOpen}
+            isDark={isDark}
             gifts={ROOM_GIFTS}
-            onSend={(g, qty) => handleSendGift(g as (typeof ROOM_GIFTS)[0], qty)}
+            receivers={[
+              activeRoom.hostName || 'Host',
+              'All on Mic',
+              ...seats.filter((s) => s.name && s.name !== activeRoom.hostName).map((s) => s.name!).slice(0, 4),
+            ]}
+            onSend={(g, qty, recipient) => handleSendGift(g as (typeof ROOM_GIFTS)[0], qty, recipient)}
             onGrabLuckyBag={() => {
               showToast('🧧 You grabbed +75 coins from the Lucky Bag!')
               setMarqueeMessage(`${myName} grabbed a Lucky Bag in ${activeRoom.title}!`)

@@ -176,38 +176,183 @@ export const SaluteFullscreenOverlay: React.FC<{
   )
 }
 
-/** Advanced Gift Drawer: Quantity (x1/x10/x66/x99), Probability Draw, Expiring Tips & Grabbable Lucky Bag */
+export interface GiftCatalogItem {
+  id: string
+  name: string
+  icon: string
+  coins: number
+  tier?: string
+  category?: 'HOT' | 'Lucky' | 'Token' | 'World' | 'VIP' | 'Bag'
+}
+
+/** Professional, theme-aware tabbed Gift Panel matching dialog_gift_panel.xml & gift_panel_coin_and_send.xml */
 export const AdvancedGiftModal: React.FC<{
   open: boolean
-  gifts: { id: string; name: string; icon: string; coins: number; tier?: string }[]
-  onSend: (gift: { id: string; name: string; icon: string; coins: number; tier?: string }, qty: number) => void
+  isDark: boolean
+  gifts: GiftCatalogItem[]
+  receivers?: string[]
+  coinBalance?: number
+  onSend: (gift: GiftCatalogItem, qty: number, recipient: string) => void
   onGrabLuckyBag: () => void
   onTriggerSalute: (level: number) => void
   onClose: () => void
-}> = ({ open, gifts, onSend, onGrabLuckyBag, onTriggerSalute, onClose }) => {
+}> = ({
+  open,
+  isDark,
+  gifts,
+  receivers = ['Host', 'All on Mic'],
+  coinBalance = 12450,
+  onSend,
+  onGrabLuckyBag,
+  onTriggerSalute,
+  onClose,
+}) => {
+  const [activeTab, setActiveTab] = useState<'HOT' | 'Lucky' | 'Token' | 'World' | 'VIP' | 'Bag'>('HOT')
+  const [selectedId, setSelectedId] = useState<string>(gifts[0]?.id || 'rose')
+  const [selectedRecipient, setSelectedRecipient] = useState<string>(receivers[0] || 'Host')
   const [qty, setQty] = useState(1)
+  const [effectsOn, setEffectsOn] = useState(true)
   const [probResult, setProbResult] = useState<string | null>(null)
   const [luckyBagAvailable, setLuckyBagAvailable] = useState(true)
 
   if (!open) return null
 
+  const tabs: ('HOT' | 'Lucky' | 'Token' | 'World' | 'VIP' | 'Bag')[] = [
+    'HOT',
+    'Lucky',
+    'Token',
+    'World',
+    'VIP',
+    'Bag',
+  ]
+
+  const filtered =
+    activeTab === 'HOT'
+      ? gifts
+      : activeTab === 'Bag'
+      ? gifts.slice(0, 2)
+      : gifts.filter((g) => g.category === activeTab)
+
+  const displayGifts = filtered.length > 0 ? filtered : gifts
+  const selectedGift = displayGifts.find((g) => g.id === selectedId) || displayGifts[0]
+  const totalCost = (selectedGift?.coins || 0) * qty
+
+  const shellClass = isDark
+    ? 'bg-[#0B1218]/98 text-white border-t border-white/10 shadow-[0_-16px_48px_rgba(0,0,0,0.6)]'
+    : 'bg-white/98 text-slate-900 border-t border-slate-200 shadow-[0_-12px_40px_rgba(15,23,42,0.14)]'
+
+  const cardIdle = isDark
+    ? 'bg-white/[0.04] border-white/[0.08] hover:bg-white/[0.08]'
+    : 'bg-slate-50 border-slate-200/80 hover:bg-slate-100/80'
+
+  const cardActive = isDark
+    ? 'bg-gradient-to-b from-amber-500/20 to-rose-500/10 border-amber-400 ring-1 ring-amber-400/50 shadow-[0_0_20px_rgba(251,191,36,0.18)]'
+    : 'bg-gradient-to-b from-amber-50 to-rose-50 border-amber-500 ring-1 ring-amber-400/50 shadow-[0_4px_14px_rgba(245,158,11,0.16)]'
+
+  const handleSendClick = () => {
+    if (!selectedGift) return
+    onSend(selectedGift, qty, selectedRecipient)
+    if (effectsOn && selectedGift.tier?.startsWith('Salute')) {
+      const lv = Number(selectedGift.tier.replace(/\D/g, '')) || 1
+      onTriggerSalute(lv)
+    }
+  }
+
   return (
-    <div className="px-3 py-3 bg-[#06241d] border-t border-emerald-800/50 shrink-0 text-white">
-      <div className="flex items-center justify-between mb-2">
-        <span className="text-xs font-black text-amber-300 flex items-center gap-1.5">
-          <Gift className="w-3.5 h-3.5" />
-          Gifts, Lucky Bag & Draw
-        </span>
-        <span className="inline-flex items-center gap-1 text-[10px] text-rose-300 font-bold">
-          <Clock className="w-3 h-3" /> 1 gift expiring in 2h
-        </span>
-        <button type="button" onClick={onClose} className="text-slate-400 hover:text-white cursor-pointer">
-          <X className="w-4 h-4" />
-        </button>
+    <div className={`shrink-0 backdrop-blur-xl transition-colors duration-200 ${shellClass}`}>
+      {/* Header Row */}
+      <div className={`px-3.5 pt-3 pb-2 flex items-center justify-between gap-2 border-b ${isDark ? 'border-white/[0.07]' : 'border-slate-100'}`}>
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-gradient-to-br from-amber-400 to-rose-500 text-white shadow-xs shrink-0">
+            <Gift className="w-3.5 h-3.5" />
+          </span>
+          <span className="text-[13px] font-black tracking-tight truncate">Gift Store</span>
+          <span className={`hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9.5px] font-bold ${isDark ? 'bg-rose-500/15 text-rose-300' : 'bg-rose-50 text-rose-600'}`}>
+            <Clock className="w-2.5 h-2.5" /> 1 expiring
+          </span>
+        </div>
+
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => setEffectsOn((v) => !v)}
+            className={`px-2 py-1 rounded-full text-[9.5px] font-bold cursor-pointer transition-colors ${
+              effectsOn
+                ? isDark
+                  ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/25'
+                  : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                : isDark
+                ? 'bg-white/10 text-white/50'
+                : 'bg-slate-100 text-slate-400'
+            }`}
+            title="Toggle gift animation/sound effects"
+          >
+            {effectsOn ? 'FX On' : 'FX Off'}
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            className={`w-7 h-7 rounded-full flex items-center justify-center cursor-pointer ${isDark ? 'hover:bg-white/10 text-white/70' : 'hover:bg-slate-100 text-slate-500'}`}
+            aria-label="Close gift panel"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
       </div>
 
-      {/* Lucky Bag + Probability Draw Row */}
-      <div className="flex gap-2 mb-2.5">
+      {/* Receiver Selector Strip */}
+      <div className="px-3.5 pt-2 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+        <span className={`text-[10px] font-bold shrink-0 ${isDark ? 'text-white/50' : 'text-slate-400'}`}>
+          Send to:
+        </span>
+        {receivers.map((name) => (
+          <button
+            key={name}
+            type="button"
+            onClick={() => setSelectedRecipient(name)}
+            className={`px-2.5 py-1 rounded-full text-[10.5px] font-bold shrink-0 cursor-pointer transition-all ${
+              selectedRecipient === name
+                ? 'bg-gradient-to-r from-amber-500 to-rose-500 text-white shadow-xs'
+                : isDark
+                ? 'bg-white/[0.06] text-white/75 hover:bg-white/[0.12]'
+                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+            }`}
+          >
+            {name}
+          </button>
+        ))}
+      </div>
+
+      {/* Category Tabs (matching gift_panel.json) */}
+      <div className={`px-3.5 mt-2 flex items-center gap-4 border-b overflow-x-auto no-scrollbar ${isDark ? 'border-white/[0.07]' : 'border-slate-100'}`}>
+        {tabs.map((tab) => {
+          const isActive = activeTab === tab
+          return (
+            <button
+              key={tab}
+              type="button"
+              onClick={() => setActiveTab(tab)}
+              className={`relative pb-2 text-[11.5px] font-extrabold shrink-0 cursor-pointer transition-colors ${
+                isActive
+                  ? isDark
+                    ? 'text-amber-300'
+                    : 'text-rose-600'
+                  : isDark
+                  ? 'text-white/50 hover:text-white/80'
+                  : 'text-slate-400 hover:text-slate-700'
+              }`}
+            >
+              {tab}
+              {isActive && (
+                <span className="absolute left-0 right-0 bottom-0 h-[2.5px] rounded-full bg-gradient-to-r from-amber-400 to-rose-500" />
+              )}
+            </button>
+          )
+        })}
+      </div>
+
+      {/* Compact Lucky Bag & Probability Draw Strip */}
+      <div className="px-3.5 pt-2.5 flex items-center gap-2">
         <button
           type="button"
           onClick={() => {
@@ -215,75 +360,115 @@ export const AdvancedGiftModal: React.FC<{
             setLuckyBagAvailable(false)
             onGrabLuckyBag()
           }}
-          className={`flex-1 py-1.5 rounded-xl text-[10.5px] font-black cursor-pointer ${
+          className={`flex-1 py-1.5 px-2.5 rounded-xl text-[10.5px] font-extrabold flex items-center justify-center gap-1.5 cursor-pointer transition-all ${
             luckyBagAvailable
-              ? 'bg-gradient-to-r from-amber-400 to-orange-500 text-amber-950'
-              : 'bg-white/10 text-white/50'
+              ? 'bg-gradient-to-r from-amber-400 to-orange-500 text-amber-950 shadow-xs active:scale-95'
+              : isDark
+              ? 'bg-white/[0.06] text-white/40'
+              : 'bg-slate-100 text-slate-400'
           }`}
         >
-          {luckyBagAvailable ? '🧧 Grab Lucky Bag!' : 'Lucky Bag Claimed'}
+          <span>🧧</span>
+          <span>{luckyBagAvailable ? 'Grab Lucky Bag' : 'Bag Claimed'}</span>
         </button>
         <button
           type="button"
           onClick={() => {
             const mults = ['x2', 'x5', 'x10', 'x25', 'x50']
             const hit = mults[Math.floor(Math.random() * mults.length)]
-            setProbResult(`Lucky Draw hit ${hit} coins!`)
+            setProbResult(`Lucky Draw hit ${hit}!`)
           }}
-          className="flex-1 py-1.5 rounded-xl bg-fuchsia-600/85 hover:bg-fuchsia-500 text-white text-[10.5px] font-black cursor-pointer"
+          className={`flex-1 py-1.5 px-2.5 rounded-xl text-[10.5px] font-extrabold flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 transition-all ${
+            isDark
+              ? 'bg-fuchsia-500/20 text-fuchsia-200 border border-fuchsia-400/30 hover:bg-fuchsia-500/30'
+              : 'bg-fuchsia-50 text-fuchsia-700 border border-fuchsia-200 hover:bg-fuchsia-100'
+          }`}
         >
-          🎰 Probability Draw
+          <Sparkles className="w-3.5 h-3.5" />
+          <span>{probResult || 'Probability Draw'}</span>
         </button>
       </div>
 
-      {probResult && (
-        <p className="text-center text-[10.5px] font-black text-amber-300 mb-2">{probResult}</p>
-      )}
-
-      {/* Gifts Grid (animated Lottie gifts) */}
-      <div className="grid grid-cols-3 gap-2">
-        {gifts.map((g) => (
-          <button
-            key={g.id}
-            type="button"
-            onClick={() => {
-              onSend(g, qty)
-              if (g.tier?.startsWith('Salute')) {
-                const lv = Number(g.tier.replace(/\D/g, '')) || 1
-                onTriggerSalute(lv)
-              }
-            }}
-            className="relative bg-[#031914] hover:bg-[#0b2f27] active:scale-95 border border-emerald-700/50 hover:border-amber-400/50 rounded-2xl p-2 flex flex-col items-center gap-0.5 cursor-pointer transition-all"
-          >
-            {g.tier && g.tier !== 'Basic' && (
-              <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-full bg-amber-400/20 text-amber-300 text-[8px] font-black uppercase">
-                {g.tier.replace('Salute ', '')}
+      {/* 4-Column Detailed 3D Gift Grid */}
+      <div className="px-3.5 py-2.5 grid grid-cols-4 gap-2 max-h-[210px] overflow-y-auto no-scrollbar">
+        {displayGifts.map((g) => {
+          const isSelected = selectedGift?.id === g.id
+          return (
+            <button
+              key={g.id}
+              type="button"
+              onClick={() => setSelectedId(g.id)}
+              className={`relative rounded-2xl border p-1.5 pt-2 flex flex-col items-center gap-0.5 cursor-pointer transition-all active:scale-95 ${
+                isSelected ? cardActive : cardIdle
+              }`}
+            >
+              {g.tier && g.tier !== 'Basic' && (
+                <span
+                  className={`absolute top-1 right-1 px-1.5 py-[1px] rounded-full text-[7.5px] font-black uppercase tracking-tight ${
+                    isDark
+                      ? 'bg-amber-400/20 text-amber-300'
+                      : 'bg-amber-100 text-amber-800'
+                  }`}
+                >
+                  {g.tier.replace('Salute ', '')}
+                </span>
+              )}
+              <GiftLottie
+                giftId={g.id}
+                fallbackIcon={g.icon}
+                size={46}
+                className={isSelected ? 'scale-105 transition-transform' : 'transition-transform'}
+              />
+              <span className="text-[10px] font-bold leading-tight truncate max-w-full">
+                {g.name}
               </span>
-            )}
-            <GiftLottie giftId={g.id} fallbackIcon={g.icon} size={46} />
-            <span className="text-[10.5px] font-bold text-white leading-tight">{g.name}</span>
-            <span className="text-[9.5px] text-amber-400 font-bold tabular-nums">{(g.coins * qty).toLocaleString()} 🪙</span>
-          </button>
-        ))}
+              <span
+                className={`text-[9.5px] font-extrabold tabular-nums ${
+                  isDark ? 'text-amber-300' : 'text-amber-600'
+                }`}
+              >
+                {g.coins.toLocaleString()} 🪙
+              </span>
+            </button>
+          )
+        })}
       </div>
 
-      {/* Quantity Selector */}
-      <div className="mt-2.5 flex items-center justify-between gap-1.5">
-        <span className="text-[10px] font-bold text-white/60">Quantity:</span>
-        <div className="flex gap-1.5">
+      {/* Bottom Coin Balance + Quantity + Send Bar (gift_panel_coin_and_send.xml) */}
+      <div className={`px-3.5 py-2.5 border-t flex items-center justify-between gap-2 ${isDark ? 'bg-black/30 border-white/[0.08]' : 'bg-slate-50/90 border-slate-200/80'}`}>
+        <div className={`px-2.5 py-1.5 rounded-full text-[11px] font-black tabular-nums shrink-0 flex items-center gap-1 ${isDark ? 'bg-white/[0.08] text-amber-300' : 'bg-amber-50 text-amber-700 border border-amber-200/80'}`}>
+          <span>🪙</span>
+          <span>{coinBalance.toLocaleString()}</span>
+        </div>
+
+        <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
           {[1, 10, 66, 99].map((n) => (
             <button
               key={n}
               type="button"
               onClick={() => setQty(n)}
-              className={`px-2.5 py-1 rounded-full text-[10px] font-black cursor-pointer ${
-                qty === n ? 'bg-amber-400 text-amber-950' : 'bg-white/10 text-white/80'
+              className={`px-2 py-1 rounded-full text-[10px] font-black cursor-pointer shrink-0 transition-colors ${
+                qty === n
+                  ? isDark
+                    ? 'bg-amber-400 text-amber-950'
+                    : 'bg-slate-900 text-white'
+                  : isDark
+                  ? 'bg-white/[0.08] text-white/70 hover:bg-white/[0.14]'
+                  : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
               }`}
             >
               x{n}
             </button>
           ))}
         </div>
+
+        <button
+          type="button"
+          onClick={handleSendClick}
+          className="px-4 py-1.5 rounded-full bg-gradient-to-r from-amber-500 via-orange-500 to-rose-500 text-white text-[11.5px] font-black shadow-md cursor-pointer active:scale-95 transition-transform shrink-0"
+        >
+          Send {totalCost > 0 ? `(${totalCost.toLocaleString()})` : ''}
+        </button>
       </div>
     </div>
   )
