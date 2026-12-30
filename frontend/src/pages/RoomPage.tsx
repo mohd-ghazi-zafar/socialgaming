@@ -81,6 +81,49 @@ import {
 } from '../services/chatSocket'
 import { RoomVideoCallView } from '../components/room/RoomVideoCallView'
 import { FloatingPipVideo, InlineStageVideo, parseVideoUrl } from '../components/room/FloatingPipVideo'
+import {
+  SpeakingWaveRing,
+  MicEqualizer,
+  WorldFloatMarquee,
+  EnterRoomBanner,
+  RoomRankStrip,
+  RoomPkOverlay,
+  GiftComboOverlay,
+  OnlookersAndChatBar,
+  RoomActivitySidebar,
+  BackToLastRoomPill,
+  RoomSponsorsModal,
+  type RoomPkState,
+  type RoomRankSponsor,
+  type ChatFilterMode,
+} from '../components/room/RoomOverlays'
+import {
+  RoomSettingsModal,
+  DEFAULT_ROOM_SETTINGS,
+  type RoomSettingsState,
+  type AdminRecordEntry,
+  type AdminPermissionEntry,
+} from '../components/room/RoomSettingsModal'
+import {
+  StageModeSwitcher,
+  AlternateStagePanel,
+  RoomMusicPlayerModal,
+  GameShellsModal,
+  PreJoinPreviewModal,
+  type StageMode,
+} from '../components/room/RoomStageModes'
+import {
+  RoomLevelMedalsModal,
+  SaluteFullscreenOverlay,
+  AdvancedGiftModal,
+  ClubActivitiesModal,
+} from '../components/room/RoomSocialFeatures'
+import {
+  SuperPkExtrasPanel,
+  RoomLinkModal,
+  KickoutOverlay,
+  PunishExitDialog,
+} from '../components/room/RoomPkAndLink'
 import { FlagSA, FlagEG } from '../components/common/SvgIcons'
 
 interface RoomPageProps {
@@ -154,12 +197,12 @@ const ROOM_THEMES: { id: string; name: string; gradient?: string; image?: string
 ]
 
 const ROOM_GIFTS = [
-  { id: 'rose', name: 'Rose', icon: '🌹', coins: 10 },
-  { id: 'dice', name: 'Lucky Dice', icon: '🎲', coins: 50 },
-  { id: 'crown', name: 'Royal Crown', icon: '👑', coins: 199 },
-  { id: 'rocket', name: 'Rocket', icon: '🚀', coins: 500 },
-  { id: 'dragon', name: 'Fire Dragon', icon: '🐉', coins: 999 },
-  { id: 'trophy', name: 'Champion', icon: '🏆', coins: 1500 },
+  { id: 'rose', name: 'Rose', icon: '🌹', coins: 10, tier: 'Basic' },
+  { id: 'dice', name: 'Lucky Dice', icon: '🎲', coins: 50, tier: 'Lucky' },
+  { id: 'crown', name: 'Royal Crown', icon: '👑', coins: 199, tier: 'Salute Lv.1' },
+  { id: 'rocket', name: 'Rocket', icon: '🚀', coins: 500, tier: 'Salute Lv.2' },
+  { id: 'dragon', name: 'Fire Dragon', icon: '🐉', coins: 999, tier: 'Salute Lv.3' },
+  { id: 'trophy', name: 'Champion', icon: '🏆', coins: 1500, tier: 'World Float' },
 ]
 
 export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) => {
@@ -198,7 +241,44 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
   const [roomMessages, setRoomMessages] = useState<RoomChatMessage[]>([])
   const [roomInput, setRoomInput] = useState('')
   const [isGiftDrawerOpen, setIsGiftDrawerOpen] = useState(false)
-  const [floatingGift, setFloatingGift] = useState<{ icon: string; name: string } | null>(null)
+  const [floatingGift, setFloatingGift] = useState<{ icon: string; name: string; count: number; tier?: string } | null>(null)
+  const giftComboTimerRef = useRef<number | null>(null)
+  const [lastGiftId, setLastGiftId] = useState<string | null>(null)
+  const [lastGiftCount, setLastGiftCount] = useState(0)
+  const [marqueeMessage, setMarqueeMessage] = useState<string | null>(null)
+  const [enterBanner, setEnterBanner] = useState<{ name: string; badge?: string } | null>(null)
+  const [chatFilter, setChatFilter] = useState<ChatFilterMode>('all')
+  const [chatExpanded, setChatExpanded] = useState(false)
+  const [isSponsorsOpen, setIsSponsorsOpen] = useState(false)
+  const [lastRoomMemory, setLastRoomMemory] = useState<DynamicVoiceRoom | null>(null)
+  const [roomCoverGradient, setRoomCoverGradient] = useState<string | null>(null)
+  const [roomSettings, setRoomSettings] = useState<RoomSettingsState>(DEFAULT_ROOM_SETTINGS)
+  const [adminRecords, setAdminRecords] = useState<AdminRecordEntry[]>([])
+  const [adminPermsMap, setAdminPermsMap] = useState<Record<number, Omit<AdminPermissionEntry, 'userId' | 'name'>>>({})
+  const [roomSponsors, setRoomSponsors] = useState<RoomRankSponsor[]>([
+    { name: 'Room Host', coins: 350, tier: 'boss', avatarInitial: 'H' },
+    { name: 'Star Player', coins: 180, tier: 'star', avatarInitial: 'S' },
+  ])
+  const [pkState, setPkState] = useState<RoomPkState>({
+    active: false,
+    leftScore: 0,
+    rightScore: 0,
+    leftLabel: 'Blue Team',
+    rightLabel: 'Red Team',
+    secondsLeft: 180,
+    buffLevel: 1,
+    result: 'none',
+  })
+  const [stageMode, setStageMode] = useState<StageMode>('seats')
+  const [isMusicPlayerOpen, setIsMusicPlayerOpen] = useState(false)
+  const [isGameShellsOpen, setIsGameShellsOpen] = useState(false)
+  const [isLevelMedalsOpen, setIsLevelMedalsOpen] = useState(false)
+  const [isClubModalOpen, setIsClubModalOpen] = useState(false)
+  const [isRoomLinkOpen, setIsRoomLinkOpen] = useState(false)
+  const [isPunishExitOpen, setIsPunishExitOpen] = useState(false)
+  const [saluteOverlay, setSaluteOverlay] = useState<{ level: number; sender: string } | null>(null)
+  const [kickoutName, setKickoutName] = useState<string | null>(null)
+  const [preJoinRoom, setPreJoinRoom] = useState<DynamicVoiceRoom | null>(null)
   const [selectedSeatForMod, setSelectedSeatForMod] = useState<SeatMember | null>(null)
   const [isMembersModalOpen, setIsMembersModalOpen] = useState(false)
   const [memberSearch, setMemberSearch] = useState('')
@@ -220,9 +300,6 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
   const [roomAnnouncement, setRoomAnnouncement] = useState('')
   const [isAnnouncementModalOpen, setIsAnnouncementModalOpen] = useState(false)
   const [announcementDraft, setAnnouncementDraft] = useState('')
-  const [entryPolicy, setEntryPolicy] = useState<'open' | 'pin' | 'members_only'>('open')
-  const [micPolicy, setMicPolicy] = useState<'open' | 'approval_only'>('open')
-  const [chatEnabled, setChatEnabled] = useState(true)
   const [mutedMemberIds, setMutedMemberIds] = useState<Set<number>>(new Set())
   const [leaderMemberIds, setLeaderMemberIds] = useState<Set<number>>(new Set())
   const [activeMsgMenu, setActiveMsgMenu] = useState<string | null>(null)
@@ -1137,20 +1214,95 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
     setRoomMessages((prev) => [...prev, msg])
   }
 
-  // Send gift inside room
-  const handleSendGift = (gift: (typeof ROOM_GIFTS)[0]) => {
-    setIsGiftDrawerOpen(false)
-    setFloatingGift({ icon: gift.icon, name: gift.name })
-    setTimeout(() => setFloatingGift(null), 2200)
+  // Log an action into Admin Records
+  const logAdminAction = (action: string) => {
+    setAdminRecords((prev) => [
+      {
+        id: `rec-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        actor: myName,
+        action,
+        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      },
+      ...prev.slice(0, 49),
+    ])
+  }
+
+  // PK countdown timer
+  useEffect(() => {
+    if (!pkState.active || pkState.result !== 'none') return
+    const timer = window.setInterval(() => {
+      setPkState((prev) => {
+        if (!prev.active || prev.result !== 'none') return prev
+        if (prev.secondsLeft <= 1) {
+          const result: RoomPkState['result'] =
+            prev.leftScore > prev.rightScore ? 'left' : prev.rightScore > prev.leftScore ? 'right' : 'draw'
+          setMarqueeMessage(
+            result === 'draw'
+              ? `PK ended in a draw (${prev.leftScore} - ${prev.rightScore})!`
+              : `🏆 ${result === 'left' ? prev.leftLabel : prev.rightLabel} won the PK (${prev.leftScore} - ${prev.rightScore})!`
+          )
+          return { ...prev, secondsLeft: 0, result }
+        }
+        return { ...prev, secondsLeft: prev.secondsLeft - 1 }
+      })
+    }, 1000)
+    return () => window.clearInterval(timer)
+  }, [pkState.active, pkState.result])
+
+  // Show sliding enter-room banner when entering a room
+  useEffect(() => {
+    if (!activeRoom?.id) return
+    setEnterBanner({ name: myName, badge: activeRoom.isMine ? 'HOST' : 'VIP' })
+    const t = window.setTimeout(() => setEnterBanner(null), 3500)
+    return () => window.clearTimeout(t)
+  }, [activeRoom?.id, myName])
+
+  // Send gift inside room with combo counter, quantity, sponsors update & world-float marquee
+  const handleSendGift = (gift: (typeof ROOM_GIFTS)[0], qty = 1) => {
+    const nextCount = lastGiftId === gift.id ? lastGiftCount + qty : qty
+    setLastGiftId(gift.id)
+    setLastGiftCount(nextCount)
+    setFloatingGift({ icon: gift.icon, name: gift.name, count: nextCount, tier: gift.tier })
+    if (giftComboTimerRef.current) window.clearTimeout(giftComboTimerRef.current)
+    giftComboTimerRef.current = window.setTimeout(() => {
+      setFloatingGift(null)
+      setLastGiftId(null)
+      setLastGiftCount(0)
+    }, 2200)
+
+    const totalCoins = gift.coins * qty
+    if (totalCoins >= 500) {
+      setMarqueeMessage(`${myName} sent ${gift.icon} ${gift.name} x${nextCount} in ${activeRoom?.title || 'Room'}!`)
+    }
+
+    setRoomSponsors((prev) => {
+      const idx = prev.findIndex((s) => s.name === myName)
+      const updated =
+        idx >= 0
+          ? prev.map((s, i) => (i === idx ? { ...s, coins: s.coins + totalCoins } : s))
+          : [...prev, { name: myName, coins: totalCoins, tier: totalCoins >= 500 ? 'boss' : 'star', avatarInitial: myName[0]?.toUpperCase() || 'P' }]
+      return updated.sort((a, b) => b.coins - a.coins)
+    })
 
     const msg: RoomChatMessage = {
-      id: `gift-${Date.now()}`,
+      id: `gift-${Date.now()}-${nextCount}`,
       sender: myName,
-      text: `sent ${gift.icon} ${gift.name} (${gift.coins} coins) to ${activeRoom?.hostName || 'the room'}!`,
+      text: `sent ${gift.icon} ${gift.name}${qty > 1 ? ` x${qty}` : ''} (${totalCoins} coins) to ${activeRoom?.hostName || 'the room'}!`,
       type: 'gift',
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     }
     setRoomMessages((prev) => [...prev, msg])
+  }
+
+  const triggerSalute = (level: number) => {
+    if (!roomSettings.saluteAutoLaunch) return
+    setSaluteOverlay({ level, sender: myName })
+    window.setTimeout(() => setSaluteOverlay(null), 2600)
+  }
+
+  const triggerKickout = (name: string) => {
+    setKickoutName(name)
+    window.setTimeout(() => setKickoutName(null), 2200)
   }
 
   // Keep PiP state cleared when leaving a room
@@ -1340,6 +1492,18 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
             )}
           </div>
         </div>
+      )}
+
+      {/* Floating "Back to Last Room" Pill */}
+      {!activeRoom && lastRoomMemory && (
+        <BackToLastRoomPill
+          roomTitle={lastRoomMemory.title}
+          onReturn={() => {
+            setActiveRoom(lastRoomMemory)
+            setLastRoomMemory(null)
+          }}
+          onDismiss={() => setLastRoomMemory(null)}
+        />
       )}
 
       {/* Floating Circular Create Room Button (bottom-right inside 471px frame) */}
@@ -1846,15 +2010,10 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
             return activeTheme.gradient ? { background: activeTheme.gradient } : undefined
           })()}
         >
-          {/* Floating Gift Animation */}
-          {floatingGift && (
-            <div className="fixed inset-0 pointer-events-none z-[110] flex flex-col items-center justify-center animate-bounce">
-              <div className="text-6xl drop-shadow-2xl">{floatingGift.icon}</div>
-              <span className="mt-2 px-3 py-1 rounded-full bg-amber-400 text-amber-950 font-black text-xs shadow-xl">
-                {floatingGift.name} Sent!
-              </span>
-            </div>
-          )}
+          {/* Floating Gift Combo Overlay + World Marquee + Enter Banner */}
+          <GiftComboOverlay floatingGift={floatingGift} />
+          <WorldFloatMarquee message={marqueeMessage} onDismiss={() => setMarqueeMessage(null)} />
+          <EnterRoomBanner entry={enterBanner} />
 
           {/* Floating Error Capture Pill */}
           {roomDebugError && (
@@ -1887,6 +2046,7 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                   try {
                     sessionStorage.removeItem('open_room_uid')
                   } catch {}
+                  setLastRoomMemory(activeRoom)
                   setActiveRoom(null)
                 }}
                 className="neu-btn w-9 h-9 rounded-full flex items-center justify-center text-[var(--text-primary)] cursor-pointer shrink-0"
@@ -1932,7 +2092,7 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                 </button>
                 <button
                   type="button"
-                  onClick={() => setIsLeaveConfirmOpen(true)}
+                  onClick={() => (pkState.active ? setIsPunishExitOpen(true) : setIsLeaveConfirmOpen(true))}
                   className="neu-btn w-9 h-9 rounded-full flex items-center justify-center text-rose-500 cursor-pointer shrink-0"
                   title="Leave Room"
                 >
@@ -1941,6 +2101,110 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
               </div>
             </div>
           </div>
+
+          {/* In-Room Rank Strip (Boss / Star medals) & Live PK Trigger */}
+          <RoomRankStrip
+            roomLevel={Math.max(1, Math.floor((roomSponsors[0]?.coins || 0) / 100) + 1)}
+            sponsors={roomSponsors}
+            onOpenSponsors={() => setIsSponsorsOpen(true)}
+            pkActive={pkState.active}
+            onStartPk={() => {
+              if (pkState.active) {
+                setPkState((prev) => ({ ...prev, active: false, result: 'none' }))
+                return
+              }
+              setPkState({
+                active: true,
+                leftScore: 0,
+                rightScore: 0,
+                leftLabel: 'Blue Team',
+                rightLabel: 'Red Team',
+                secondsLeft: 180,
+                buffLevel: 1,
+                result: 'none',
+              })
+              logAdminAction('Started In-Room PK')
+              setMarqueeMessage(`⚔️ PK battle started in ${activeRoom.title}!`)
+            }}
+            isDark={isDark}
+            themed={roomThemeId !== 'default'}
+          />
+
+          {/* Interactive In-Room PK Bar & SuperPK Extras */}
+          <RoomPkOverlay
+            pk={pkState}
+            onScoreLeft={() => setPkState((prev) => ({ ...prev, leftScore: prev.leftScore + 10 }))}
+            onScoreRight={() => setPkState((prev) => ({ ...prev, rightScore: prev.rightScore + 10 }))}
+            onClose={() => setPkState((prev) => ({ ...prev, active: false, result: 'none' }))}
+          />
+          <SuperPkExtrasPanel
+            active={pkState.active}
+            buffLevel={pkState.buffLevel}
+            onUpgradeBuff={() => {
+              setPkState((prev) => ({ ...prev, buffLevel: Math.min(5, prev.buffLevel + 1) }))
+              showToast('SuperPK buff upgraded!')
+            }}
+            onClaimReward={() => showToast('PK reward claimed! +100 coins')}
+          />
+
+          {/* Stage Mode Switcher (Seats / Auction / Ceremony / Kiss) + quick feature pills */}
+          <div className="flex items-center justify-between pr-3">
+            <StageModeSwitcher
+              mode={stageMode}
+              onChange={setStageMode}
+              isDark={isDark}
+              themed={roomThemeId !== 'default'}
+            />
+            <div className="flex items-center gap-1 shrink-0 pb-1">
+              <button
+                type="button"
+                onClick={() => setIsMusicPlayerOpen(true)}
+                className="px-2 py-1 rounded-full bg-black/25 text-white text-[10px] font-bold cursor-pointer"
+                title="Room BGM / Music Player"
+              >
+                🎵
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsGameShellsOpen(true)}
+                className="px-2 py-1 rounded-full bg-black/25 text-white text-[10px] font-bold cursor-pointer"
+                title="Game Shells / Greedy Cat"
+              >
+                🐱
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsRoomLinkOpen(true)}
+                className="px-2 py-1 rounded-full bg-black/25 text-white text-[10px] font-bold cursor-pointer"
+                title="Room-to-Room Link"
+              >
+                🔗
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsLevelMedalsOpen(true)}
+                className="px-2 py-1 rounded-full bg-black/25 text-white text-[10px] font-bold cursor-pointer"
+                title="Level, Medals & Intimacy"
+              >
+                🏅
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsClubModalOpen(true)}
+                className="px-2 py-1 rounded-full bg-black/25 text-white text-[10px] font-bold cursor-pointer"
+                title="Club, Tribe & Events"
+              >
+                📅
+              </button>
+            </div>
+          </div>
+          {stageMode !== 'seats' && (
+            <AlternateStagePanel
+              mode={stageMode}
+              hostName={activeRoom.hostName}
+              onToast={showToast}
+            />
+          )}
 
           {/* 2. Live Video Feeds (when active) + 8-Seat Voice Stage Grid */}
           {Object.keys(remoteVideoStreams).length > 0 && (
@@ -2143,6 +2407,7 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                           : 'neu-inset border border-dashed border-[var(--text-muted)]/35 group-hover:border-[var(--accent)]'
                       }`}
                     >
+                      <SpeakingWaveRing active={Boolean(isOccupied && seat.isSpeaking && !seat.isMuted)} />
                       {isOccupied ? (
                         seat.avatarImage ? (
                           <img
@@ -2176,8 +2441,9 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                       )}
                     </div>
 
-                    <span className="text-[10.5px] font-semibold text-[var(--text-muted)] truncate max-w-[68px]">
-                      {seat.name || `Seat ${seat.seatNumber}`}
+                    <span className="text-[10.5px] font-semibold text-[var(--text-muted)] truncate max-w-[78px] inline-flex items-center">
+                      <span className="truncate">{seat.name || `Seat ${seat.seatNumber}`}</span>
+                      <MicEqualizer active={Boolean(isOccupied && seat.isSpeaking && !seat.isMuted)} />
                     </span>
                   </button>
                 )
@@ -2205,6 +2471,7 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                         : 'neu-inset border border-dashed border-[var(--text-muted)]/35 group-hover:border-[var(--accent)]'
                     }`}
                   >
+                    <SpeakingWaveRing active={Boolean(isOccupied && seat.isSpeaking && !seat.isMuted)} />
                     {isOccupied ? (
                       seat.avatarImage ? (
                         <img
@@ -2258,9 +2525,44 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
 
           {/* 3. Quick Game / PK Action Strip removed */}
 
+          {/* Onlookers Stack + Chat Filter / Expand Selector */}
+          <OnlookersAndChatBar
+            filter={chatFilter}
+            onFilterChange={setChatFilter}
+            expanded={chatExpanded}
+            onToggleExpand={() => setChatExpanded((prev) => !prev)}
+            viewerCount={Math.max(activeRoom.listenersCount || 1, seats.filter((s) => s.name).length)}
+            viewerInitials={seats.filter((s) => s.avatarInitial).map((s) => s.avatarInitial || 'U').concat([myName[0]?.toUpperCase() || 'P'])}
+            isDark={isDark}
+            themed={roomThemeId !== 'default'}
+            onOpenMembers={() => setIsMembersModalOpen(true)}
+          />
+
+          {/* Right-side Floating Activity Sidebar */}
+          <RoomActivitySidebar
+            onOpenGames={() => setRoomGamesOpen(true)}
+            onOpenBonus={() => {
+              setIsRoomSettingsPageOpen(true)
+              showToast('Open Room Bonus inside Settings')
+            }}
+            onOpenLuckyBag={() => {
+              if (roomSettings.luckyBagPolicy === 'host_admin' && !activeRoom.isMine && !leaderMemberIds.has(myId)) {
+                showToast('Only host & admins can send Lucky Bags')
+                return
+              }
+              setIsGiftDrawerOpen(true)
+            }}
+            onOpenMuteList={() => {
+              setIsRoomSettingsPageOpen(true)
+              showToast('Open Mute List inside Settings')
+            }}
+          />
+
           {/* 4. Contained Live Room Chat Box */}
           <div
-            className={`relative mx-3 my-2 rounded-3xl flex-1 overflow-hidden flex flex-col transition-colors duration-200 ${
+            className={`relative mx-3 my-2 rounded-3xl overflow-hidden flex flex-col transition-all duration-200 ${
+              chatExpanded ? 'flex-[2.2]' : 'flex-1'
+            } ${
               roomThemeId !== 'default'
                 ? 'bg-black/20 backdrop-blur-[2px] ring-1 ring-white/15 text-white'
                 : 'neu-card ring-1 ring-slate-900/25 dark:ring-white/25'
@@ -2313,7 +2615,9 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                 )
               })()}
 
-              {roomMessages.map((msg) => {
+              {roomMessages
+                .filter((msg) => chatFilter === 'all' || (chatFilter === 'gift' ? msg.type === 'gift' : msg.type === 'chat' || msg.type === 'system'))
+                .map((msg) => {
                 const isMe = msg.sender === myName
                 const isMenuOpen = activeMsgMenu === msg.id
                 const startHold = () => {
@@ -2462,38 +2766,18 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
             </div>
           </div>
 
-          {/* Gift Drawer */}
-          {isGiftDrawerOpen && (
-            <div className="px-3 py-3 bg-[#06241d] border-t border-emerald-800/50 shrink-0 animate-slide-up">
-              <div className="flex items-center justify-between mb-2">
-                <span className="text-xs font-black text-amber-300 flex items-center gap-1">
-                  <Gift className="w-3.5 h-3.5" />
-                  Send Gift to Room
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setIsGiftDrawerOpen(false)}
-                  className="text-slate-400 hover:text-white cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-              <div className="grid grid-cols-3 gap-2">
-                {ROOM_GIFTS.map((g) => (
-                  <button
-                    key={g.id}
-                    type="button"
-                    onClick={() => handleSendGift(g)}
-                    className="bg-[#031914] hover:bg-[#0b2f27] active:scale-95 border border-emerald-800/50 rounded-xl p-2 flex flex-col items-center gap-0.5 cursor-pointer transition-all"
-                  >
-                    <span className="text-xl">{g.icon}</span>
-                    <span className="text-[10px] font-bold text-white">{g.name}</span>
-                    <span className="text-[9.5px] text-amber-400 font-bold">{g.coins} 🪙</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
+          {/* Advanced Gift Drawer: Quantity Selector, Lucky Bag, Probability Draw & Salute */}
+          <AdvancedGiftModal
+            open={isGiftDrawerOpen}
+            gifts={ROOM_GIFTS}
+            onSend={(g, qty) => handleSendGift(g as (typeof ROOM_GIFTS)[0], qty)}
+            onGrabLuckyBag={() => {
+              showToast('🧧 You grabbed +75 coins from the Lucky Bag!')
+              setMarqueeMessage(`${myName} grabbed a Lucky Bag in ${activeRoom.title}!`)
+            }}
+            onTriggerSalute={(lv) => triggerSalute(lv)}
+            onClose={() => setIsGiftDrawerOpen(false)}
+          />
 
           {/* Host Seat & Member Moderation Bottom Sheet */}
           {selectedSeatForMod && (
@@ -2903,6 +3187,8 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                                       : s
                                   )
                                 )
+                                if (targetName) triggerKickout(targetName)
+                                logAdminAction(`Removed ${targetName || `User #${targetUid}`} from seat ${targetSeatNo}`)
                                 showToast(`Removed ${targetName} from seat`)
                               })
                               .catch((err: any) => {
@@ -3085,197 +3371,173 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
             </div>
           )}
 
-          {/* Full-Screen Room Settings Page (ported from activity_voice_room_settings.xml) */}
-          {isRoomSettingsPageOpen && (
-            <div
-              className={`fixed inset-0 z-[112] w-full max-w-[471px] mx-auto flex flex-col animate-fade-in ${
-                isDark ? 'bg-[#041B15] text-white' : 'bg-[#F5F7F9] text-[#303030]'
-              }`}
-            >
-              {/* Top App Bar */}
-              <div
-                className={`h-14 px-3 flex items-center gap-2 shrink-0 border-b ${
-                  isDark ? 'bg-[#07241C] border-white/10' : 'bg-white border-black/5'
-                }`}
-              >
-                <button
-                  type="button"
-                  onClick={() => setIsRoomSettingsPageOpen(false)}
-                  className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
-                  aria-label="Back"
-                >
-                  <ChevronLeft className="w-5 h-5 stroke-[2.25]" />
-                </button>
-                <h2 className="text-[17px] font-bold tracking-tight">Room Settings</h2>
-              </div>
+          {/* Complete Full-Screen Room Settings (all items from activity_voice_room_settings.xml + sub-screens) */}
+          <RoomSettingsModal
+            open={isRoomSettingsPageOpen}
+            isDark={isDark}
+            roomTitle={activeRoom.title}
+            roomAnnouncement={roomAnnouncement}
+            seatCount={seats.length}
+            coverPreview={roomCoverGradient}
+            settings={roomSettings}
+            mutedMembers={Array.from(mutedMemberIds).map((id) => {
+              const found = allUsersList.find((u) => Number(u.id) === id)
+              return { id, name: found?.name || `User #${id}` }
+            })}
+            admins={Array.from(leaderMemberIds).map((uid) => {
+              const found = allUsersList.find((u) => Number(u.id) === uid)
+              const perms = adminPermsMap[uid] || {
+                canMute: true,
+                canKick: true,
+                canLockSeat: true,
+                canEditAnnouncement: false,
+                canManageTheme: false,
+              }
+              return { userId: uid, name: found?.name || `Leader #${uid}`, ...perms }
+            })}
+            onClose={() => setIsRoomSettingsPageOpen(false)}
+            onUpdateSettings={(patch, label) => {
+              setRoomSettings((prev) => ({ ...prev, ...patch }))
+              logAdminAction(label)
+              showToast(label)
+            }}
+            onRenameRoom={(newName) => {
+              setActiveRoom((prev) => (prev ? { ...prev, title: newName } : prev))
+              setRooms((prev) => prev.map((r) => (r.id === activeRoom.id ? { ...r, title: newName } : r)))
+              logAdminAction(`Renamed room to "${newName}"`)
+              showToast('Room name updated')
+            }}
+            onPickCover={(gradient, label) => {
+              setRoomCoverGradient(gradient)
+              logAdminAction(`Changed cover to ${label}`)
+              showToast(`Cover set: ${label}`)
+            }}
+            onOpenAnnouncement={() => {
+              setAnnouncementDraft(roomAnnouncement)
+              setIsAnnouncementModalOpen(true)
+            }}
+            onOpenAddSeats={() => {
+              if (!activeRoom.isMine) {
+                showToast('Only room owner can add seats')
+                return
+              }
+              setSeatsToAdd(5)
+              setIsSeatPickerOpen(true)
+            }}
+            onOpenThemePicker={() => setIsThemePickerOpen(true)}
+            onClearChat={() => {
+              setRoomMessages([])
+              logAdminAction('Cleared room chat')
+              showToast('Chat cleared')
+            }}
+            onOpenBlacklist={() => setIsBlacklistOpen(true)}
+            onOpenAdminRecords={() => setIsAdminRecordsOpen(true)}
+            onUnmuteMember={(userId) => {
+              setMutedMemberIds((prev) => {
+                const next = new Set(prev)
+                next.delete(userId)
+                return next
+              })
+              logAdminAction(`Unmuted user #${userId}`)
+              showToast('Member unmuted')
+            }}
+            onToggleAdminPerm={(userId, key) => {
+              setAdminPermsMap((prev) => {
+                const current = prev[userId] || {
+                  canMute: true,
+                  canKick: true,
+                  canLockSeat: true,
+                  canEditAnnouncement: false,
+                  canManageTheme: false,
+                }
+                const nextVal = !current[key]
+                logAdminAction(`Updated admin #${userId} permission (${key}: ${nextVal ? 'On' : 'Off'})`)
+                return { ...prev, [userId]: { ...current, [key]: nextVal } }
+              })
+            }}
+          />
 
-              {/* Scrollable Settings List */}
-              <div className="flex-1 overflow-y-auto no-scrollbar">
-                {/* Group 1: Cover, Name, Announcement */}
-                <div className={isDark ? 'bg-[#07241C]' : 'bg-white'}>
-                  <button
-                    type="button"
-                    onClick={() => setIsThemePickerOpen(true)}
-                    className={`w-full h-20 px-5 flex items-center justify-between border-b cursor-pointer active:bg-black/[0.03] dark:active:bg-white/[0.04] ${
-                      isDark ? 'border-white/5' : 'border-[#F5F7F9]'
-                    }`}
-                  >
-                    <span className="text-[14px] font-medium">Room Cover</span>
-                    <div className="flex items-center gap-3">
-                      <div className="w-[52px] h-[52px] rounded-md overflow-hidden border border-black/10 dark:border-white/10 flex items-center justify-center bg-[var(--accent)]/15 text-[var(--accent)] font-black text-lg">
-                        {activeRoom.avatarImage ? (
-                          <img src={activeRoom.avatarImage} alt={activeRoom.title} className="w-full h-full object-cover" />
-                        ) : (
-                          <span>{activeRoom.avatarInitial}</span>
-                        )}
-                      </div>
-                      <ChevronRight className="w-4 h-4 text-[var(--text-muted)]" />
-                    </div>
-                  </button>
+          {/* In-Room Ranking & Sponsors Modal */}
+          <RoomSponsorsModal
+            open={isSponsorsOpen}
+            sponsors={roomSponsors}
+            onClose={() => setIsSponsorsOpen(false)}
+            isDark={isDark}
+          />
 
-                  <div
-                    className={`w-full h-[60px] px-5 flex items-center justify-between border-b ${
-                      isDark ? 'border-white/5' : 'border-[#F5F7F9]'
-                    }`}
-                  >
-                    <span className="text-[14px] font-medium">Room Name</span>
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className="text-[14px] font-bold truncate max-w-[160px]">{activeRoom.title}</span>
-                      <ChevronRight className="w-4 h-4 text-[var(--text-muted)] shrink-0" />
-                    </div>
-                  </div>
+          {/* Level / Medals / Intimacy Modal */}
+          <RoomLevelMedalsModal
+            open={isLevelMedalsOpen}
+            roomLevel={Math.max(1, Math.floor((roomSponsors[0]?.coins || 0) / 100) + 1)}
+            xp={roomSponsors.reduce((sum, s) => sum + s.coins, 0)}
+            isDark={isDark}
+            onClose={() => setIsLevelMedalsOpen(false)}
+            onToast={showToast}
+          />
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAnnouncementDraft(roomAnnouncement)
-                      setIsAnnouncementModalOpen(true)
-                    }}
-                    className="w-full h-[60px] px-5 flex items-center justify-between cursor-pointer active:bg-black/[0.03] dark:active:bg-white/[0.04]"
-                  >
-                    <span className="text-[14px] font-medium">Announcement</span>
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className="text-[13px] font-semibold text-[var(--text-muted)] truncate max-w-[150px]">
-                        {roomAnnouncement || 'Not set'}
-                      </span>
-                      <ChevronRight className="w-4 h-4 text-[var(--text-muted)] shrink-0" />
-                    </div>
-                  </button>
-                </div>
+          {/* Club / Tribe & Room Activities Modal */}
+          <ClubActivitiesModal
+            open={isClubModalOpen}
+            isDark={isDark}
+            onClose={() => setIsClubModalOpen(false)}
+            onToast={showToast}
+          />
 
-                {/* Group 2: Number of Seats */}
-                <div className={`mt-1.5 ${isDark ? 'bg-[#07241C]' : 'bg-white'}`}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (!activeRoom.isMine) {
-                        showToast('Only room owner can add seats')
-                        return
-                      }
-                      setSeatsToAdd(5)
-                      setIsSeatPickerOpen(true)
-                    }}
-                    className="w-full h-[60px] px-5 flex items-center justify-between cursor-pointer active:bg-black/[0.03] dark:active:bg-white/[0.04]"
-                  >
-                    <span className="text-[14px] font-medium">Number of Seats</span>
-                    <div className="flex items-center gap-2">
-                      <span className="text-[14px] font-bold">{seats.length}</span>
-                      <ChevronRight className="w-4 h-4 text-[var(--text-muted)]" />
-                    </div>
-                  </button>
-                </div>
+          {/* Music / BGM Player Modal */}
+          <RoomMusicPlayerModal
+            open={isMusicPlayerOpen}
+            isDark={isDark}
+            onClose={() => setIsMusicPlayerOpen(false)}
+            onToast={showToast}
+          />
 
-                {/* Group 3: Permissions (Entry, Mic, Text Chat) */}
-                <div className={`mt-1.5 ${isDark ? 'bg-[#07241C]' : 'bg-white'}`}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const order: ('open' | 'pin' | 'members_only')[] = ['open', 'pin', 'members_only']
-                      const next = order[(order.indexOf(entryPolicy) + 1) % order.length]
-                      setEntryPolicy(next)
-                      showToast(`Entry: ${next === 'open' ? 'Open' : next === 'pin' ? 'PIN Required' : 'Members Only'}`)
-                    }}
-                    className={`w-full h-[60px] px-5 flex items-center justify-between border-b cursor-pointer active:bg-black/[0.03] dark:active:bg-white/[0.04] ${
-                      isDark ? 'border-white/5' : 'border-[#F5F7F9]'
-                    }`}
-                  >
-                    <span className="text-[14px] font-medium">Entry Permission</span>
-                    <div className="flex items-center gap-2">
-                      <span className="text-[13px] font-bold">
-                        {entryPolicy === 'open' ? 'Open' : entryPolicy === 'pin' ? 'PIN' : 'Members Only'}
-                      </span>
-                      <ChevronRight className="w-4 h-4 text-[var(--text-muted)]" />
-                    </div>
-                  </button>
+          {/* Game Shells & Greedy Cat Modal */}
+          <GameShellsModal
+            open={isGameShellsOpen}
+            isDark={isDark}
+            onClose={() => setIsGameShellsOpen(false)}
+            onToast={showToast}
+          />
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const next = micPolicy === 'open' ? 'approval_only' : 'open'
-                      setMicPolicy(next)
-                      showToast(`Mic: ${next === 'open' ? 'Open' : 'Approval Only'}`)
-                    }}
-                    className={`w-full h-[60px] px-5 flex items-center justify-between border-b cursor-pointer active:bg-black/[0.03] dark:active:bg-white/[0.04] ${
-                      isDark ? 'border-white/5' : 'border-[#F5F7F9]'
-                    }`}
-                  >
-                    <span className="text-[14px] font-medium">Mic Permission</span>
-                    <div className="flex items-center gap-2">
-                      <span className="text-[13px] font-bold">
-                        {micPolicy === 'open' ? 'Open' : 'Approval Only'}
-                      </span>
-                      <ChevronRight className="w-4 h-4 text-[var(--text-muted)]" />
-                    </div>
-                  </button>
+          {/* Room-to-Room Link Modal */}
+          <RoomLinkModal
+            open={isRoomLinkOpen}
+            isDark={isDark}
+            onClose={() => setIsRoomLinkOpen(false)}
+            onStartLink={(target, mins) => {
+              logAdminAction(`Sent Room Link invite to ${target} (${mins}m)`)
+              showToast(`Link invite sent to ${target} (${mins}m)`)
+              setMarqueeMessage(`🔗 Linking with ${target} for ${mins} minutes!`)
+            }}
+          />
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const next = !chatEnabled
-                      setChatEnabled(next)
-                      showToast(`Text chat ${next ? 'enabled' : 'disabled'}`)
-                    }}
-                    className="w-full h-[60px] px-5 flex items-center justify-between cursor-pointer active:bg-black/[0.03] dark:active:bg-white/[0.04]"
-                  >
-                    <span className="text-[14px] font-medium">Text Chat Permission</span>
-                    <div className="flex items-center gap-2">
-                      <span className="text-[13px] font-bold">{chatEnabled ? 'On' : 'Off'}</span>
-                      <ChevronRight className="w-4 h-4 text-[var(--text-muted)]" />
-                    </div>
-                  </button>
-                </div>
+          {/* Pre-Join Room Preview Modal */}
+          <PreJoinPreviewModal
+            open={Boolean(preJoinRoom)}
+            roomTitle={preJoinRoom?.title || ''}
+            hostName={preJoinRoom?.hostName || ''}
+            listenersCount={preJoinRoom?.listenersCount || 0}
+            isDark={isDark}
+            onCancel={() => setPreJoinRoom(null)}
+            onConfirmJoin={() => {
+              if (preJoinRoom) setActiveRoom(preJoinRoom)
+              setPreJoinRoom(null)
+            }}
+          />
 
-                {/* Group 4: Blacklist & Admin Records */}
-                <div className={`mt-1.5 ${isDark ? 'bg-[#07241C]' : 'bg-white'}`}>
-                  <button
-                    type="button"
-                    onClick={() => setIsBlacklistOpen(true)}
-                    className={`w-full h-[60px] px-5 flex items-center justify-between border-b cursor-pointer active:bg-black/[0.03] dark:active:bg-white/[0.04] ${
-                      isDark ? 'border-white/5' : 'border-[#F5F7F9]'
-                    }`}
-                  >
-                    <span className="text-[14px] font-medium flex items-center gap-2">
-                      <Ban className="w-4 h-4 text-rose-500" />
-                      <span>Blacklist</span>
-                    </span>
-                    <ChevronRight className="w-4 h-4 text-[var(--text-muted)]" />
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setIsAdminRecordsOpen(true)}
-                    className="w-full h-[60px] px-5 flex items-center justify-between cursor-pointer active:bg-black/[0.03] dark:active:bg-white/[0.04]"
-                  >
-                    <span className="text-[14px] font-medium flex items-center gap-2">
-                      <ClipboardList className="w-4 h-4 text-[var(--accent)]" />
-                      <span>Admin Records</span>
-                    </span>
-                    <ChevronRight className="w-4 h-4 text-[var(--text-muted)]" />
-                  </button>
-                </div>
-              </div>
-            </div>
-          )}
+          {/* Fullscreen Salute Lv1-5, Kickout & Punish Exit */}
+          <SaluteFullscreenOverlay salute={saluteOverlay} />
+          <KickoutOverlay targetName={kickoutName} />
+          <PunishExitDialog
+            open={isPunishExitOpen}
+            isDark={isDark}
+            onCancel={() => setIsPunishExitOpen(false)}
+            onConfirmExit={() => {
+              setIsPunishExitOpen(false)
+              setPkState((prev) => ({ ...prev, active: false, result: 'none' }))
+              setActiveRoom(null)
+            }}
+          />
 
           {/* Announcement Editor Modal */}
           {isAnnouncementModalOpen && (
@@ -3395,10 +3657,29 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                 </button>
                 <h2 className="text-[17px] font-bold">Admin Records</h2>
               </div>
-              <div className="flex-1 flex flex-col items-center justify-center px-6 text-center text-[var(--text-muted)]">
-                <ClipboardList className="w-10 h-10 mb-2 opacity-40" />
-                <p className="text-sm font-semibold">No admin records yet</p>
-                <p className="text-xs mt-1 opacity-75">Mutes, kicks, locks, and role changes will appear here</p>
+              <div className="flex-1 overflow-y-auto p-4 space-y-2">
+                {adminRecords.length === 0 ? (
+                  <div className="h-full flex flex-col items-center justify-center px-6 text-center text-[var(--text-muted)]">
+                    <ClipboardList className="w-10 h-10 mb-2 opacity-40" />
+                    <p className="text-sm font-semibold">No admin records yet</p>
+                    <p className="text-xs mt-1 opacity-75">Mutes, kicks, locks, and role changes will appear here</p>
+                  </div>
+                ) : (
+                  adminRecords.map((rec) => (
+                    <div
+                      key={rec.id}
+                      className={`px-3.5 py-2.5 rounded-xl flex items-center justify-between gap-2 ${
+                        isDark ? 'bg-[#07241C]' : 'bg-slate-50'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold truncate">{rec.action}</p>
+                        <p className="text-[10.5px] opacity-65">by {rec.actor}</p>
+                      </div>
+                      <span className="text-[10px] font-semibold opacity-55 shrink-0">{rec.time}</span>
+                    </div>
+                  ))
+                )}
               </div>
             </div>
           )}
@@ -3543,7 +3824,7 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
           {/* 6-Digit Room Lock PIN Modal (modeled on recovered dialog_voice_room_lock_setting) */}
           {isPinModalOpen && (
             <div
-              className="fixed inset-0 z-[110] bg-black/60 backdrop-blur-[2px] flex items-center justify-center p-4 animate-fade-in"
+              className="fixed inset-0 z-[120] bg-black/60 backdrop-blur-[2px] flex items-center justify-center p-4 animate-fade-in"
               onClick={() => setIsPinModalOpen(false)}
             >
               <div
@@ -3635,14 +3916,14 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
           {/* Add Seats Picker Sheet (modeled on recovered dialog_seat_num_setting_layout) */}
           {isSeatPickerOpen && (
             <div
-              className="fixed inset-0 z-[110] bg-black/60 backdrop-blur-[2px] flex items-end justify-center animate-fade-in"
+              className="fixed inset-0 z-[120] bg-black/60 backdrop-blur-[2px] flex items-end justify-center animate-fade-in"
               onClick={() => setIsSeatPickerOpen(false)}
             >
               <div
                 onClick={(e) => e.stopPropagation()}
-                className="w-full max-w-[471px] bg-[var(--bg-primary)] text-[var(--text-primary)] rounded-t-[28px] px-5 pt-2.5 pb-6 shadow-2xl border-t border-black/5 dark:border-white/10 animate-slide-up"
+                className="w-full max-w-[471px] bg-[var(--bg-primary)] text-[var(--text-primary)] rounded-t-[28px] px-5 pt-3 pb-8 shadow-2xl border-t border-black/5 dark:border-white/10 animate-slide-up"
               >
-                <div className="w-10 h-1 rounded-full bg-black/15 dark:bg-white/20 mx-auto mb-4" />
+                <div className="w-10 h-1 rounded-full bg-slate-300 dark:bg-white/25 mx-auto mb-4" />
                 <div className="flex items-center justify-between mb-1">
                   <h3 className="text-[15px] font-black">Add Mic Seats</h3>
                   <button
@@ -3709,7 +3990,9 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                   }}
                   className="w-full py-3 rounded-2xl bg-[var(--accent)] hover:opacity-95 disabled:opacity-50 text-white text-sm font-semibold cursor-pointer"
                 >
-                  {isAddingSeats ? 'Adding...' : `Add ${seatsToAdd} Seat${seatsToAdd > 1 ? 's' : ''}`}
+                  {isAddingSeats
+                    ? 'Adding...'
+                    : `Add ${seatsToAdd} Seats (${seatsToAdd / 5} ${seatsToAdd / 5 === 1 ? 'row' : 'rows'})`}
                 </button>
               </div>
             </div>
