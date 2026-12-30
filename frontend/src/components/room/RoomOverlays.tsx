@@ -16,6 +16,7 @@ import {
   Filter,
   Users,
 } from 'lucide-react'
+import { GiftLottie } from './GiftLottie'
 import './roomEffects.css'
 
 export interface RoomPkState {
@@ -238,15 +239,20 @@ export const RoomPkOverlay: React.FC<{
   )
 }
 
-/** Gift combo badge + floating gift pop */
+/** Gift combo badge + full-size animated Lottie gift pop */
 export const GiftComboOverlay: React.FC<{
-  floatingGift: { icon: string; name: string; count: number; tier?: string } | null
+  floatingGift: { id?: string; icon: string; name: string; count: number; tier?: string } | null
 }> = ({ floatingGift }) => {
   if (!floatingGift) return null
   return (
     <div className="fixed inset-0 pointer-events-none z-[115] flex flex-col items-center justify-center">
       <div className="cn-gift-float flex flex-col items-center">
-        <div className="text-6xl drop-shadow-2xl">{floatingGift.icon}</div>
+        <GiftLottie
+          giftId={floatingGift.id}
+          fallbackIcon={floatingGift.icon}
+          size={112}
+          className="drop-shadow-2xl"
+        />
         <div className="mt-2 flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-gradient-to-r from-amber-400 to-orange-500 text-amber-950 font-black text-xs shadow-xl">
           <span>{floatingGift.name}</span>
           {floatingGift.count > 1 && (

@@ -11,6 +11,7 @@ import {
   Clock,
   Shield,
 } from 'lucide-react'
+import { GiftLottie } from './GiftLottie'
 import './roomEffects.css'
 
 /** Room Level-Up, Member Privileges, Medals & On-Mic Intimacy Modal */
@@ -239,7 +240,7 @@ export const AdvancedGiftModal: React.FC<{
         <p className="text-center text-[10.5px] font-black text-amber-300 mb-2">{probResult}</p>
       )}
 
-      {/* Gifts Grid */}
+      {/* Gifts Grid (animated Lottie gifts) */}
       <div className="grid grid-cols-3 gap-2">
         {gifts.map((g) => (
           <button
@@ -252,11 +253,16 @@ export const AdvancedGiftModal: React.FC<{
                 onTriggerSalute(lv)
               }
             }}
-            className="bg-[#031914] hover:bg-[#0b2f27] active:scale-95 border border-emerald-800/50 rounded-xl p-2 flex flex-col items-center gap-0.5 cursor-pointer transition-all"
+            className="relative bg-[#031914] hover:bg-[#0b2f27] active:scale-95 border border-emerald-700/50 hover:border-amber-400/50 rounded-2xl p-2 flex flex-col items-center gap-0.5 cursor-pointer transition-all"
           >
-            <span className="text-xl">{g.icon}</span>
-            <span className="text-[10px] font-bold text-white">{g.name}</span>
-            <span className="text-[9.5px] text-amber-400 font-bold">{g.coins * qty} 🪙</span>
+            {g.tier && g.tier !== 'Basic' && (
+              <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-full bg-amber-400/20 text-amber-300 text-[8px] font-black uppercase">
+                {g.tier.replace('Salute ', '')}
+              </span>
+            )}
+            <GiftLottie giftId={g.id} fallbackIcon={g.icon} size={46} />
+            <span className="text-[10.5px] font-bold text-white leading-tight">{g.name}</span>
+            <span className="text-[9.5px] text-amber-400 font-bold tabular-nums">{(g.coins * qty).toLocaleString()} 🪙</span>
           </button>
         ))}
       </div>
