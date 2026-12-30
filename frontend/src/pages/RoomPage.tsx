@@ -2130,7 +2130,7 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
             themed={roomThemeId !== 'default'}
           />
 
-          {/* Interactive In-Room PK Bar & SuperPK Extras */}
+          {/* Interactive In-Room PK Bar & SuperPK Extras (commented out as requested)
           <RoomPkOverlay
             pk={pkState}
             onScoreLeft={() => setPkState((prev) => ({ ...prev, leftScore: prev.leftScore + 10 }))}
@@ -2146,6 +2146,7 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
             }}
             onClaimReward={() => showToast('PK reward claimed! +100 coins')}
           />
+          */}
 
           {/* Stage Mode Switcher (Seats / Auction / Ceremony / Kiss) + quick feature pills */}
           <div className="flex items-center justify-between pr-3">
@@ -2538,36 +2539,19 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
             onOpenMembers={() => setIsMembersModalOpen(true)}
           />
 
-          {/* Right-side Floating Activity Sidebar */}
-          <RoomActivitySidebar
-            onOpenGames={() => setRoomGamesOpen(true)}
-            onOpenBonus={() => {
-              setIsRoomSettingsPageOpen(true)
-              showToast('Open Room Bonus inside Settings')
-            }}
-            onOpenLuckyBag={() => {
-              if (roomSettings.luckyBagPolicy === 'host_admin' && !activeRoom.isMine && !leaderMemberIds.has(myId)) {
-                showToast('Only host & admins can send Lucky Bags')
-                return
-              }
-              setIsGiftDrawerOpen(true)
-            }}
-            onOpenMuteList={() => {
-              setIsRoomSettingsPageOpen(true)
-              showToast('Open Mute List inside Settings')
-            }}
-          />
-
-          {/* 4. Contained Live Room Chat Box */}
+          {/* 4. Contained Live Room Chat Box + Right Sidebar (side-by-side, matching activity_voice_room.xml) */}
           <div
-            className={`relative mx-3 my-2 rounded-3xl overflow-hidden flex flex-col transition-all duration-200 ${
+            className={`mx-3 my-1.5 flex items-end gap-2 overflow-hidden transition-all duration-200 ${
               chatExpanded ? 'flex-[2.2]' : 'flex-1'
-            } ${
-              roomThemeId !== 'default'
-                ? 'bg-black/20 backdrop-blur-[2px] ring-1 ring-white/15 text-white'
-                : 'neu-card ring-1 ring-slate-900/25 dark:ring-white/25'
             }`}
           >
+            <div
+              className={`relative flex-1 min-w-0 h-full rounded-3xl overflow-hidden flex flex-col transition-colors duration-200 ${
+                roomThemeId !== 'default'
+                  ? 'bg-black/20 backdrop-blur-[2px] ring-1 ring-white/15 text-white'
+                  : 'neu-card ring-1 ring-slate-900/15 dark:ring-white/20'
+              }`}
+            >
             {roomMessages.length > 0 && (
               <button
                 type="button"
@@ -2764,6 +2748,27 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
               })}
               <div ref={chatEndRef} />
             </div>
+            </div>
+
+            {/* Right-side Activity Sidebar matching include_sidebar_source.xml (never overlaps chat) */}
+            <RoomActivitySidebar
+              onOpenGames={() => setRoomGamesOpen(true)}
+              onOpenBonus={() => {
+                setIsRoomSettingsPageOpen(true)
+                showToast('Open Room Bonus inside Settings')
+              }}
+              onOpenLuckyBag={() => {
+                if (roomSettings.luckyBagPolicy === 'host_admin' && !activeRoom.isMine && !leaderMemberIds.has(myId)) {
+                  showToast('Only host & admins can send Lucky Bags')
+                  return
+                }
+                setIsGiftDrawerOpen(true)
+              }}
+              onOpenMuteList={() => {
+                setIsRoomSettingsPageOpen(true)
+                showToast('Open Mute List inside Settings')
+              }}
+            />
           </div>
 
           {/* Advanced Gift Drawer: Quantity Selector, Lucky Bag, Probability Draw & Salute */}

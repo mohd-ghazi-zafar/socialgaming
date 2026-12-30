@@ -14,6 +14,7 @@ import {
   ArrowLeft,
   Flame,
   Filter,
+  Users,
 } from 'lucide-react'
 import './roomEffects.css'
 
@@ -107,16 +108,16 @@ export const EnterRoomBanner: React.FC<{
   )
 }
 
-/** Compact header rank strip (Boss / Star medals) with clickable sponsors list */
+/** Compact header rank strip (Boss / Star medals) — PK button commented out */
 export const RoomRankStrip: React.FC<{
   roomLevel: number
   sponsors: RoomRankSponsor[]
   onOpenSponsors: () => void
-  onStartPk: () => void
-  pkActive: boolean
+  onStartPk?: () => void
+  pkActive?: boolean
   isDark: boolean
   themed: boolean
-}> = ({ roomLevel, sponsors, onOpenSponsors, onStartPk, pkActive, isDark, themed }) => {
+}> = ({ roomLevel, sponsors, onOpenSponsors, isDark, themed }) => {
   const boss = sponsors[0]
   return (
     <div className="px-3 py-1.5 flex items-center justify-between gap-2 shrink-0">
@@ -137,28 +138,22 @@ export const RoomRankStrip: React.FC<{
         </span>
         <span>Lv.{roomLevel}</span>
         {boss && (
-          <span className="opacity-85 truncate max-w-[110px]">
+          <span className="opacity-85 truncate max-w-[140px]">
             • {boss.name} ({boss.coins})
           </span>
         )}
       </button>
 
+      {/* PK Battle button commented out as requested
       <button
         type="button"
         onClick={onStartPk}
-        className={`flex items-center gap-1 px-2.5 py-1 rounded-full text-[10.5px] font-black cursor-pointer transition-all active:scale-95 ${
-          pkActive
-            ? 'bg-gradient-to-r from-rose-500 to-amber-500 text-white shadow-md'
-            : themed
-            ? 'bg-black/30 text-amber-200 border border-white/15'
-            : isDark
-            ? 'bg-rose-500/20 text-rose-300 border border-rose-400/30'
-            : 'bg-rose-50 text-rose-600 border border-rose-200'
-        }`}
+        ...
       >
         <Swords className="w-3 h-3" />
         <span>{pkActive ? 'PK Live' : 'Start PK'}</span>
       </button>
+      */}
     </div>
   )
 }
@@ -273,7 +268,7 @@ export const GiftComboOverlay: React.FC<{
   )
 }
 
-/** Onlookers avatar stack + chat filter/expand selector bar (ported from onLookersAndMsgSelectorContainer) */
+/** Onlookers avatar stack + compact chat selector pill (exact layout of onLookersAndMsgSelectorContainer + voice_room_onlookers_layout.xml) */
 export const OnlookersAndChatBar: React.FC<{
   filter: ChatFilterMode
   onFilterChange: (next: ChatFilterMode) => void
@@ -295,105 +290,125 @@ export const OnlookersAndChatBar: React.FC<{
   themed,
   onOpenMembers,
 }) => {
+  const [menuOpen, setMenuOpen] = useState(false)
   const pillBase = themed
-    ? 'bg-black/30 text-white border border-white/15'
+    ? 'bg-black/30 text-white border border-white/15 backdrop-blur-xs'
     : isDark
-    ? 'bg-white/10 text-white border border-white/10'
-    : 'bg-white/90 text-slate-700 border border-black/5 shadow-xs'
+    ? 'bg-black/35 text-white border border-white/15'
+    : 'bg-black/25 text-white border border-white/25 backdrop-blur-xs'
+
+  const uniqueInitials = viewerInitials.slice(0, 3)
 
   return (
-    <div className="mx-3 mt-1 mb-0.5 flex items-center justify-between gap-2 shrink-0">
-      {/* Chat Expand + Filter Selector */}
-      <div className={`flex items-center gap-1 rounded-full px-1.5 py-1 ${pillBase}`}>
-        <button
-          type="button"
-          onClick={onToggleExpand}
-          className="w-6 h-6 rounded-full flex items-center justify-center hover:bg-white/15 cursor-pointer"
-          title={expanded ? 'Collapse chat' : 'Expand chat'}
-        >
-          {expanded ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronUp className="w-3.5 h-3.5" />}
-        </button>
-        <span className="w-[1px] h-3.5 bg-current opacity-20" />
-        <Filter className="w-3 h-3 opacity-60 ml-0.5" />
-        {(['all', 'chat', 'gift'] as ChatFilterMode[]).map((mode) => (
+    <div className="relative mx-3 mt-1.5 mb-1.5 h-8 flex items-center justify-between gap-2 shrink-0 z-20">
+      {/* Left: msgSelectorContainer (32dp pill: expand icon | filter icon + arrow) */}
+      <div className="relative">
+        <div className={`h-8 inline-flex items-center rounded-full px-2 ${pillBase}`}>
           <button
-            key={mode}
             type="button"
-            onClick={() => onFilterChange(mode)}
-            className={`px-2 py-0.5 rounded-full text-[10px] font-bold capitalize cursor-pointer transition-colors ${
-              filter === mode
-                ? 'bg-[var(--accent)] text-white'
-                : 'opacity-70 hover:opacity-100'
+            onClick={onToggleExpand}
+            className="w-6 h-6 flex items-center justify-center rounded-full hover:bg-white/15 cursor-pointer"
+            title={expanded ? 'Collapse chat' : 'Expand chat'}
+          >
+            {expanded ? <ChevronDown className="w-4 h-4" /> : <ChevronUp className="w-4 h-4" />}
+          </button>
+          <span className="w-[0.5px] h-4 bg-white/30 mx-1" />
+          <button
+            type="button"
+            onClick={() => setMenuOpen((o) => !o)}
+            className="h-6 flex items-center gap-0.5 px-1 rounded-full hover:bg-white/15 cursor-pointer"
+            title={`Filter: ${filter}`}
+          >
+            <Filter className="w-3.5 h-3.5" />
+            <span className="text-[10px] font-bold capitalize hidden sm:inline">
+              {filter === 'all' ? '' : filter}
+            </span>
+            <ChevronDown className="w-3 h-3 opacity-80" />
+          </button>
+        </div>
+
+        {menuOpen && (
+          <div
+            className={`absolute left-0 bottom-9 min-w-[100px] rounded-xl p-1 shadow-xl border ${
+              isDark
+                ? 'bg-[#07241C] border-white/15 text-white'
+                : 'bg-white border-black/10 text-slate-800'
             }`}
           >
-            {mode}
-          </button>
-        ))}
+            {(['all', 'chat', 'gift'] as ChatFilterMode[]).map((mode) => (
+              <button
+                key={mode}
+                type="button"
+                onClick={() => {
+                  onFilterChange(mode)
+                  setMenuOpen(false)
+                }}
+                className={`w-full px-3 py-1.5 rounded-lg text-left text-[11px] font-bold capitalize cursor-pointer ${
+                  filter === mode
+                    ? 'bg-emerald-500/20 text-emerald-500'
+                    : 'hover:bg-black/5 dark:hover:bg-white/10'
+                }`}
+              >
+                {mode === 'all' ? 'All Messages' : mode === 'chat' ? 'Chat Only' : 'Gifts Only'}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
-      {/* Onlookers Avatar Stack */}
+      {/* Right: voice_room_onlookers_layout (avatar strip + separate count pill) */}
       <button
         type="button"
         onClick={onOpenMembers}
-        className={`flex items-center gap-1.5 rounded-full pl-1.5 pr-2.5 py-1 cursor-pointer active:scale-95 transition-transform ${pillBase}`}
+        className="h-8 flex items-center gap-2 cursor-pointer active:scale-95 transition-transform"
         title="Viewers in room"
       >
-        <span className="flex -space-x-2">
-          {viewerInitials.slice(0, 3).map((init, idx) => (
+        <span className="flex items-center -space-x-2">
+          {uniqueInitials.map((init, idx) => (
             <span
               key={`${init}-${idx}`}
-              className="w-5 h-5 rounded-full bg-gradient-to-br from-emerald-400 to-teal-600 text-[9px] font-black text-white flex items-center justify-center ring-1 ring-black/25"
+              className="w-6 h-6 rounded-full bg-gradient-to-br from-emerald-400 to-teal-600 text-[10px] font-black text-white flex items-center justify-center ring-1 ring-white/50 shadow-xs"
             >
               {init}
             </span>
           ))}
         </span>
-        <span className="text-[10.5px] font-black tabular-nums">{viewerCount}</span>
+        <span className={`h-8 px-2.5 rounded-full inline-flex items-center gap-1 text-[12px] font-semibold tabular-nums ${pillBase}`}>
+          <Users className="w-3.5 h-3.5 opacity-90" />
+          <span>{viewerCount}</span>
+        </span>
       </button>
     </div>
   )
 }
 
-/** Right-side floating activity sidebar (ported from include_sidebar_source) */
+/** Right-side activity sidebar matching include_sidebar_source.xml (rounded-lg translucent tiles, never overlaps chat) */
 export const RoomActivitySidebar: React.FC<{
   onOpenGames: () => void
   onOpenBonus: () => void
   onOpenLuckyBag: () => void
   onOpenMuteList: () => void
 }> = ({ onOpenGames, onOpenBonus, onOpenLuckyBag, onOpenMuteList }) => {
+  const tileClass =
+    'w-[46px] h-[46px] rounded-[8px] bg-black/30 hover:bg-black/45 text-white border border-white/15 backdrop-blur-xs flex flex-col items-center justify-center gap-0.5 cursor-pointer active:scale-95 transition-all'
+
   return (
-    <div className="absolute right-3 bottom-24 z-20 flex flex-col gap-2">
-      <button
-        type="button"
-        onClick={onOpenGames}
-        className="w-9 h-9 rounded-full bg-indigo-600/90 text-white shadow-lg flex items-center justify-center border border-white/20 cursor-pointer active:scale-90 transition-transform"
-        title="Room Games"
-      >
-        <Gamepad2 className="w-4 h-4" />
+    <div className="flex flex-col items-end gap-1.5 shrink-0 pb-1">
+      <button type="button" onClick={onOpenGames} className={tileClass} title="Room Games">
+        <Gamepad2 className="w-4 h-4 text-indigo-300" />
+        <span className="text-[8.5px] font-bold leading-none opacity-90">Game</span>
       </button>
-      <button
-        type="button"
-        onClick={onOpenLuckyBag}
-        className="w-9 h-9 rounded-full bg-amber-500/95 text-amber-950 shadow-lg flex items-center justify-center border border-white/30 cursor-pointer active:scale-90 transition-transform"
-        title="Lucky Bag"
-      >
-        <Gift className="w-4 h-4" />
+      <button type="button" onClick={onOpenLuckyBag} className={tileClass} title="Lucky Bag">
+        <Gift className="w-4 h-4 text-amber-300" />
+        <span className="text-[8.5px] font-bold leading-none opacity-90">Lucky</span>
       </button>
-      <button
-        type="button"
-        onClick={onOpenBonus}
-        className="w-9 h-9 rounded-full bg-emerald-600/90 text-white shadow-lg flex items-center justify-center border border-white/20 cursor-pointer active:scale-90 transition-transform"
-        title="Room Bonus"
-      >
-        <Coins className="w-4 h-4" />
+      <button type="button" onClick={onOpenBonus} className={tileClass} title="Room Bonus">
+        <Coins className="w-4 h-4 text-emerald-300" />
+        <span className="text-[8.5px] font-bold leading-none opacity-90">Bonus</span>
       </button>
-      <button
-        type="button"
-        onClick={onOpenMuteList}
-        className="w-9 h-9 rounded-full bg-slate-800/85 text-white shadow-lg flex items-center justify-center border border-white/15 cursor-pointer active:scale-90 transition-transform"
-        title="Mute List"
-      >
-        <VolumeX className="w-4 h-4" />
+      <button type="button" onClick={onOpenMuteList} className={tileClass} title="Mute List">
+        <VolumeX className="w-4 h-4 text-slate-200" />
+        <span className="text-[8.5px] font-bold leading-none opacity-90">Mute</span>
       </button>
     </div>
   )
