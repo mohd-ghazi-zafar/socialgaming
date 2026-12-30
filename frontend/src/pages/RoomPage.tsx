@@ -39,6 +39,9 @@ import {
   Share2,
   Ban,
   ClipboardList,
+  Smile,
+  Menu,
+  MessageSquareText,
 } from 'lucide-react'
 import { RoomGames } from '../games/RoomGames'
 import {
@@ -276,6 +279,8 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
   const [isClubModalOpen, setIsClubModalOpen] = useState(false)
   const [isRoomLinkOpen, setIsRoomLinkOpen] = useState(false)
   const [isPunishExitOpen, setIsPunishExitOpen] = useState(false)
+  const [isPlayToolsOpen, setIsPlayToolsOpen] = useState(false)
+  const [isEmojiPickerOpen, setIsEmojiPickerOpen] = useState(false)
   const [saluteOverlay, setSaluteOverlay] = useState<{ level: number; sender: string } | null>(null)
   const [kickoutName, setKickoutName] = useState<string | null>(null)
   const [preJoinRoom, setPreJoinRoom] = useState<DynamicVoiceRoom | null>(null)
@@ -2749,27 +2754,26 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
               <div ref={chatEndRef} />
             </div>
             </div>
-
-            {/* Right-side Activity Sidebar matching include_sidebar_source.xml (never overlaps chat) */}
-            <RoomActivitySidebar
-              onOpenGames={() => setRoomGamesOpen(true)}
-              onOpenBonus={() => {
-                setIsRoomSettingsPageOpen(true)
-                showToast('Open Room Bonus inside Settings')
-              }}
-              onOpenLuckyBag={() => {
-                if (roomSettings.luckyBagPolicy === 'host_admin' && !activeRoom.isMine && !leaderMemberIds.has(myId)) {
-                  showToast('Only host & admins can send Lucky Bags')
-                  return
-                }
-                setIsGiftDrawerOpen(true)
-              }}
-              onOpenMuteList={() => {
-                setIsRoomSettingsPageOpen(true)
-                showToast('Open Mute List inside Settings')
-              }}
-            />
           </div>
+
+          {/* Quick Emoji Popover (from bottom bar expression button) */}
+          {isEmojiPickerOpen && (
+            <div className="mx-3 mb-1 px-2.5 py-2 rounded-2xl bg-black/75 backdrop-blur-md border border-white/15 flex items-center justify-between gap-1 shrink-0">
+              {['😂', '❤️', '🔥', '👏', '🎉', '😍', '👑', '🌹'].map((em) => (
+                <button
+                  key={em}
+                  type="button"
+                  onClick={() => {
+                    setRoomInput((prev) => `${prev}${em}`)
+                    setIsEmojiPickerOpen(false)
+                  }}
+                  className="text-xl hover:scale-125 active:scale-95 transition-transform cursor-pointer"
+                >
+                  {em}
+                </button>
+              ))}
+            </div>
+          )}
 
           {/* Advanced Gift Drawer: Quantity Selector, Lucky Bag, Probability Draw & Salute */}
           <AdvancedGiftModal
@@ -4376,61 +4380,28 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
             />
           )} */}
 
-          {/* 5. Bottom Control Dock */}
+          {/* 5. Bottom Control Dock (exact layout from reference & voice_room_bottom_bar_layout.xml) */}
           <form
             onSubmit={handleSendRoomMessage}
-            className="px-3.5 py-3 bg-[var(--bg-primary)] border-t border-black/5 dark:border-white/10 flex items-center gap-2 shrink-0 transition-colors duration-200"
+            className={`px-3 py-2.5 flex items-center gap-2 shrink-0 border-t transition-colors duration-200 ${
+              roomThemeId !== 'default'
+                ? 'bg-black/35 border-white/10 backdrop-blur-md'
+                : isDark
+                ? 'bg-[#07241C]/95 border-white/10'
+                : 'bg-[var(--bg-primary)] border-black/5'
+            }`}
           >
-            <div className="neu-inset flex-1 flex items-center gap-2 rounded-full px-3.5 py-2">
-              <MessageSquare className="w-4 h-4 text-[var(--text-muted)] shrink-0" />
-              <input
-                id="room-chat-input"
-                name="roomChatMessage"
-                type="text"
-                value={roomInput}
-                onChange={(e) => setRoomInput(e.target.value)}
-                placeholder="Say something..."
-                className="bg-transparent text-xs text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none flex-1"
-              />
-              {roomInput.trim() && (
-                <button
-                  type="submit"
-                  className="text-[var(--accent)] hover:opacity-80 cursor-pointer"
-                  title="Send"
-                >
-                  <Send className="w-4 h-4" />
-                </button>
-              )}
-            </div>
-
-            {(activeRoom.isMine || pipVideoUrl) && (
-              <button
-                type="button"
-                onClick={() => {
-                  setPipUrlInput(pipVideoUrl || '')
-                  setPipSheetOpen(true)
-                }}
-                className={`w-9 h-9 rounded-full flex items-center justify-center cursor-pointer transition-colors ${
-                  pipVideoUrl
-                    ? 'bg-[#007AFF] text-white shadow-sm'
-                    : 'neu-btn text-[var(--text-primary)]'
-                }`}
-                title="Floating PiP Video"
-              >
-                <PictureInPicture2 className="w-4 h-4" />
-              </button>
-            )}
-
+            {/* Speaker */}
             <button
               type="button"
-              onClick={() => setRoomGamesOpen(true)}
-              className="w-9 h-9 rounded-full flex items-center justify-center cursor-pointer text-yellow-950 shadow-[0_0_12px_rgba(250,204,21,0.45)]"
-              style={{ background: 'linear-gradient(180deg,#ffe58a,#f5b437)' }}
-              title="Room games"
+              onClick={() => setIsSpeakerOn((prev) => !prev)}
+              className="w-9 h-9 rounded-full bg-black/25 hover:bg-black/35 text-white flex items-center justify-center cursor-pointer shrink-0 transition-colors"
+              title={isSpeakerOn ? 'Mute Speaker' : 'Unmute Speaker'}
             >
-              <Gamepad2 className="w-4 h-4" />
+              {isSpeakerOn ? <Volume2 className="w-[18px] h-[18px]" /> : <VolumeX className="w-[18px] h-[18px] text-rose-400" />}
             </button>
 
+            {/* Mic */}
             <button
               type="button"
               onClick={async () => {
@@ -4559,34 +4530,138 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
                   showToast('Microphone Muted')
                 }
               }}
-              className={`w-9 h-9 rounded-full flex items-center justify-center cursor-pointer transition-colors ${isMicOn
-                  ? 'bg-[#00dfb6] text-[#06201a]'
-                  : 'bg-[#0a2921] text-slate-300 border border-emerald-800/50'
-                }`}
+              className={`w-9 h-9 rounded-full flex items-center justify-center cursor-pointer shrink-0 transition-colors ${
+                isMicOn ? 'bg-[#00dfb6] text-[#06201a]' : 'bg-black/25 hover:bg-black/35 text-white'
+              }`}
               ref={micBtnRef}
               title={isMicOn ? 'Mute Mic' : 'Unmute Mic'}
             >
-              {isMicOn ? <Mic className="w-4 h-4" /> : <MicOff className="w-4 h-4" />}
+              {isMicOn ? <Mic className="w-[18px] h-[18px]" /> : <MicOff className="w-[18px] h-[18px]" />}
             </button>
 
+            {/* Emoji / Expression */}
             <button
               type="button"
-              onClick={() => setIsSpeakerOn((prev) => !prev)}
-              className="w-9 h-9 rounded-full bg-[#0a2921] text-slate-300 border border-emerald-800/50 flex items-center justify-center cursor-pointer"
-              title={isSpeakerOn ? 'Mute Speaker' : 'Unmute Speaker'}
+              onClick={() => setIsEmojiPickerOpen((prev) => !prev)}
+              className="w-9 h-9 rounded-full bg-black/25 hover:bg-black/35 text-white flex items-center justify-center cursor-pointer shrink-0 transition-colors"
+              title="Emoji"
             >
-              {isSpeakerOn ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+              <Smile className="w-[18px] h-[18px]" />
             </button>
 
+            {/* Say something... input pill */}
+            <div className="flex-1 min-w-0 h-9 flex items-center gap-1.5 rounded-full bg-black/25 px-3.5">
+              <input
+                id="room-chat-input"
+                name="roomChatMessage"
+                type="text"
+                value={roomInput}
+                onChange={(e) => setRoomInput(e.target.value)}
+                placeholder="Say something..."
+                className="bg-transparent text-[13px] font-medium text-white placeholder-white/60 focus:outline-none flex-1 min-w-0"
+              />
+              {roomInput.trim() && (
+                <button
+                  type="submit"
+                  className="text-emerald-300 hover:text-white cursor-pointer shrink-0"
+                  title="Send"
+                >
+                  <Send className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+
+            {/* Menu / Play Tools (with red dot) */}
+            <button
+              type="button"
+              onClick={() => setIsPlayToolsOpen(true)}
+              className="relative w-9 h-9 rounded-full bg-black/25 hover:bg-black/35 text-white flex items-center justify-center cursor-pointer shrink-0 transition-colors"
+              title="Room Tools"
+            >
+              <Menu className="w-[18px] h-[18px]" />
+              <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-rose-500 ring-1 ring-black/40" />
+            </button>
+
+            {/* Gift */}
             <button
               type="button"
               onClick={() => setIsGiftDrawerOpen((prev) => !prev)}
-              className="w-9 h-9 rounded-full bg-gradient-to-tr from-amber-500 to-rose-500 text-white flex items-center justify-center shadow-md cursor-pointer active:scale-95 transition-transform"
+              className="w-9 h-9 rounded-full bg-black/25 hover:bg-black/35 text-rose-400 flex items-center justify-center cursor-pointer shrink-0 active:scale-95 transition-transform"
               title="Send Gift"
             >
-              <Gift className="w-4 h-4" />
+              <Gift className="w-[19px] h-[19px]" />
+            </button>
+
+            {/* Private Chat / Messages */}
+            <button
+              type="button"
+              onClick={() => setIsMembersModalOpen(true)}
+              className="w-9 h-9 rounded-full bg-black/25 hover:bg-black/35 text-white flex items-center justify-center cursor-pointer shrink-0 transition-colors"
+              title="Members & Chat"
+            >
+              <MessageSquareText className="w-[18px] h-[18px]" />
             </button>
           </form>
+
+          {/* Play Tools Bottom Sheet (replaces the removed right-side Game/Lucky/Bonus/Mute sidebar) */}
+          {isPlayToolsOpen && (
+            <div
+              className="fixed inset-0 z-[125] bg-black/50 backdrop-blur-[2px] flex items-end justify-center"
+              onClick={() => setIsPlayToolsOpen(false)}
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className={`w-full max-w-[471px] rounded-t-3xl p-4 pb-6 ${
+                  isDark ? 'bg-[#07241C] text-white' : 'bg-white text-slate-900'
+                }`}
+              >
+                <div className="flex items-center justify-between mb-3">
+                  <h3 className="text-sm font-black">Room Tools</h3>
+                  <button type="button" onClick={() => setIsPlayToolsOpen(false)} className="p-1 cursor-pointer">
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+                <div className="grid grid-cols-4 gap-2.5 text-center">
+                  {[
+                    { label: 'Games', emoji: '🎮', onClick: () => setRoomGamesOpen(true) },
+                    { label: 'Lucky Bag', emoji: '🧧', onClick: () => setIsGiftDrawerOpen(true) },
+                    { label: 'Bonus', emoji: '🪙', onClick: () => setIsRoomSettingsPageOpen(true) },
+                    { label: 'Mute List', emoji: '🔇', onClick: () => setIsRoomSettingsPageOpen(true) },
+                    { label: 'Music', emoji: '🎵', onClick: () => setIsMusicPlayerOpen(true) },
+                    { label: 'Shells', emoji: '🐱', onClick: () => setIsGameShellsOpen(true) },
+                    { label: 'Room Link', emoji: '🔗', onClick: () => setIsRoomLinkOpen(true) },
+                    { label: 'Medals', emoji: '🏅', onClick: () => setIsLevelMedalsOpen(true) },
+                    { label: 'Events', emoji: '📅', onClick: () => setIsClubModalOpen(true) },
+                    ...((activeRoom.isMine || pipVideoUrl)
+                      ? [{
+                          label: 'PiP Video',
+                          emoji: '📺',
+                          onClick: () => {
+                            setPipUrlInput(pipVideoUrl || '')
+                            setPipSheetOpen(true)
+                          },
+                        }]
+                      : []),
+                  ].map((tool) => (
+                    <button
+                      key={tool.label}
+                      type="button"
+                      onClick={() => {
+                        setIsPlayToolsOpen(false)
+                        tool.onClick()
+                      }}
+                      className={`p-2.5 rounded-2xl flex flex-col items-center gap-1 cursor-pointer active:scale-95 transition-transform ${
+                        isDark ? 'bg-white/5 hover:bg-white/10' : 'bg-slate-50 hover:bg-slate-100'
+                      }`}
+                    >
+                      <span className="text-xl">{tool.emoji}</span>
+                      <span className="text-[10.5px] font-bold">{tool.label}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
 
           {pipVideoUrl && !pipHiddenLocally && pipMode === 'floating' && (
             <FloatingPipVideo
