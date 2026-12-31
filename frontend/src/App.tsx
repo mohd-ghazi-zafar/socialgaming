@@ -16,6 +16,7 @@ import { getStoredAuth, setStoredAuth, clearStoredAuth, parseJwt } from './servi
 import { connectChatUser, disconnectChatSocket } from './services/chatSocket'
 import { ThemeProvider } from './services/themeContext'
 import { GameCenter } from './games/GameCenter'
+import { clearInvite, pendingInvite } from './games/invite'
 import type { ServerGame } from './games/types'
 import type { AppTab, GameType, DirectoryUser } from './types/contracts'
 
@@ -24,6 +25,7 @@ type ScreenState = 'splash' | 'main' | 'register' | 'id-login' | 'platform'
 export default function App() {
   const [currentScreen, setCurrentScreen] = useState<ScreenState>('splash')
   const [gameCenter, setGameCenter] = useState<ServerGame | null | undefined>(undefined)
+  const [invite, setInvite] = useState<string | null>(pendingInvite) // room ID from an invite link
   const [currentTab, setCurrentTab] = useState<AppTab>('home')
   const [authUser, setAuthUser] = useState<any>(null)
   const [coins, setCoins] = useState(25400)
@@ -43,6 +45,11 @@ export default function App() {
       setAuthUser(null)
     }
   }, [])
+
+  // opened through an invite link: go to that game room as soon as the user is logged in
+  useEffect(() => {
+    if (currentScreen === 'platform' && invite) setGameCenter(null)
+  }, [currentScreen, invite])
 
   const handleAuthSuccess = (user: any, token: string) => {
     setAuthUser(user)
@@ -159,6 +166,11 @@ export default function App() {
       {currentScreen === 'platform' && gameCenter !== undefined && (
         <GameCenter
           initialGame={gameCenter}
+          joinCode={invite}
+          onJoinCodeUsed={() => {
+            clearInvite()
+            setInvite(null)
+          }}
           coins={coins}
           onCoins={(delta) => setCoins((c) => Math.max(0, c + delta))}
           onClose={() => setGameCenter(undefined)}

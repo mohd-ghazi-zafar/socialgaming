@@ -52,18 +52,19 @@ export const GAME_META: Record<ServerGame, GameMeta> = {
     id: 'domino',
     title: 'Domino',
     arabic: 'دومينو',
-    tagline: '4 players · match the tiles',
+    tagline: '2 to 4 players · match the tiles',
     cover: '/games/domino.jpeg',
     seatOptions: [4],
     defaultSeats: 4,
     accent: '#f59e0b',
     rules: [
-      '4 players, 7 tiles each. Match a tile to either open end of the line.',
-      'Cannot play? You pass (or draw first, when a player has left and tiles remain).',
-      'Empty your hand to win the round and score the pips left in all other hands.',
-      'A blocked round goes to the lowest hand.',
-      'Domino: everyone for themselves, first to 61 points.',
-      'Fasuli: 2 vs 2, your partner sits opposite. The first team to 61 points wins.',
+      '7 tiles each. Match a tile to either open end of the line.',
+      'Cannot play? Draw until you can. When no tiles are left to draw, you pass.',
+      'Empty your hand to win the round and score the pips left in the other hands. A blocked round goes to the lowest hand.',
+      'Normal Domino: up to 4 players, everyone for themselves. The room owner can start with 2 or 3 players.',
+      'Fasuli, 4 players: Team A (players 1 & 3) against Team B (players 2 & 4). Your partner sits opposite.',
+      'There is no score limit. Tap back, then Finish match: when all players agree, the highest score wins.',
+      'Domino 50, in voice rooms: up to 4 players, everyone for themselves. The first to reach 50 points wins.',
     ],
   },
   jakaro: {
@@ -98,16 +99,16 @@ export interface ModeMeta {
 /** Which modes are offered in the Game Center ('game') and inside voice rooms ('room'). Mirrors server MODE_RULES. */
 export const MODE_RULES: Record<GameContext, Record<ServerGame, GameMode[]>> = {
   game: { ludo: ['normal'], chess: ['normal'], domino: ['normal', 'fasuly'], jakaro: ['normal', 'crazy'] },
-  room: { ludo: ['normal'], chess: ['normal'], domino: ['fifty', 'fasuly'], jakaro: ['normal', 'crazy'] },
+  room: { ludo: ['normal'], chess: ['normal'], domino: ['normal', 'fasuly', 'fifty'], jakaro: ['normal', 'crazy'] },
 }
 
 export const MODE_META: Record<ServerGame, Partial<Record<GameMode, ModeMeta>>> = {
   ludo: { normal: { id: 'normal', label: 'Ludo', desc: 'Race all 4 tokens home' } },
   chess: { normal: { id: 'normal', label: 'Chess', desc: '1v1 with a 10-minute clock' } },
   domino: {
-    normal: { id: 'normal', label: 'Domino', desc: '4 players · first to 61 points' },
-    fifty: { id: 'fifty', label: 'Domino 50', desc: '4 players · first to 50 points' },
-    fasuly: { id: 'fasuly', label: 'Domino Fasuli', desc: '2 vs 2 · first team to 61 points' },
+    normal: { id: 'normal', label: 'Domino', desc: '4 Players · Individual Mode · Unlimited Score' },
+    fasuly: { id: 'fasuly', label: 'Domino Fasuli', desc: '2 vs 2 · Team Mode · Unlimited Score' },
+    fifty: { id: 'fifty', label: 'Domino 50', desc: 'Up to 4 Players · Individual Mode · First to 50 points' },
   },
   jakaro: {
     normal: { id: 'normal', label: 'Basic Jakaro', desc: '2 vs 2 · 25 s turns' },
@@ -115,9 +116,21 @@ export const MODE_META: Record<ServerGame, Partial<Record<GameMode, ModeMeta>>> 
   },
 }
 
-/** Outside voice rooms domino is always just "Domino" — "Domino 50" is a voice-room name. */
-export const modeLabel = (game: ServerGame, mode?: GameMode | null, context?: GameContext) =>
-  (context === 'game' && mode === 'fifty' ? GAME_META[game].title : null) || (mode && MODE_META[game]?.[mode]?.label) || GAME_META[game].title
+/** Domino in the Game Center. Casual offers only the normal game (see CASUAL_DOMINO), Battle all of these. */
+export const DOMINO_CHOICES: { mode: GameMode; seats: number; label: string; desc: string }[] = [
+  { mode: 'normal', seats: 4, label: MODE_META.domino.normal!.label, desc: MODE_META.domino.normal!.desc },
+  { mode: 'fasuly', seats: 4, label: MODE_META.domino.fasuly!.label, desc: MODE_META.domino.fasuly!.desc },
+]
+export const CASUAL_DOMINO = DOMINO_CHOICES.filter((c) => c.mode === 'normal')
+/** Voice rooms also have Domino 50. */
+export const ROOM_DOMINO = [...DOMINO_CHOICES, { mode: 'fifty' as GameMode, seats: 4, label: MODE_META.domino.fifty!.label, desc: MODE_META.domino.fifty!.desc }]
+
+export const modeLabel = (game: ServerGame, mode?: GameMode | null, seats?: number) =>
+  (game === 'domino' && DOMINO_CHOICES.find((c) => c.mode === mode && c.seats === seats)?.label) || (mode && MODE_META[game]?.[mode]?.label) || GAME_META[game].title
+
+/** Fasuli teams: A = players 1 & 3, B = players 2 & 4. */
+export const TEAM_COLORS = ['#2dd4bf', '#fbbf24']
+export const TEAM_NAMES = ['Team A', 'Team B']
 
 export const GAME_ICON: Record<ServerGame, string> = { ludo: '🎲', chess: '♞', domino: '🁫', jakaro: '🃏' }
 
@@ -189,6 +202,8 @@ interface SeatProps {
   compact?: boolean
   badge?: React.ReactNode
   winner?: boolean
+  /** avatar only, at this size in px (no name or badge) */
+  bare?: number
   inline?: boolean
 }
 
@@ -206,9 +221,10 @@ export const PlayerSeat: React.FC<SeatProps> = ({
   badge,
   winner,
   inline,
+  bare,
 }) => {
   const now = useNow(200)
-  const size = compact ? 40 : 48
+  const size = bare ?? (compact ? 40 : 48)
   const r = size / 2 + 4
   const circ = 2 * Math.PI * r
   const remaining = active && deadline ? Math.max(0, deadline - now) : 0
@@ -256,7 +272,7 @@ export const PlayerSeat: React.FC<SeatProps> = ({
           </div>
         )}
       </div>
-      <div className={inline ? 'flex min-w-0 flex-col items-start gap-0.5' : 'contents'}>
+      {bare === undefined && <div className={inline ? 'flex min-w-0 flex-col items-start gap-0.5' : 'contents'}>
       <div
         className={`${inline ? 'max-w-[56px]' : 'max-w-[92px]'} truncate rounded-full px-2 py-0.5 text-[10px] font-bold ${
           isMe ? 'bg-black/55 text-yellow-300' : 'bg-black/40 text-white'
@@ -266,7 +282,7 @@ export const PlayerSeat: React.FC<SeatProps> = ({
         {player?.name || 'Waiting…'}
       </div>
       {badge}
-      </div>
+      </div>}
     </div>
   )
 }
@@ -455,17 +471,27 @@ export const ConfirmDialog: React.FC<{
   title: string
   message?: string
   confirmLabel: string
+  cancelLabel?: string
+  /** highlight the confirm button instead of the cancel button */
+  primary?: boolean
+  /** a second way out, shown above the confirm button */
+  extra?: { label: string; onClick: () => void }
   onConfirm: () => void
   onCancel: () => void
-}> = ({ title, message, confirmLabel, onConfirm, onCancel }) => (
+}> = ({ title, message, confirmLabel, cancelLabel = 'Stay', primary, extra, onConfirm, onCancel }) => (
   <div className="absolute inset-0 z-[90] flex items-center justify-center bg-black/65 p-6" onClick={onCancel}>
     <div className="gc-pop-in w-full max-w-[300px] rounded-[24px] bg-white p-5 text-center text-slate-900" onClick={(e) => e.stopPropagation()}>
       <h3 className="text-lg font-black leading-snug">{title}</h3>
       {message && <p className="mt-2 text-sm text-slate-500">{message}</p>}
-      <button type="button" onClick={onCancel} className="gc-teal mt-5 w-full rounded-full py-3 text-sm font-bold">
-        Stay
+      <button type="button" onClick={onCancel} className={`mt-5 w-full rounded-full py-3 text-sm font-bold ${primary ? 'bg-slate-100 text-slate-600' : 'gc-teal'}`}>
+        {cancelLabel}
       </button>
-      <button type="button" onClick={onConfirm} className="mt-2.5 w-full rounded-full bg-slate-100 py-3 text-sm font-bold text-slate-600">
+      {extra && (
+        <button type="button" onClick={extra.onClick} className="mt-2.5 w-full rounded-full bg-amber-400 py-3 text-sm font-bold text-amber-950">
+          {extra.label}
+        </button>
+      )}
+      <button type="button" onClick={onConfirm} className={`mt-2.5 w-full rounded-full py-3 text-sm font-bold ${primary ? 'gc-teal' : 'bg-slate-100 text-slate-600'}`}>
         {confirmLabel}
       </button>
     </div>

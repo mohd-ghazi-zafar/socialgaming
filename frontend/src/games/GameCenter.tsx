@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { ChevronLeft, Coins, Eye, Loader2, Minus, Plus, ScrollText, Search, X } from 'lucide-react'
-import { createTable, ensureGameAuth, fetchStats, joinByCode, leaveTable, listLiveTables, playWithBots, quickMatch, resync, watchByCode, watchTable } from './gameSocket'
+import { createTable, ensureGameAuth, fetchStats, joinByCode, leaveTable, listLiveTables, lookupRoom, playWithBots, quickMatch, resync, watchByCode, watchTable } from './gameSocket'
 import type { GameMode, RoomTable, ServerGame } from './gameSocket'
-import { Avatar, GAME_META, MODE_META, MODE_RULES, modeLabel } from './ui'
+import { Avatar, CASUAL_DOMINO, ConfirmDialog, DOMINO_CHOICES, GAME_META, MODE_META, MODE_RULES, modeLabel } from './ui'
 import { TableScreen, useGameTable } from './GameTable'
 import { useTableVoice } from './tableVoice'
 import { GameArt } from './art'
@@ -11,6 +11,9 @@ import './games.css'
 interface GameCenterProps {
   initialGame?: ServerGame | null
   coins?: number
+  /** room ID from an invite link: join it right away */
+  joinCode?: string | null
+  onJoinCodeUsed?: () => void
   onClose: () => void
   /** coins won (+) or lost (−) in a match */
   onCoins?: (delta: number) => void
@@ -34,12 +37,16 @@ function choicesFor(game: ServerGame): Choice[] {
       .reverse()
       .map((n) => ({ label: `Ludo · ${n} players`, desc: MODE_META.ludo.normal!.desc, mode: 'normal' as GameMode, seats: n }))
   }
+  if (game === 'domino') return DOMINO_CHOICES
   return MODE_RULES.game[game].map((m) => ({ label: modeLabel(game, m), desc: MODE_META[game][m]?.desc || '', mode: m, seats: meta.defaultSeats }))
 }
 
+/** mode cards: the last card of three keeps the yellow of the second of two */
+const CARD_COLORS = ['gc-btn-blue', 'gc-btn-yellow', 'gc-btn-green']
+
 type Sheet = null | 'casual' | 'battle' | 'bots' | 'bet' | 'create' | 'search' | 'rules'
 
-export const GameCenter: React.FC<GameCenterProps> = ({ initialGame, coins = 0, onClose, onCoins }) => {
+export const GameCenter: React.FC<GameCenterProps> = ({ initialGame, joinCode, onJoinCodeUsed, coins = 0, onClose, onCoins }) => {
   const [game, setGame] = useState<ServerGame>(initialGame || 'ludo')
   const [sheet, setSheet] = useState<Sheet>(null)
   const [choice, setChoice] = useState<Choice>(() => choicesFor(initialGame || 'ludo')[0])
@@ -51,10 +58,14 @@ export const GameCenter: React.FC<GameCenterProps> = ({ initialGame, coins = 0, 
   const [live, setLive] = useState<RoomTable[]>([])
   const [playing, setPlaying] = useState(0)
 
-  // only Game Center tables are shown here (room tables live inside voice rooms)
-  const { table, emojis, exit, allow, notice, clearNotice } = useGameTable((u) => u.context !== 'room')
-  // table voice: players + umpire talk, viewers listen
-  const voice = useTableVoice(table?.tableId ?? null, !!table?.canSpeak, !!table)
+  const [ask, setAsk] = useState<{ title: string; message: string; confirmLabel: string; onConfirm: () => void } | null>(null)
+
+  // Game Center tables, plus a voice-room table joined by its room ID or invite link
+  const roomTable = useRef<string | null>(null)
+  const { table, emojis, exit, allow, notice, clearNotice } = useGameTable((u) => u.context !== 'room' || u.tableId === roomTable.current)
+  // table voice: players + umpire talk, viewers listen (voice-room tables use the room's own mic)
+  const ownVoice = !!table && table.context !== 'room'
+  const voice = useTableVoice(ownVoice ? table!.tableId : null, ownVoice && !!table!.canSpeak, ownVoice)
 
   // rooms of this game that can be joined or watched
   useEffect(() => {
@@ -79,6 +90,14 @@ export const GameCenter: React.FC<GameCenterProps> = ({ initialGame, coins = 0, 
     })
   }, [])
 
+  const usedCode = useRef<string | null>(null)
+  useEffect(() => {
+    if (!joinCode || usedCode.current === joinCode) return
+    usedCode.current = joinCode
+    joinRoom(joinCode, true).then(() => onJoinCodeUsed?.())
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [joinCode])
+
   // ------------------------------------------------------------ coins: every match is settled exactly once
   const settled = useRef(new Set<string>())
   const settle = useCallback(
@@ -93,6 +112,9 @@ export const GameCenter: React.FC<GameCenterProps> = ({ initialGame, coins = 0, 
   useEffect(() => {
     const prev = lastTable.current
     lastTable.current = table
+    if (prev?.stake && prev.status === 'playing' && prev.mySeat >= 0 && table && table.tableId !== prev.tableId) {
+      settle(`${prev.tableId}:`, -prev.stake) // joined another room out of a running Battle
+    }
     if (table) {
       setGame(table.game)
       setSheet(null)
@@ -121,6 +143,7 @@ export const GameCenter: React.FC<GameCenterProps> = ({ initialGame, coins = 0, 
   const enter = async (label: string, fn: () => Promise<any>) => {
     const res = await run(label, fn)
     if (res?.success && res.tableId) {
+      if (res.context === 'room') roomTable.current = res.tableId
       allow(res.tableId)
       resync()
       setSheet(null)
@@ -129,14 +152,36 @@ export const GameCenter: React.FC<GameCenterProps> = ({ initialGame, coins = 0, 
     return res
   }
 
+  /** Join by room ID. From an invite link a full or running room is opened to watch. */
+  const joinRoom = async (id: string, fromLink = false) => {
+    const room = await run('join', () => lookupRoom(id))
+    if (!room?.success) return
+    setGame(room.game)
+    if (fromLink && !room.myRole && !room.canPlay) return enter('watch', () => watchByCode(id))
+    const fee = room.canPlay && !room.myRole ? room.stake : 0
+    if (fee > coins) return setError(`This Battle costs ${fee} coins and you have ${coins}.`)
+    const go = () => enter('join', () => joinByCode(id, fee))
+    if (!fee && !room.inMatch) return go()
+    setAsk({
+      title: fee ? 'Join this Battle?' : 'Join this room?',
+      message: `${fee ? `The entry fee is ${fee} coins.` : ''}${room.inMatch ? ' You are still in a match: joining surrenders it.' : ''}`.trim(),
+      confirmLabel: 'Join',
+      onConfirm: () => {
+        setAsk(null)
+        go()
+      },
+    })
+  }
+
   const choices = choicesFor(game)
+  const casual = game === 'domino' ? CASUAL_DOMINO : choices
   const open = (next: 'casual' | 'battle' | 'bots' | 'create' | 'search' | 'rules') => {
     setError(null)
     if (next === 'create') {
       setChoice(choices[0])
       setAsUmpire(false)
     }
-    if (choices.length === 1 && next === 'casual') return start(choices[0], 0)
+    if (casual.length === 1 && next === 'casual') return start(casual[0], 0)
     if (choices.length === 1 && next === 'battle') {
       setChoice(choices[0])
       return setSheet('bet')
@@ -160,11 +205,14 @@ export const GameCenter: React.FC<GameCenterProps> = ({ initialGame, coins = 0, 
     else start(c, 0)
   }
 
+  const askDialog = ask && <ConfirmDialog {...ask} primary cancelLabel="Cancel" onCancel={() => setAsk(null)} />
+
   // ------------------------------------------------------------ table (waiting room or live match)
   if (table) {
     const again = table.stake && coins >= table.stake ? { game: table.game, seats: table.seatsCount, mode: table.mode as GameMode, stake: table.stake } : null
     return (
-      <div className="flex h-[100dvh] max-h-full w-full flex-none flex-col overflow-hidden">
+      <div className="relative flex h-[100dvh] max-h-full w-full flex-none flex-col overflow-hidden">
+        {askDialog}
         <TableScreen
           table={table}
           emojis={emojis}
@@ -177,7 +225,7 @@ export const GameCenter: React.FC<GameCenterProps> = ({ initialGame, coins = 0, 
                 }
               : undefined
           }
-          voice={{ on: voice.micOn, toggle: voice.toggleMic, mics: voice.mics, error: voice.error }}
+          voice={ownVoice ? { on: voice.micOn, toggle: voice.toggleMic, mics: voice.mics, error: voice.error } : undefined}
         />
       </div>
     )
@@ -251,7 +299,7 @@ export const GameCenter: React.FC<GameCenterProps> = ({ initialGame, coins = 0, 
                     {seated[0]?.name || 'Open room'}
                   </div>
                   <div className="mt-0.5 truncate text-[11px] font-semibold text-white/60">
-                    {modeLabel(t.game, t.mode, 'game')} · {seated.length}/{t.seatsCount}
+                    {modeLabel(t.game, t.mode, t.seatsCount)} · {seated.length}/{t.seatsCount}
                     {!!t.stake && ` · Bet ${t.stake}`} · <Eye className="inline h-3 w-3" /> {t.viewers}
                   </div>
                 </div>
@@ -280,8 +328,8 @@ export const GameCenter: React.FC<GameCenterProps> = ({ initialGame, coins = 0, 
               </button>
             </div>
             <div className="space-y-3 pb-6">
-              {choices.map((c, i) => (
-                <button key={c.label} type="button" disabled={!!busy} onClick={() => pick(c)} className={`gc-btn gc-mode ${i % 2 ? 'gc-btn-yellow' : 'gc-btn-blue'} w-full`}>
+              {(sheet === 'casual' ? casual : choices).map((c, i) => (
+                <button key={c.label} type="button" disabled={!!busy} onClick={() => pick(c)} className={`gc-btn gc-mode ${CARD_COLORS[choices.length === 3 && i ? 3 - i : i % 2]} w-full`}>
                   <span className="flex-1 text-left">
                     <span className="block text-lg">{c.label}</span>
                     <span className="block text-[11px] font-bold opacity-90">{c.desc}</span>
@@ -395,7 +443,7 @@ export const GameCenter: React.FC<GameCenterProps> = ({ initialGame, coins = 0, 
             </button>
           </div>
           <p className="mt-6 text-center text-sm text-slate-500">Ask your friend for the 6-digit Room ID, then play in an open seat or watch the match.</p>
-          <button type="button" disabled={code.length !== 6 || joining} onClick={() => enter('join', () => joinByCode(code))} className="gc-teal mt-5 flex items-center justify-center gap-2 rounded-full py-3.5 text-base font-bold disabled:opacity-40">
+          <button type="button" disabled={code.length !== 6 || joining} onClick={() => joinRoom(code)} className="gc-teal mt-5 flex items-center justify-center gap-2 rounded-full py-3.5 text-base font-bold disabled:opacity-40">
             {busy === 'join' && <Loader2 className="h-4 w-4 animate-spin" />} Join room
           </button>
           <button type="button" disabled={code.length !== 6 || joining} onClick={() => enter('watch', () => watchByCode(code))} className="mt-2.5 flex items-center justify-center gap-2 rounded-full bg-slate-100 py-3.5 text-sm font-bold text-slate-600 disabled:opacity-40">
@@ -404,6 +452,8 @@ export const GameCenter: React.FC<GameCenterProps> = ({ initialGame, coins = 0, 
           {errorLine}
         </div>
       )}
+
+      {askDialog}
 
       {sheet === 'rules' && (
         <div className="gc-overlay" onClick={() => setSheet(null)}>

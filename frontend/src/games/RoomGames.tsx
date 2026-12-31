@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { Eye, Gamepad2, Loader2, Plus, RefreshCw, X } from 'lucide-react'
 import { createRoomTable, ensureGameAuth, leaveTable, listRoomTables, resync, sitAtTable, watchTable } from './gameSocket'
 import type { GameMode, RoomTable, ServerGame } from './gameSocket'
-import { Avatar, GAME_ICON, GAME_META, MODE_META, MODE_RULES, SEAT_COLORS, modeLabel } from './ui'
+import { Avatar, GAME_ICON, GAME_META, ROOM_DOMINO, MODE_META, MODE_RULES, SEAT_COLORS, modeLabel } from './ui'
 import { TableScreen, useGameTable } from './GameTable'
 import type { VoiceControl } from './GameTable'
 import './games.css'
@@ -29,6 +29,7 @@ export const RoomGames: React.FC<RoomGamesProps> = ({ roomId, onClose, voice }) 
   const [error, setError] = useState<string | null>(null)
   const [game, setGame] = useState<ServerGame>('domino')
   const [mode, setMode] = useState<GameMode>(MODE_RULES.room.domino[0])
+  const [seats, setSeats] = useState(ROOM_DOMINO[0].seats) // domino only; other games have a fixed size here
   const [asPlayer, setAsPlayer] = useState(false)
 
   const { table, emojis, exit, allow, notice, clearNotice } = useGameTable((u) => u.context === 'room' && u.roomId === roomId)
@@ -81,10 +82,11 @@ export const RoomGames: React.FC<RoomGamesProps> = ({ roomId, onClose, voice }) 
   const pickGame = (g: ServerGame) => {
     setGame(g)
     setMode(MODE_RULES.room[g][0])
+    setSeats(ROOM_DOMINO[0].seats)
   }
 
   const create = async () => {
-    const res = await run('create', () => createRoomTable(roomId, game, mode, asPlayer))
+    const res = await run('create', () => createRoomTable(roomId, game, mode, asPlayer, game === 'domino' ? seats : undefined))
     if (res?.success) allow(res.tableId)
   }
   const sit = async (id: string) => {
@@ -182,7 +184,7 @@ export const RoomGames: React.FC<RoomGamesProps> = ({ roomId, onClose, voice }) 
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5">
                           <span className="text-sm font-black">{GAME_META[t.game].title}</span>
-                          <span className="rounded-full bg-yellow-400/90 px-1.5 py-px text-[9px] font-black uppercase text-yellow-950">{modeLabel(t.game, t.mode)}</span>
+                          <span className="rounded-full bg-yellow-400/90 px-1.5 py-px text-[9px] font-black uppercase text-yellow-950">{modeLabel(t.game, t.mode, t.seatsCount)}</span>
                           {statusChip(t)}
                         </div>
                         <div className="mt-0.5 flex items-center gap-2 text-[10px] font-semibold text-white/50">
@@ -247,14 +249,17 @@ export const RoomGames: React.FC<RoomGamesProps> = ({ roomId, onClose, voice }) 
 
               <div className="mb-2 mt-4 text-[11px] font-bold uppercase tracking-wider text-purple-200/70">Room mode</div>
               <div className="grid grid-cols-2 gap-2">
-                {MODE_RULES.room[game].map((m) => {
-                  const mm = MODE_META[game]?.[m]
+                {(game === 'domino' ? ROOM_DOMINO : MODE_RULES.room[game].map((m) => ({ mode: m, seats: 0, label: MODE_META[game]?.[m]?.label, desc: MODE_META[game]?.[m]?.desc }))).map((mm) => {
+                  const pick = () => {
+                    setMode(mm.mode)
+                    setSeats(mm.seats)
+                  }
                   return (
-                    <button key={m} type="button" data-on={mode === m} onClick={() => setMode(m)} className="gc-mode-pill rounded-2xl px-3 py-2.5 text-left">
+                    <button key={`${mm.mode}${mm.seats}`} type="button" data-on={mode === mm.mode && (game !== 'domino' || seats === mm.seats)} onClick={pick} className="gc-mode-pill rounded-2xl px-3 py-2.5 text-left">
                       <div className="text-sm font-black">
-                        {GAME_ICON[game]} {mm?.label}
+                        {GAME_ICON[game]} {mm.label}
                       </div>
-                      <div className="mt-0.5 text-[10px] font-semibold leading-tight text-white/60">{mm?.desc}</div>
+                      <div className="mt-0.5 text-[10px] font-semibold leading-tight text-white/60">{mm.desc}</div>
                     </button>
                   )
                 })}
@@ -273,8 +278,8 @@ export const RoomGames: React.FC<RoomGamesProps> = ({ roomId, onClose, voice }) 
               </div>
 
               <div className="mt-4 rounded-2xl bg-black/25 p-3 text-[11px] leading-relaxed text-white/70">
-                <b className="text-white">Players</b> (up to {game === 'chess' ? 2 : 4}) — voice + text chat · <b className="text-white">Viewers</b> (unlimited) — text chat only ·{' '}
-                <b className="text-white">Umpire</b> — match referee. The match starts when real players have taken every seat.
+                <b className="text-white">Players</b> (up to {game === 'domino' ? seats : game === 'chess' ? 2 : 4}) — voice + text chat · <b className="text-white">Viewers</b> (unlimited) — text chat only ·{' '}
+                <b className="text-white">Umpire</b> — match referee. {game === 'domino' && mode !== 'fasuly' ? 'The match can start with 2, 3 or 4 players.' : 'The match starts when real players have taken every seat.'}
               </div>
 
               <button
@@ -284,7 +289,7 @@ export const RoomGames: React.FC<RoomGamesProps> = ({ roomId, onClose, voice }) 
                 className="gc-gold-btn gc-shine mt-4 flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-base font-black disabled:opacity-60"
               >
                 {busy === 'create' ? <Loader2 className="h-5 w-5 animate-spin" /> : <Plus className="h-5 w-5" />}
-                Create {modeLabel(game, mode)}
+                Create {modeLabel(game, mode, seats)}
               </button>
             </div>
           )}

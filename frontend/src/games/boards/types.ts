@@ -7,6 +7,8 @@ export interface SeatOpts {
   badge?: React.ReactNode
   /** avatar with name + badge beside it instead of below (saves height on phones) */
   inline?: boolean
+  /** avatar only, at this size in px */
+  bare?: number
 }
 
 export interface BoardProps {

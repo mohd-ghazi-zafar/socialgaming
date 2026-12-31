@@ -219,6 +219,7 @@ const momentRoutes = require("./route/momentRoutes");
 const groupChatRoutes = require("./route/chat/groupChat");
 const roomRoutes = require("./route/Room/roomRoutes");
 const roomLiveChatRoutes = require("./route/Room/roomLiveChatRoutes");
+const roomExtrasRoutes = require("./route/Room/roomExtrasRoutes"); //ghazi added
 const gameChatRoutes = require("./games/routes/chat/gameLiveChatRoutes");
 const productRoutes = require("./e-commerce/routes/productRoutes");
 const userProfileRoutes = require("./route/userprofileRoutes");
@@ -254,6 +255,7 @@ app.use("/api/momentroute", momentRoutes);
 app.use("/api/groupchat", groupChatRoutes);
 app.use("/api/rooms", roomRoutes);
 app.use("/api/roomlive", roomLiveChatRoutes);
+app.use("/api/roomextras", roomExtrasRoutes); //ghazi added
 app.use("/api/gamelive", gameChatRoutes);
 app.use("/api/products", productRoutes);
 app.use("/api/userprofile", userProfileRoutes);

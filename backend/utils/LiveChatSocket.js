@@ -313,6 +313,33 @@ const initRoomSocket = (io) => {
             if (callback) callback({ success: true }); // ghazi edited
         }); // ghazi edited
 
+        // ===================================================== //ghazi added
+        // 6c. GIFTS, SETTINGS, STAGE MODES, LINK & KICKOUT SYNC //ghazi added
+        // ===================================================== //ghazi added
+        socket.on("room_stage_mode_changed", ({ room_uid, mode }) => { //ghazi added
+            const rUid = room_uid || socket.roomUid; //ghazi added
+            if (!rUid) return; //ghazi added
+            io.to(`room_${rUid}`).emit("room_stage_mode_changed", { room_uid: rUid, mode }); //ghazi added
+        }); //ghazi added
+
+        socket.on("room_auction_bid", ({ room_uid, bidder, amount }) => { //ghazi added
+            const rUid = room_uid || socket.roomUid; //ghazi added
+            if (!rUid) return; //ghazi added
+            io.to(`room_${rUid}`).emit("room_auction_bid", { room_uid: rUid, bidder, amount, ts: Date.now() }); //ghazi added
+        }); //ghazi added
+
+        socket.on("room_link_invite", ({ room_uid, target_room, duration_mins, sender_name }) => { //ghazi added
+            const rUid = room_uid || socket.roomUid; //ghazi added
+            if (!rUid) return; //ghazi added
+            io.to(`room_${rUid}`).emit("room_link_invite", { room_uid: rUid, target_room, duration_mins, sender_name, ts: Date.now() }); //ghazi added
+        }); //ghazi added
+
+        socket.on("room_member_kicked", ({ room_uid, target_name, seat_number }) => { //ghazi added
+            const rUid = room_uid || socket.roomUid; //ghazi added
+            if (!rUid) return; //ghazi added
+            io.to(`room_${rUid}`).emit("room_member_kicked", { room_uid: rUid, target_name, seat_number, ts: Date.now() }); //ghazi added
+        }); //ghazi added
+
         // =====================================================
         // 7. DISCONNECT CLEANUP
         // =====================================================
@@ -321,9 +348,12 @@ const initRoomSocket = (io) => {
                 activeRoomSockets.delete(socket.roomMemberUid);
             }
             if (socket.roomUid && socket.roomMemberUid) {
+                const roomSet = io.sockets.adapter.rooms.get(`room_${socket.roomUid}`); //ghazi added
+                const viewersCount = roomSet ? roomSet.size : 0; //ghazi added
                 io.to(`room_${socket.roomUid}`).emit("room_member_left_live", {
                     room_uid: socket.roomUid,
-                    room_member_uid: socket.roomMemberUid
+                    room_member_uid: socket.roomMemberUid,
+                    viewers_count: viewersCount //ghazi added
                 });
             }
         });

@@ -73,7 +73,7 @@ const BOT_AVATARS = [
 /** Which modes are offered where. "game" = Game Center, "room" = inside a voice room. */
 const MODE_RULES = {
     game: { ludo: ["normal"], chess: ["normal"], domino: ["normal", "fasuly"], jakaro: ["normal", "crazy"] },
-    room: { ludo: ["normal"], chess: ["normal"], domino: ["fasuly", "fifty"], jakaro: ["normal", "crazy"] },
+    room: { ludo: ["normal"], chess: ["normal"], domino: ["normal", "fasuly", "fifty"], jakaro: ["normal", "crazy"] }, //ghazi added
 };
 const CHAT_KEEP = 60;
 const VIEWER_LIST_MAX = 24;
@@ -149,6 +149,9 @@ function initGameSocket(io) {
             viewerList: [...t.viewers.values()].slice(0, VIEWER_LIST_MAX),
             status: t.status,
             seatsCount: t.seatsCount,
+            minPlayers: t.game === "domino" && t.mode !== "fasuly" ? 2 : t.seatsCount, //ghazi added
+            finishVotes: t.finishVotes ? [...t.finishVotes] : [], //ghazi added
+            stake: t.stake || 0, //ghazi added
             players: t.players.map(publicPlayer),
             mySeat: seat,
             fillAt: t.fillAt || null,
@@ -222,6 +225,8 @@ function initGameSocket(io) {
             chat: [],
             voice: new Map(), // userId -> { canSpeak, mic }
             seatsCount,
+            stake: Number(opts.stake) || 0, //ghazi added
+            finishVotes: new Set(), //ghazi added
             private: isPrivate,
             code: isPrivate ? makeCode() : null,
             hostId,
@@ -436,6 +441,9 @@ function initGameSocket(io) {
             mode: t.mode,
             status: t.status,
             seatsCount: t.seatsCount,
+            minPlayers: t.game === "domino" && t.mode !== "fasuly" ? 2 : t.seatsCount, //ghazi added
+            finishVotes: t.finishVotes ? [...t.finishVotes] : [], //ghazi added
+            stake: t.stake || 0, //ghazi added
             players: t.players.map(publicPlayer),
             umpire: t.umpire,
             viewers: t.viewers.size,
@@ -494,12 +502,13 @@ function initGameSocket(io) {
             cb({ success: true, user: socket.data.gameUser, activeTableId: t ? t.id : null });
         }));
 
-        socket.on("game:quick", safe(async ({ game, seats, mode }, cb) => {
+        socket.on("game:quick", safe(async ({ game, seats, mode, stake }, cb) => { //ghazi added
             const user = requireUser(cb);
             if (!user) return;
             const v = validGame(game, seats, mode, "game");
             if (!v) return cb({ success: false, message: "Unknown game" });
             const n = v.n;
+            const stakeAmt = Math.max(0, Number(stake) || 0); //ghazi added
             const existing = currentTableOf(user.id);
             if (existing) {
                 if (existing.status === "playing" || existing.game === game) {
@@ -511,10 +520,10 @@ function initGameSocket(io) {
             const watchingQ = tables.get(userWatch.get(user.id));
             if (watchingQ) leaveTable(user.id, watchingQ);
             let t = [...tables.values()].find(
-                (x) => !x.private && x.status === "waiting" && x.game === game && x.mode === v.mode && x.seatsCount === n && x.players.some((p) => !p)
+                (x) => !x.private && x.status === "waiting" && x.game === game && x.mode === v.mode && x.seatsCount === n && (x.stake || 0) === stakeAmt && x.players.some((p) => !p) //ghazi added
             );
             if (!t) {
-                t = createTable(game, n, false, user.id, { mode: v.mode, context: "game" });
+                t = createTable(game, n, false, user.id, { mode: v.mode, context: "game", stake: stakeAmt }); //ghazi added
                 t.fillAt = Date.now() + QUICK_FILL_MS;
                 t.fillTimer = setTimeout(() => startTable(t), QUICK_FILL_MS);
             }
@@ -547,11 +556,71 @@ function initGameSocket(io) {
             cb({ success: true, tableId: t.id, code: t.code });
         }));
 
-        socket.on("game:join", safe(async ({ code }, cb) => {
+        socket.on("game:lookup", safe(async ({ code }, cb) => { //ghazi added
+            const user = requireUser(cb); //ghazi added
+            if (!user) return; //ghazi added
+            const t = tables.get(codes.get(String(code || "").trim())); //ghazi added
+            if (!t) return cb({ success: false, message: "Table not found. Check the code." }); //ghazi added
+            const myRole = roleOf(t, user.id); //ghazi added
+            const canPlay = t.status === "waiting" && t.players.some((p) => !p); //ghazi added
+            const existing = currentTableOf(user.id); //ghazi added
+            const inMatch = !!(existing && existing.id !== t.id && existing.status === "playing"); //ghazi added
+            cb({ success: true, tableId: t.id, game: t.game, mode: t.mode, stake: t.stake || 0, context: t.context, myRole, canPlay, inMatch }); //ghazi added
+        })); //ghazi added
+
+        socket.on("game:bots", safe(async ({ tableId }, cb) => { //ghazi added
+            const user = requireUser(cb); //ghazi added
+            if (!user) return; //ghazi added
+            const t = tables.get(tableId); //ghazi added
+            if (!t) return cb({ success: false, message: "Table not found" }); //ghazi added
+            if (t.hostId !== user.id) return cb({ success: false, message: "Only the host can start with bots" }); //ghazi added
+            startTable(t); //ghazi added
+            cb({ success: true, tableId: t.id }); //ghazi added
+        })); //ghazi added
+
+        socket.on("game:match", safe(async ({ tableId }, cb) => { //ghazi added
+            const user = requireUser(cb); //ghazi added
+            if (!user) return; //ghazi added
+            const t = tables.get(tableId); //ghazi added
+            if (!t || t.status !== "waiting") return cb({ success: false, message: "Table is not waiting" }); //ghazi added
+            if (t.hostId !== user.id) return cb({ success: false, message: "Only the host can open the table" }); //ghazi added
+            t.private = false; //ghazi added
+            t.seq += 1; //ghazi added
+            broadcast(t); //ghazi added
+            cb({ success: true, tableId: t.id }); //ghazi added
+        })); //ghazi added
+
+        socket.on("game:finish", safe(async ({ tableId, cancel }, cb) => { //ghazi added
+            const user = requireUser(cb); //ghazi added
+            if (!user) return; //ghazi added
+            const t = tables.get(tableId); //ghazi added
+            if (!t || t.status !== "playing") return cb({ success: false, message: "Game is not running" }); //ghazi added
+            const p = t.players.find((x) => x && x.userId === user.id && !x.left); //ghazi added
+            if (!p) return cb({ success: false, message: "You are not seated at this table" }); //ghazi added
+            const engine = engineOf(t); //ghazi added
+            if (typeof engine.finishNow !== "function") return cb({ success: false, message: "This mode cannot be ended early by vote" }); //ghazi added
+            if (!t.finishVotes) t.finishVotes = new Set(); //ghazi added
+            if (cancel) t.finishVotes.delete(p.seat); //ghazi added
+            else t.finishVotes.add(p.seat); //ghazi added
+            const activeHumans = humans(t).map((h) => h.seat); //ghazi added
+            const allAgreed = activeHumans.length > 0 && activeHumans.every((s) => t.finishVotes.has(s)); //ghazi added
+            if (allAgreed) { //ghazi added
+                t.state = engine.finishNow(t.state); //ghazi added
+                finish(t); //ghazi added
+            } //ghazi added
+            t.seq += 1; //ghazi added
+            broadcast(t); //ghazi added
+            cb({ success: true, finished: allAgreed }); //ghazi added
+        })); //ghazi added
+
+        socket.on("game:join", safe(async ({ code, stake }, cb) => { //ghazi added
             const user = requireUser(cb);
             if (!user) return;
             const t = tables.get(codes.get(String(code || "").trim()));
             if (!t) return cb({ success: false, message: "Table not found. Check the code." });
+            if ((t.stake || 0) > 0 && Number(stake || 0) !== t.stake && !t.players.some((p) => p && p.userId === user.id)) { //ghazi added
+                return cb({ success: false, message: `This Battle requires ${t.stake} coins.` }); //ghazi added
+            } //ghazi added
             if (t.players.some((p) => p && p.userId === user.id)) {
                 socket.emit("game:update", payloadFor(t, user.id));
                 return cb({ success: true, tableId: t.id });
@@ -622,12 +691,12 @@ function initGameSocket(io) {
         }));
 
         // ------------------------------------------------------------ room games
-        socket.on("game:room:create", safe(async ({ roomId, game, mode, asPlayer }, cb) => {
+        socket.on("game:room:create", safe(async ({ roomId, game, mode, asPlayer, seats }, cb) => { //ghazi added
             const user = requireUser(cb);
             if (!user) return;
             const rid = String(roomId || "").trim();
             if (!rid) return cb({ success: false, message: "Missing room" });
-            const v = validGame(game, game === "chess" ? 2 : 4, mode, "room");
+            const v = validGame(game, seats || (game === "chess" ? 2 : 4), mode, "room"); //ghazi added
             if (!v) return cb({ success: false, message: "Unknown game" });
             const existing = currentTableOf(user.id);
             if (existing) leaveTable(user.id, existing);

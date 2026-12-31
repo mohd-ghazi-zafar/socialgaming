@@ -13,8 +13,8 @@
  */
 
 const MODES = {
-    normal: { target: 61, teams: false, seatOptions: [2, 3, 4], defaultSeats: 2 },
-    fasuly: { target: 61, teams: true, seatOptions: [4], defaultSeats: 4 },
+    normal: { target: null, teams: false, seatOptions: [2, 3, 4], defaultSeats: 4 }, //ghazi added
+    fasuly: { target: null, teams: true, seatOptions: [4], defaultSeats: 4 }, //ghazi added
     fifty: { target: 50, teams: false, seatOptions: [2, 3, 4], defaultSeats: 2 },
 };
 const teamOf = (s) => s % 2;
@@ -91,7 +91,7 @@ function endRound(st, winner, reason, events) {
         hands: st.hands.map((h) => h.slice()),
     };
     events.push({ type: "round", seat: winner, points, reason });
-    if (st.scores[winner] >= st.target) {
+    if (st.target != null && st.scores[winner] >= st.target) { //ghazi added
         const winners = st.teams ? [0, 1, 2, 3].filter((s) => teamOf(s) === teamOf(winner)) : [winner];
         st.result = { winners, reason: st.teams ? `Team reached ${st.target} points` : `Reached ${st.target} points` };
         return;
@@ -100,13 +100,29 @@ function endRound(st, winner, reason, events) {
     deal(st, winner);
 }
 
+function finishNow(st) { //ghazi added
+    if (st.result) return st; //ghazi added
+    if (st.teams) { //ghazi added
+        const [a, b] = st.teamScores || [0, 0]; //ghazi added
+        if (a === b) return { ...st, result: { winners: [0, 1, 2, 3], draw: true, reason: `Draw (${a} - ${b})` } }; //ghazi added
+        const winTeam = a > b ? 0 : 1; //ghazi added
+        const winners = [0, 1, 2, 3].filter((s) => teamOf(s) === winTeam); //ghazi added
+        return { ...st, result: { winners, reason: `${winTeam === 0 ? "Team A" : "Team B"} wins (${Math.max(a, b)} pts)` } }; //ghazi added
+    } //ghazi added
+    const maxScore = Math.max(...st.scores); //ghazi added
+    const winners = st.scores.map((sc, s) => (sc === maxScore ? s : -1)).filter((s) => s >= 0); //ghazi added
+    const draw = winners.length > 1; //ghazi added
+    return { ...st, result: { winners, draw, reason: draw ? `Draw (${maxScore} pts)` : `Highest score (${maxScore} pts)` } }; //ghazi added
+} //ghazi added
+
 module.exports = {
     id: "domino",
     name: "Domino",
     seatOptions: [2, 3, 4],
-    defaultSeats: 2,
+    defaultSeats: 4, //ghazi added
     turnMs: 20000,
     modes: MODES,
+    finishNow, //ghazi added
 
     create(seatCount, opts = {}) {
         const mode = MODES[opts.mode] ? opts.mode : "normal";

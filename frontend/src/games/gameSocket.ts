@@ -2,7 +2,7 @@ import { getChatSocket } from '../services/chatSocket'
 import { getAuthToken, normalizeImageUrl } from '../services/api'
 
 export type ServerGame = 'ludo' | 'chess' | 'domino' | 'jakaro'
-/** normal everywhere except in voice rooms, where domino is fifty (to 50); domino also has fasuly (2v2); jakaro also has crazy (jokers, fast) */
+/** domino: normal = up to 4 players, fasuly = 4 players 2 vs 2, fifty = Domino 50 (voice rooms); jakaro also has crazy (jokers, fast) */
 export type GameMode = 'normal' | 'fasuly' | 'fifty' | 'crazy'
 /** 'game' = Game Center tables, 'room' = tables inside a voice room */
 export type GameContext = 'game' | 'room'
@@ -80,11 +80,16 @@ export interface GameUpdate {
   private: boolean
   hostId: string
   status: 'waiting' | 'playing' | 'finished'
+  /** seats at the table; during a match the number of players in it */
   seatsCount: number
+  /** players needed to start (less than seatsCount: can start before the table is full) */
+  minPlayers?: number
   players: (GamePlayer | null)[]
   mySeat: number
   /** every seat is taken: when the match starts */
   startAt?: number | null
+  /** unlimited games: seats that agreed to finish the match */
+  finishVotes?: number[]
   /** Battle entry fee per player (0 = free) */
   stake?: number
   seq: number
@@ -215,7 +220,12 @@ export function onGameEvent(event: string, cb: (e: any) => void) {
     s.off(event, cb)
   }
 }
-export const joinByCode = (code: string) => authed('game:join', { code })
+/** what is behind a room ID or invite link, without joining */
+export const lookupRoom = (code: string) => authed('game:lookup', { code })
+/** a Battle can only be joined by naming its entry fee */
+export const joinByCode = (code: string, stake = 0) => authed('game:join', { code, stake })
+/** Unlimited games: agree to finish (or take it back). The highest score wins once everybody agreed. */
+export const finishMatch = (tableId: string, cancel = false) => authed('game:finish', { tableId, cancel })
 export const startTable = (tableId: string) => authed('game:start', { tableId })
 export const leaveTable = (tableId: string) => authed('game:leave', { tableId })
 export const sendMove = (tableId: string, key: string) => authed('game:move', { tableId, key })
@@ -226,8 +236,8 @@ export const fetchStats = () => authed('game:stats')
 export type UmpireAction = 'start' | 'kick' | 'warn' | 'end' | 'claim'
 
 // room games ---------------------------------------------------------------
-export const createRoomTable = (roomId: string, game: ServerGame, mode: GameMode, asPlayer = false) =>
-  authed('game:room:create', { roomId, game, mode, asPlayer })
+export const createRoomTable = (roomId: string, game: ServerGame, mode: GameMode, asPlayer = false, seats?: number) =>
+  authed('game:room:create', { roomId, game, mode, asPlayer, seats })
 export const listRoomTables = (roomId: string) => authed('game:room:list', { roomId })
 export const sitAtTable = (tableId: string) => authed('game:sit', { tableId })
 export const watchTable = (tableId: string) => authed('game:watch', { tableId })

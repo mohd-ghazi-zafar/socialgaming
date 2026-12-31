@@ -5,6 +5,7 @@ import {
   leaveTable,
   matchOthers,
   playWithBots,
+  finishMatch,
   onGameEmoji,
   onGameUpdate,
   onTableChat,
@@ -28,6 +29,7 @@ import {
   SEAT_COLORS,
   Toast,
   modeLabel,
+  TEAM_COLORS,
   useNow,
 } from './ui'
 import type { SeatOpts } from './boards/types'
@@ -38,6 +40,7 @@ import { JakaroBoard } from './boards/JakaroBoard'
 import { getVolume, haptic, isMuted, isVibrationOn, setMuted, setVibration, setVolume, sfx } from './sfx'
 import { getVoiceVolume, setVoiceVolume } from './tableVoice'
 import { GameArt } from './art'
+import { inviteLink } from './invite'
 import { getAuthToken, sendFollowRequest } from '../services/api'
 import './games.css'
 
@@ -150,11 +153,11 @@ const LiveChat: React.FC<{ msgs: ChatMsg[]; colorOf: (s: number) => string }> = 
           }}
         >
           <div className="mt-auto" />
-          {msgs.length === 0 && <p className="py-1 text-[11px] font-semibold text-white/50">No messages yet — say hi 👋</p>}
+          {msgs.length === 0 && <p className="gc-live-sys py-1 text-[11px] font-semibold text-white/50">No messages yet — say hi 👋</p>}
           {msgs.map((m) => {
             if (m.system)
               return (
-                <div key={m.id} className="gc-live-msg shrink-0 py-0.5 text-[11px] font-bold text-yellow-200/85" dir="auto">
+                <div key={m.id} className="gc-live-msg gc-live-sys shrink-0 py-0.5 text-[11px] font-bold text-yellow-200/85" dir="auto">
                   {m.text}
                 </div>
               )
@@ -164,11 +167,11 @@ const LiveChat: React.FC<{ msgs: ChatMsg[]; colorOf: (s: number) => string }> = 
               <div key={m.id} className="gc-live-msg flex shrink-0 items-start gap-1.5 py-[3px]">
                 <Avatar player={{ name: m.name || '?', avatar: m.avatar || null } as any} size={20} ring={seat !== null ? colorOf(seat) : role.color} />
                 <div className="min-w-0 flex-1 break-words text-[12px] leading-[1.35]">
-                  <span className="font-black text-white/75">{m.name}</span>
+                  <span className="gc-live-name font-black text-white/75">{m.name}</span>
                   <span className="mx-1 rounded-full px-1.5 py-px text-[8px] font-black uppercase" style={{ background: role.color + '40', color: role.color }}>
                     {seat !== null ? SeatChipLabel[seat] : role.label}
                   </span>
-                  <bdi className="font-semibold text-white">{m.text}</bdi>
+                  <bdi className="gc-live-text font-semibold text-white">{m.text}</bdi>
                 </div>
               </div>
             )
@@ -177,7 +180,7 @@ const LiveChat: React.FC<{ msgs: ChatMsg[]; colorOf: (s: number) => string }> = 
         <button
           type="button"
           onClick={toggle}
-          className="gc-icon-btn absolute bottom-1 right-0 flex h-8 w-8 items-center justify-center rounded-full"
+          className="gc-icon-btn gc-live-toggle absolute bottom-1 right-0 flex h-8 w-8 items-center justify-center rounded-full"
           aria-label={open ? 'Collapse chat' : 'Expand chat'}
           aria-expanded={open}
         >
@@ -202,7 +205,7 @@ const ChatInput: React.FC<{ tableId: string; toast: (t: string) => void }> = ({ 
     }
   }
   return (
-    <form onSubmit={submit} className="flex h-10 min-w-0 flex-1 items-center rounded-full bg-white/10 pl-3.5 pr-1 focus-within:bg-white/15">
+    <form onSubmit={submit} className="gc-say flex h-10 min-w-0 flex-1 items-center rounded-full bg-white/10 pl-3.5 pr-1 focus-within:bg-white/15">
       {/* 16px font: iOS zooms the page into smaller inputs */}
       <input
         value={text}
@@ -224,19 +227,20 @@ const ChatInput: React.FC<{ tableId: string; toast: (t: string) => void }> = ({ 
 
 /** Bottom sheet with the room ID and ways to send it to friends. */
 const InviteSheet: React.FC<{ u: GameUpdate; onClose: () => void }> = ({ u, onClose }) => {
-  const [copied, setCopied] = useState(false)
-  const text = `I've opened a ${modeLabel(u.game, u.mode, u.context)} room and I'm waiting for you! Open ${GAME_META[u.game].title}, tap Search and enter Room ID ${u.code}`
-  const copy = async (value: string) => {
+  const [copied, setCopied] = useState<'id' | 'link' | 'text' | null>(null)
+  const link = inviteLink(u.code || '')
+  const text = `I've opened a ${modeLabel(u.game, u.mode, u.seatsCount)} room and I'm waiting for you! Tap to join: ${link}\nOr open ${GAME_META[u.game].title}, tap Search and enter Room ID ${u.code}`
+  const copy = async (what: 'id' | 'link' | 'text', value: string) => {
     try {
       await navigator.clipboard.writeText(value)
-      setCopied(true)
-      setTimeout(() => setCopied(false), 1500)
+      setCopied(what)
+      setTimeout(() => setCopied(null), 1500)
     } catch {
       /* clipboard not available: the ID is on screen */
     }
   }
   const more = async () => {
-    if (!(navigator as any).share) return copy(text)
+    if (!(navigator as any).share) return copy('text', text)
     try {
       await (navigator as any).share({ text })
     } catch {
@@ -248,8 +252,11 @@ const InviteSheet: React.FC<{ u: GameUpdate; onClose: () => void }> = ({ u, onCl
     <div className="absolute inset-0 z-[70] flex items-end justify-center bg-black/55" onClick={onClose}>
       <div className="gc-slide-up gc-white-sheet pb-8 text-center" role="dialog" aria-label="Invite friends" onClick={(e) => e.stopPropagation()}>
         <h3 className="text-lg font-bold">Invite friends to room</h3>
-        <button type="button" onClick={() => copy(u.code || '')} className="mx-auto mt-3 flex items-center gap-2 rounded-full border border-slate-200 px-5 py-2 text-base" aria-label="Copy room ID">
-          Room ID: <b className="tabular-nums">{u.code}</b> {copied ? <Check className="h-4 w-4 text-green-600" /> : <Copy className="h-4 w-4 text-slate-400" />}
+        <button type="button" onClick={() => copy('id', u.code || '')} className="mx-auto mt-3 flex items-center gap-2 rounded-full border border-slate-200 px-5 py-2 text-base" aria-label="Copy room ID">
+          Room ID: <b className="tabular-nums">{u.code}</b> {copied === 'id' ? <Check className="h-4 w-4 text-green-600" /> : <Copy className="h-4 w-4 text-slate-400" />}
+        </button>
+        <button type="button" onClick={() => copy('link', link)} className="mx-auto mt-2 flex max-w-full items-center gap-2 rounded-full border border-slate-200 px-5 py-2 text-sm" aria-label="Copy invite link">
+          <span className="min-w-0 truncate">{link.replace(/^https?:\/\//, '')}</span> {copied === 'link' ? <Check className="h-4 w-4 shrink-0 text-green-600" /> : <Copy className="h-4 w-4 shrink-0 text-slate-400" />}
         </button>
         <div className="mt-5 flex justify-center gap-5">
           <a className={btn} href={`https://wa.me/?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer">
@@ -261,11 +268,11 @@ const InviteSheet: React.FC<{ u: GameUpdate; onClose: () => void }> = ({ u, onCl
             </span>
             WhatsApp
           </a>
-          <button type="button" className={btn} onClick={() => copy(text)}>
+          <button type="button" className={btn} onClick={() => copy('text', text)}>
             <span className="flex h-14 w-14 items-center justify-center rounded-full bg-teal-400 text-white">
               <Copy className="h-6 w-6" />
             </span>
-            {copied ? 'Copied' : 'Copy invite'}
+            {copied === 'text' ? 'Copied' : 'Copy invite'}
           </button>
           <button type="button" className={btn} onClick={more}>
             <span className="flex h-14 w-14 items-center justify-center rounded-full bg-sky-400 text-white">
@@ -406,7 +413,7 @@ const PeopleSheet: React.FC<{ u: GameUpdate; onClose: () => void; colorOf: (s: n
       </div>
       {!u.umpire && (
         <div className="mt-4 rounded-2xl bg-amber-400/10 px-3 py-2 text-[11px] font-semibold text-amber-100/85">
-          🧑‍⚖️ No human umpire at this table — the game server checks every move and the clock.
+          🧑‍⚖️ Auto umpire — the game server checks every move and the clock. For a human umpire, create a room and choose Umpire.
         </div>
       )}
       {u.umpire && (
@@ -487,9 +494,9 @@ export const TableScreen: React.FC<TableScreenProps> = ({ table, emojis, onExit,
   const spectator = u.mySeat < 0
   const colors = SEAT_COLORS[u.game]
   const colorOf = useCallback(
-    (s: number) => colors[u.game === 'ludo' ? u.view?.colors?.[s] ?? s : s] || '#facc15',
+    (s: number) => (u.game === 'domino' && u.mode === 'fasuly' ? TEAM_COLORS[s % 2] : null) || colors[u.game === 'ludo' ? u.view?.colors?.[s] ?? s : s] || '#facc15',
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [u.game, u.view?.colors],
+    [u.game, u.mode, u.view?.colors],
   )
 
   const toast = useCallback((text: string) => {
@@ -561,6 +568,7 @@ export const TableScreen: React.FC<TableScreenProps> = ({ table, emojis, onExit,
       align={opts.align}
       compact={opts.compact}
       inline={opts.inline}
+      bare={opts.bare}
       badge={opts.badge}
       winner={!!u.result?.winners.includes(s)}
     />
@@ -578,10 +586,20 @@ export const TableScreen: React.FC<TableScreenProps> = ({ table, emojis, onExit,
     if (!res.success && res.message) toast(res.message)
   }
 
+  // Domino (except Domino 50) has no score limit: the match ends when everybody at the table agrees
+  const unlimited = u.game === 'domino' && u.mode !== 'fifty' && u.status === 'playing'
+  const votes = u.finishVotes || []
+  const act = async (fn: () => Promise<any>) => {
+    setBusy(true)
+    const res = await fn()
+    setBusy(false)
+    if (!res.success && res.message) toast(res.message)
+  }
+
   const leave = () => (role === 'player' && u.status !== 'finished' ? setConfirmLeave(true) : onExit())
 
   const header = (
-    <div className="relative z-50 flex shrink-0 items-center gap-2 px-3 pb-1.5 pt-3">
+    <div className="gc-head relative z-50 flex shrink-0 items-center gap-2 px-3 pb-1.5 pt-3">
       <button type="button" onClick={leave} className="gc-round" aria-label="Back">
         <ChevronLeft className="h-5 w-5" />
       </button>
@@ -596,12 +614,17 @@ export const TableScreen: React.FC<TableScreenProps> = ({ table, emojis, onExit,
           className="gc-tag relative min-w-0 text-amber-300"
           aria-label={`Umpire: ${role === 'umpire' ? 'you' : u.umpire.name}`}
         >
-          🧑‍⚖️ <span className="max-w-[64px] truncate">{role === 'umpire' ? 'You' : u.umpire.name}</span>
+          🧑‍⚖️ <span className="max-w-[64px] truncate max-[389px]:hidden">{role === 'umpire' ? 'You' : u.umpire.name}</span>
           <MicDot on={!!mics?.[u.umpire.userId]} className="-bottom-0.5 -right-0.5" />
         </button>
       )}
+      {!u.umpire && (
+        <button type="button" onClick={() => setPeopleOpen(true)} className="gc-tag text-amber-300" aria-label="Umpire: automatic">
+          🧑‍⚖️ <span className="max-[389px]:hidden">Auto</span>
+        </button>
+      )}
       <span className="flex-1" />
-      <button type="button" onClick={() => setSettingsOpen(true)} className="gc-round" aria-label="Settings">
+      <button type="button" onClick={() => setSettingsOpen(true)} className="gc-round gc-head-settings" aria-label="Settings">
         <Settings className="h-5 w-5" />
       </button>
       <button type="button" onClick={() => setInviteOpen(true)} className="gc-round" aria-label="Share room">
@@ -628,6 +651,17 @@ export const TableScreen: React.FC<TableScreenProps> = ({ table, emojis, onExit,
           title="Are you sure you want to leave?"
           message={u.status === 'playing' ? `You will surrender this match${u.stake ? ` and lose your ${u.stake} coins` : ''}.` : undefined}
           confirmLabel="Leave Room"
+          extra={
+            unlimited && u.mySeat >= 0 && !votes.includes(u.mySeat)
+              ? {
+                  label: 'Finish match · highest score wins',
+                  onClick: () => {
+                    setConfirmLeave(false)
+                    act(() => finishMatch(u.tableId))
+                  },
+                }
+              : undefined
+          }
           onConfirm={() => {
             setConfirmLeave(false)
             onExit()
@@ -653,7 +687,7 @@ export const TableScreen: React.FC<TableScreenProps> = ({ table, emojis, onExit,
   )
 
   const bottomBar = (
-    <div className="relative z-40 flex shrink-0 items-center gap-2 px-3 pb-3 pt-1.5">
+    <div className="gc-bar relative z-40 flex shrink-0 items-center gap-2 px-3 pb-3 pt-1.5">
       <button type="button" onClick={toggleSound} className="gc-round" aria-label={muted ? 'Turn sound on' : 'Turn sound off'}>
         {muted ? <VolumeX className="h-5 w-5 text-white/60" /> : <Volume2 className="h-5 w-5" />}
       </button>
@@ -678,17 +712,11 @@ export const TableScreen: React.FC<TableScreenProps> = ({ table, emojis, onExit,
     </div>
   )
 
-  const act = async (fn: () => Promise<any>) => {
-    setBusy(true)
-    const res = await fn()
-    setBusy(false)
-    if (!res.success && res.message) toast(res.message)
-  }
-
   // ------------------------------------------------------------ waiting room
   if (u.status === 'waiting') {
     const filled = u.players.filter(Boolean).length
     const full = filled === u.seatsCount
+    const enough = filled >= (u.minPlayers ?? u.seatsCount) // Domino can start before the table is full
     const secs = u.startAt ? Math.max(0, Math.ceil((u.startAt - now) / 1000)) : null
     const me = u.players[u.mySeat]
     const isHost = !!me && u.hostId === me.userId && !u.umpire
@@ -700,7 +728,7 @@ export const TableScreen: React.FC<TableScreenProps> = ({ table, emojis, onExit,
         <div className="gc-scroll-y flex min-h-0 flex-1 flex-col items-center overflow-y-auto px-6 pb-2">
           <div className="flex min-h-[120px] w-full flex-1 flex-col items-center justify-center py-2">
             <GameArt game={u.game} className="max-h-[230px] min-h-0 w-[64%] flex-1" />
-            <h2 className="mt-1 shrink-0 text-lg font-black">{modeLabel(u.game, u.mode, u.context)}</h2>
+            <h2 className="mt-1 shrink-0 text-lg font-black">{modeLabel(u.game, u.mode, u.seatsCount)}</h2>
             {!!u.stake && <p className="shrink-0 text-xs font-bold text-yellow-200">Battle · bet {u.stake} coins</p>}
           </div>
 
@@ -718,14 +746,14 @@ export const TableScreen: React.FC<TableScreenProps> = ({ table, emojis, onExit,
                 )}
               </p>
             )}
-            {u.private && runsRoom && (
-              <button type="button" disabled={busy || !full} onClick={() => act(() => (role === 'umpire' ? umpireAction(u.tableId, 'start') : startTable(u.tableId)))} className="gc-btn gc-btn-yellow w-full rounded-full py-3.5 text-base">
-                Start
+            {runsRoom && (u.private || (enough && !full)) && (
+              <button type="button" disabled={busy || !enough} onClick={() => act(() => (role === 'umpire' ? umpireAction(u.tableId, 'start') : startTable(u.tableId)))} className="gc-btn gc-btn-yellow w-full rounded-full py-3.5 text-base">
+                {enough && !full ? `Start with ${filled} players` : 'Start'}
               </button>
             )}
             {u.private && !runsRoom && (
               <p className="py-2 text-center text-sm font-bold text-white/80">
-                {full ? `Waiting for the ${u.umpire ? 'umpire' : 'room owner'} to start…` : `Waiting for players… ${filled}/${u.seatsCount}`}
+                {enough ? `Waiting for the ${u.umpire ? 'umpire' : 'room owner'} to start…` : `Waiting for players… ${filled}/${u.seatsCount}`}
               </p>
             )}
             <div className="grid auto-cols-fr grid-flow-col gap-3">
@@ -749,7 +777,7 @@ export const TableScreen: React.FC<TableScreenProps> = ({ table, emojis, onExit,
             {u.players.map((p, s) => (
               <div key={s} className="relative flex w-[58px] flex-col items-center gap-1.5">
                 {p ? (
-                  <div className="gc-pop-in relative">
+                  <div className={`gc-pop-in relative ${p.online ? '' : 'opacity-50'}`} title={p.online ? undefined : 'Offline'}>
                     <Avatar player={p} size={48} ring={colorOf(s)} />
                     <MicDot on={!!p.userId && !!mics?.[p.userId]} className="-bottom-0.5 -right-0.5" />
                   </div>
@@ -801,6 +829,18 @@ export const TableScreen: React.FC<TableScreenProps> = ({ table, emojis, onExit,
     <div className="gc-root gc-play relative flex h-full w-full flex-1 flex-col overflow-hidden text-white" data-game={u.game} data-mode={u.mode}>
       {header}
       {roleStrip}
+      {unlimited && votes.length > 0 && (
+        <div className="gc-finish gc-pop-in" role="status">
+          <span className="min-w-0 flex-1 truncate">
+            {votes.includes(u.mySeat) ? 'Waiting for the others to agree…' : `${u.players[votes[0]]?.name || 'A player'} wants to finish the match`}
+          </span>
+          {u.mySeat >= 0 && (
+            <button type="button" disabled={busy} onClick={() => act(() => finishMatch(u.tableId, votes.includes(u.mySeat)))}>
+              {votes.includes(u.mySeat) ? 'Cancel' : 'Agree'}
+            </button>
+          )}
+        </div>
+      )}
       <div ref={arenaRef} className="gc-arena-inner relative flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden">
         <Board u={u} onMove={onMove} renderSeat={renderSeat} toast={toast} spectator={spectator} />
       </div>
@@ -826,7 +866,7 @@ export const TableScreen: React.FC<TableScreenProps> = ({ table, emojis, onExit,
       {confirmEnd && (
         <ConfirmDialog
           title="End this match?"
-          message="The match stops for everyone and has no winner."
+          message={u.game === 'domino' ? 'The match stops for everyone. The highest score wins.' : 'The match stops for everyone and has no winner.'}
           confirmLabel="End match"
           onConfirm={() => {
             setConfirmEnd(false)
