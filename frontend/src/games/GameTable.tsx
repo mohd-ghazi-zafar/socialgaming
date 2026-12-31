@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Armchair, Check, ChevronDown, ChevronLeft, ChevronUp, Copy, ExternalLink, Eye, Flag, House, Loader2, Lock, Mic, MicOff, MoreHorizontal, Send, Settings, UserX, Vibrate, Volume2, VolumeX, Wifi } from 'lucide-react'
+import { Armchair, Check, ChevronDown, ChevronLeft, ChevronUp, Copy, ExternalLink, Eye, Flag, House, Loader2, Lock, Mic, MicOff, MoreHorizontal, Plus, Send, Settings, UserX, Vibrate, Volume2, VolumeX, Wifi } from 'lucide-react'
 import {
   fetchTableChat,
   leaveTable,
@@ -14,10 +14,11 @@ import {
   sendEmoji,
   sendMove,
   sendTableChat,
+  sitAtTable,
   startTable,
   umpireAction,
 } from './gameSocket'
-import type { ChatMsg, GamePlayer, GameUpdate, UmpireAction } from './gameSocket'
+import type { ChatMsg, GamePlayer, GameUpdate, UmpireAction, Watcher } from './gameSocket'
 import {
   Avatar,
   ConfirmDialog,
@@ -50,7 +51,7 @@ const BOARDS = { ludo: LudoBoard, chess: ChessBoard, domino: DominoBoard, jakaro
 export interface VoiceControl {
   on: boolean
   toggle: () => void
-  /** userId -> mic live (table voice only) */
+  /** userId -> mic live */
   mics?: Record<string, boolean>
   error?: string | null
 }
@@ -61,6 +62,33 @@ const MicDot: React.FC<{ on?: boolean; className?: string }> = ({ on, className 
       <Mic className="h-2 w-2 text-white" />
     </span>
   ) : null
+
+/** The umpire's own seat: photo, name and a mic that is always shown (green = live, red = off). */
+const UmpireSeat: React.FC<{ umpire?: Watcher | null; mic?: boolean; me?: boolean; size?: number; row?: boolean; onClick: () => void }> = ({ umpire, mic, me, size = 48, row, onClick }) => (
+  <button
+    type="button"
+    onClick={onClick}
+    className={`gc-ump flex min-w-0 items-center ${row ? 'gap-2.5 text-left' : 'w-[56px] flex-col gap-1.5'}`}
+    aria-label={umpire ? `Umpire: ${me ? 'you' : umpire.name}${mic === undefined ? '' : mic ? ', mic on' : ', mic off'}` : 'Umpire: automatic'}
+  >
+    <span className="relative shrink-0">
+      {umpire ? (
+        <Avatar player={umpire as any} size={size} ring="#f59e0b" />
+      ) : (
+        <span className="gc-ump-auto flex items-center justify-center rounded-full" style={{ width: size, height: size, fontSize: size * 0.52 }}>
+          🧑‍⚖️
+        </span>
+      )}
+      {umpire && mic !== undefined && (
+        <span className={`gc-ump-mic ${mic ? 'gc-mic-dot bg-green-500' : 'bg-rose-500'}`}>{mic ? <Mic className="h-2.5 w-2.5" /> : <MicOff className="h-2.5 w-2.5" />}</span>
+      )}
+    </span>
+    <span className={`flex min-w-0 max-w-full flex-col ${row ? '' : 'items-center'}`}>
+      <span className="max-w-full truncate text-[11px] font-bold leading-4">{umpire ? (me ? 'You' : umpire.name) : 'Auto'}</span>
+      <span className="gc-ump-label">Umpire</span>
+    </span>
+  </button>
+)
 
 // ============================================================== state hook
 
@@ -345,54 +373,122 @@ const Ping: React.FC = () => {
   )
 }
 
-/** The umpire's controls: start / remove before the match, warn / end during it. */
-const UmpireSheet: React.FC<{
+/**
+ * Seats and match control for whoever runs the room. Umpire and room owner: give seats to viewers and
+ * take them back (during a match: for the next game). Umpire only: warn players and end the match.
+ */
+const ManageSheet: React.FC<{
   u: GameUpdate
   busy: boolean
+  umpire: boolean
   colorOf: (s: number) => string
-  onAction: (action: UmpireAction, seat?: number) => void
+  onAction: (action: UmpireAction, seat?: number, userId?: string | null) => void
   onEnd: () => void
+  onInvite: () => void
   onClose: () => void
-}> = ({ u, busy, colorOf, onAction, onEnd, onClose }) => (
-  <div className="absolute inset-0 z-[70] flex items-end justify-center bg-black/55" onClick={onClose}>
-    <div className="gc-slide-up gc-sheet max-h-[75%] w-full overflow-y-auto rounded-t-[26px] p-4 pb-6" onClick={(e) => e.stopPropagation()}>
-      <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-white/25" />
-      <h3 className="text-center text-base font-black">🧑‍⚖️ Umpire controls</h3>
-      <p className="mt-0.5 text-center text-[11px] font-semibold text-white/50">You supervise the match · voice + text</p>
-      <div className="mt-3 space-y-1.5">
-        {u.players.map((p, s) => (
-          <div key={s} className="flex items-center gap-2.5 rounded-xl bg-white/5 px-2.5 py-2">
-            <Avatar player={p} size={32} ring={colorOf(s)} />
-            <div className="min-w-0 flex-1">
-              <div className="truncate text-xs font-bold">
-                <span className="text-white/45">{SeatChipLabel[s]}</span> {p?.name || 'Open seat'}
+}> = ({ u, busy, umpire, colorOf, onAction, onEnd, onInvite, onClose }) => {
+  const waiting = u.status === 'waiting'
+  const next = u.nextSeats || []
+  const free = waiting ? u.players.filter((p) => !p).length : Math.max(0, (u.openSeats || 0) - next.length)
+  const viewers = (u.viewerList || []).filter((w) => !next.some((x) => x.userId === w.userId))
+  const head = 'mb-1.5 mt-4 text-[10px] font-black uppercase tracking-widest text-white/50'
+  const row = 'flex items-center gap-2.5 rounded-xl bg-white/5 px-2.5 py-2'
+  const remove = 'flex shrink-0 items-center gap-1 rounded-xl bg-rose-600 px-3 py-2 text-[11px] font-black disabled:opacity-60'
+  const chair = (
+    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-black/35 text-white/60">
+      <Armchair className="h-4 w-4" />
+    </span>
+  )
+  return (
+    <div className="absolute inset-0 z-[70] flex items-end justify-center bg-black/55" onClick={onClose}>
+      <div className="gc-slide-up gc-sheet gc-scroll-y max-h-[80%] w-full overflow-y-auto rounded-t-[26px] p-4 pb-6" role="dialog" aria-label={umpire ? 'Umpire controls' : 'Manage seats'} onClick={(e) => e.stopPropagation()}>
+        <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-white/25" />
+        <h3 className="text-center text-base font-black">{umpire ? '🧑‍⚖️ Umpire controls' : 'Manage seats'}</h3>
+        <div className={head}>{waiting ? 'Seats' : 'Playing now'}</div>
+        <div className="space-y-1.5">
+          {u.players.map((p, s) => (
+            <div key={s} className={row}>
+              {p ? <Avatar player={p} size={32} ring={colorOf(s)} /> : chair}
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-xs font-bold">
+                  <span className="text-white/45">{SeatChipLabel[s]}</span> {p ? (s === u.mySeat ? 'You' : p.name) : 'Open seat'}
+                </div>
+                <div className="text-[10px] font-semibold text-white/50">
+                  {!p ? 'Give it to a viewer below' : p.left ? 'Left the match' : p.online ? 'Online' : 'Offline'}
+                  {!!p?.warnings && <span className="text-amber-300"> · ⚠️ {p.warnings}</span>}
+                </div>
               </div>
-              <div className="text-[10px] font-semibold text-white/50">
-                {!p ? 'Waiting for a player' : p.left ? 'Left the match' : p.online ? 'Online' : 'Offline'}
-                {!!p?.warnings && <span className="text-amber-300"> · ⚠️ {p.warnings}</span>}
-              </div>
+              {waiting && p && s !== u.mySeat && (
+                <button type="button" disabled={busy} onClick={() => onAction('kick', s, p.userId)} className={remove} aria-label={`Remove ${p.name}`}>
+                  <UserX className="h-3.5 w-3.5" /> Remove
+                </button>
+              )}
+              {umpire && u.status === 'playing' && p && !p.left && (
+                <button type="button" disabled={busy} onClick={() => onAction('warn', s)} className="rounded-xl bg-amber-500 px-3 py-2 text-[11px] font-black text-amber-950 disabled:opacity-60">
+                  ⚠️ Warn
+                </button>
+              )}
             </div>
-            {u.status === 'waiting' && p && (
-              <button type="button" disabled={busy} onClick={() => onAction('kick', s)} className="flex items-center gap-1 rounded-xl bg-rose-600 px-3 py-2 text-[11px] font-black disabled:opacity-60">
-                <UserX className="h-3.5 w-3.5" /> Remove
-              </button>
-            )}
-            {u.status === 'playing' && p && !p.left && (
-              <button type="button" disabled={busy} onClick={() => onAction('warn', s)} className="rounded-xl bg-amber-500 px-3 py-2 text-[11px] font-black text-amber-950 disabled:opacity-60">
-                ⚠️ Warn
-              </button>
-            )}
-          </div>
-        ))}
+          ))}
+        </div>
+        {!waiting && (u.openSeats || 0) > 0 && (
+          <>
+            <div className={head}>Next game</div>
+            <div className="space-y-1.5">
+              {next.map((w) => (
+                <div key={w.userId} className={row}>
+                  <Avatar player={w as any} size={32} ring="#38bdf8" />
+                  <span className="min-w-0 flex-1 truncate text-xs font-bold">{w.name}</span>
+                  <button type="button" disabled={busy} onClick={() => onAction('unseat', undefined, w.userId)} className={remove} aria-label={`Remove ${w.name} from the next game`}>
+                    <UserX className="h-3.5 w-3.5" /> Remove
+                  </button>
+                </div>
+              ))}
+              {free > 0 && (
+                <div className={row}>
+                  {chair}
+                  <span className="text-xs font-bold text-white/70">
+                    {free} open {free === 1 ? 'seat' : 'seats'}
+                  </span>
+                </div>
+              )}
+            </div>
+          </>
+        )}
+        {(waiting || (u.openSeats || 0) > 0) && (
+          <>
+            <div className={head}>Viewers ({viewers.length})</div>
+            <div className="space-y-1.5">
+              {viewers.map((w) => (
+                <div key={w.userId} className={row}>
+                  <Avatar player={w as any} size={32} ring="#38bdf8" />
+                  <span className="min-w-0 flex-1 truncate text-xs font-bold">{w.name}</span>
+                  <button type="button" disabled={busy || !free} onClick={() => onAction('seat', undefined, w.userId)} className="flex shrink-0 items-center gap-1 rounded-xl bg-emerald-500 px-3 py-2 text-[11px] font-black text-emerald-950 disabled:opacity-40" aria-label={`Give ${w.name} a seat`}>
+                    <Armchair className="h-3.5 w-3.5" /> Give seat
+                  </button>
+                </div>
+              ))}
+              {!viewers.length && (
+                <div className={row}>
+                  <span className="min-w-0 flex-1 text-xs font-semibold text-white/60">Nobody else is watching.</span>
+                  <button type="button" onClick={onInvite} className="shrink-0 rounded-xl bg-white/15 px-3 py-2 text-[11px] font-black">
+                    Invite
+                  </button>
+                </div>
+              )}
+              {viewers.length > 0 && !free && <p className="pt-1 text-center text-[11px] font-semibold text-white/50">{waiting ? 'All seats are taken. Remove a player to give the seat to a viewer.' : 'All seats for the next game are taken.'}</p>}
+            </div>
+          </>
+        )}
+        {umpire && u.status === 'playing' && (
+          <button type="button" disabled={busy} onClick={onEnd} className="mt-4 flex w-full items-center justify-center gap-1.5 rounded-2xl bg-gradient-to-b from-rose-500 to-rose-700 py-3 text-sm font-black disabled:opacity-60">
+            <Flag className="h-4 w-4" /> End match
+          </button>
+        )}
       </div>
-      {u.status === 'playing' && (
-        <button type="button" disabled={busy} onClick={onEnd} className="mt-4 flex w-full items-center justify-center gap-1.5 rounded-2xl bg-gradient-to-b from-rose-500 to-rose-700 py-3 text-sm font-black disabled:opacity-60">
-          <Flag className="h-4 w-4" /> End match
-        </button>
-      )}
     </div>
-  </div>
-)
+  )
+}
 
 const PeopleSheet: React.FC<{ u: GameUpdate; onClose: () => void; colorOf: (s: number) => string; mics?: Record<string, boolean> }> = ({ u, onClose, colorOf, mics }) => (
   <div className="absolute inset-0 z-[70] flex items-end justify-center bg-black/55" onClick={onClose}>
@@ -422,7 +518,7 @@ const PeopleSheet: React.FC<{ u: GameUpdate; onClose: () => void; colorOf: (s: n
           <div className="mt-2 flex items-center gap-2 rounded-2xl bg-amber-400/10 p-2">
             <Avatar player={u.umpire as any} size={34} ring="#f59e0b" />
             <span className="flex-1 text-sm font-bold">{u.umpire.name}</span>
-            {mics?.[u.umpire.userId] ? <Mic className="h-4 w-4 text-green-400" /> : null}
+            {mics && (mics[u.umpire.userId] ? <Mic className="h-4 w-4 text-green-400" /> : <MicOff className="h-4 w-4 text-rose-400" />)}
             <span className="text-lg">🧑‍⚖️</span>
           </div>
         </>
@@ -477,7 +573,7 @@ export const TableScreen: React.FC<TableScreenProps> = ({ table, emojis, onExit,
   const [toastText, setToastText] = useState<string | null>(null)
   const [confirmLeave, setConfirmLeave] = useState(false)
   const [confirmEnd, setConfirmEnd] = useState(false)
-  const [umpireOpen, setUmpireOpen] = useState(false)
+  const [manageOpen, setManageOpen] = useState(false)
   const [peopleOpen, setPeopleOpen] = useState(false)
   const [msgs, setMsgs] = useState<ChatMsg[]>([])
   const [muted, setMutedState] = useState(isMuted())
@@ -546,6 +642,18 @@ export const TableScreen: React.FC<TableScreenProps> = ({ table, emojis, onExit,
     if (voiceError) toast(voiceError)
   }, [voiceError, toast])
   const mics = voice?.mics
+  // my own mic is known here; the others come from the table or room voice (undefined: not known)
+  const umpireMic = !voice || !u.umpire ? undefined : role === 'umpire' ? voice.on : mics ? !!mics[u.umpire.userId] : undefined
+
+  // the owner can move me between a seat and the viewers
+  const lastRole = useRef({ id: u.tableId, role })
+  useEffect(() => {
+    const was = lastRole.current
+    lastRole.current = { id: u.tableId, role }
+    if (was.id !== u.tableId || was.role === role) return
+    if (was.role === 'viewer' && role === 'player') toast('You have a seat now!')
+    if (was.role === 'player' && role === 'viewer') toast('You were removed from your seat')
+  }, [u.tableId, role, toast])
 
   const onMove = useCallback(
     async (key: string) => {
@@ -579,9 +687,9 @@ export const TableScreen: React.FC<TableScreenProps> = ({ table, emojis, onExit,
     setMutedState(!muted)
   }
 
-  const umpire = async (action: UmpireAction, seat?: number) => {
+  const umpire = async (action: UmpireAction, seat?: number, userId?: string | null) => {
     setBusy(true)
-    const res = await umpireAction(u.tableId, action, seat)
+    const res = await umpireAction(u.tableId, action, seat, userId)
     setBusy(false)
     if (!res.success && res.message) toast(res.message)
   }
@@ -598,6 +706,10 @@ export const TableScreen: React.FC<TableScreenProps> = ({ table, emojis, onExit,
 
   const leave = () => (role === 'player' && u.status !== 'finished' ? setConfirmLeave(true) : onExit())
 
+  const openUmpire = () => (role === 'umpire' ? setManageOpen(true) : setPeopleOpen(true))
+  // only the umpire would be in the row under the header
+  const solo = u.status !== 'waiting' && u.game !== 'domino' && !u.openSeats
+
   const header = (
     <div className="gc-head relative z-50 flex shrink-0 items-center gap-2 px-3 pb-1.5 pt-3">
       <button type="button" onClick={leave} className="gc-round" aria-label="Back">
@@ -607,21 +719,11 @@ export const TableScreen: React.FC<TableScreenProps> = ({ table, emojis, onExit,
         <Eye className="h-4 w-4" /> {u.viewers || 0}
       </button>
       <Ping />
-      {u.umpire && (
-        <button
-          type="button"
-          onClick={() => (role === 'umpire' ? setUmpireOpen(true) : setPeopleOpen(true))}
-          className="gc-tag relative min-w-0 text-amber-300"
-          aria-label={`Umpire: ${role === 'umpire' ? 'you' : u.umpire.name}`}
-        >
-          🧑‍⚖️ <span className="max-w-[64px] truncate max-[389px]:hidden">{role === 'umpire' ? 'You' : u.umpire.name}</span>
-          <MicDot on={!!mics?.[u.umpire.userId]} className="-bottom-0.5 -right-0.5" />
-        </button>
-      )}
-      {!u.umpire && (
-        <button type="button" onClick={() => setPeopleOpen(true)} className="gc-tag text-amber-300" aria-label="Umpire: automatic">
-          🧑‍⚖️ <span className="max-[389px]:hidden">Auto</span>
-        </button>
+      {/* short screens: the umpire sits up here so the board keeps its size (see .gc-seatbar[data-solo]) */}
+      {solo && (
+        <span className="gc-head-ump">
+          <UmpireSeat umpire={u.umpire} mic={umpireMic} me={role === 'umpire'} size={34} onClick={openUmpire} />
+        </span>
       )}
       <span className="flex-1" />
       <button type="button" onClick={() => setSettingsOpen(true)} className="gc-round gc-head-settings" aria-label="Settings">
@@ -633,19 +735,53 @@ export const TableScreen: React.FC<TableScreenProps> = ({ table, emojis, onExit,
     </div>
   )
 
-  const roleStrip =
-    role !== 'player' ? (
-      <div className="mx-3 flex shrink-0 text-[10px] font-bold">
-        <span className="flex items-center gap-1 rounded-full px-2 py-0.5" style={{ background: ROLE_META[role].color + '26', color: ROLE_META[role].color }}>
-          {ROLE_META[role].icon} You are {role === 'umpire' ? 'the umpire' : 'watching'} · {role === 'viewer' ? 'text chat only' : 'voice + text'}
-        </span>
-      </div>
-    ) : null
+  const next = u.nextSeats || []
+  const nextFree = Math.max(0, (u.openSeats || 0) - next.length)
+  // a viewer sees the own reservation as "You"
+  const reservedByMe = (w: Watcher) => role === 'viewer' && w.userId === u.myId
+  const tapOpenSeat = () => {
+    if (u.canManage) setManageOpen(true)
+    else if (role === 'viewer') act(() => sitAtTable(u.tableId))
+    else toast('Viewers can take this seat for the next game')
+  }
+
+  /** during a match: the umpire's seat on the left, the seats that are free for the next game on the right */
+  const seatBar = (
+    <div className="gc-seatbar relative z-30 flex shrink-0 items-center gap-2 px-3 pb-1.5" data-solo={solo}>
+      <UmpireSeat row umpire={u.umpire} mic={umpireMic} me={role === 'umpire'} size={36} onClick={openUmpire} />
+      <span className="flex-1" />
+      {role === 'viewer' && !u.openSeats && <span className="text-[11px] font-bold text-white/75">You are watching</span>}
+      {!!u.openSeats && (
+        <div className="flex items-center gap-2" role="group" aria-label="Seats for the next game">
+          {nextFree > 0 && <span className="text-right text-[10px] font-bold leading-tight text-white/80">{role === 'viewer' && !next.some(reservedByMe) ? 'Tap to play' : 'Free for'}<br />next game</span>}
+          {next.map((w) => (
+            <button
+              key={w.userId}
+              type="button"
+              disabled={busy}
+              onClick={() => (u.canManage ? setManageOpen(true) : reservedByMe(w) ? act(() => sitAtTable(u.tableId, true)) : setPeopleOpen(true))}
+              className="gc-pop-in relative"
+              aria-label={reservedByMe(w) ? 'You play in the next game. Tap to give the seat back' : `${w.name} plays in the next game`}
+            >
+              <Avatar player={w as any} size={34} ring={reservedByMe(w) ? '#4ade80' : '#38bdf8'} />
+              <span className="gc-next">{reservedByMe(w) ? 'YOU' : 'NEXT'}</span>
+            </button>
+          ))}
+          {Array.from({ length: nextFree }, (_, i) => (
+            <button key={i} type="button" disabled={busy} onClick={tapOpenSeat} className="gc-chair h-9 w-9" aria-label="Open seat for the next game">
+              <Armchair className="h-[18px] w-[18px]" />
+              {(u.canManage || role === 'viewer') && <Plus className="gc-chair-plus" />}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
 
   const sheets = (
     <>
       {inviteOpen && <InviteSheet u={u} onClose={() => setInviteOpen(false)} />}
-      {settingsOpen && <SettingsSheet voice={!!mics} onClose={() => setSettingsOpen(false)} />}
+      {settingsOpen && <SettingsSheet voice={!!mics && u.context !== 'room'} onClose={() => setSettingsOpen(false)} />}
       {confirmLeave && (
         <ConfirmDialog
           title="Are you sure you want to leave?"
@@ -670,17 +806,22 @@ export const TableScreen: React.FC<TableScreenProps> = ({ table, emojis, onExit,
         />
       )}
       {peopleOpen && <PeopleSheet u={u} onClose={() => setPeopleOpen(false)} colorOf={colorOf} mics={mics} />}
-      {umpireOpen && role === 'umpire' && (
-        <UmpireSheet
+      {manageOpen && u.canManage && (
+        <ManageSheet
           u={u}
           busy={busy}
+          umpire={role === 'umpire'}
           colorOf={colorOf}
           onAction={umpire}
           onEnd={() => {
-            setUmpireOpen(false)
+            setManageOpen(false)
             setConfirmEnd(true)
           }}
-          onClose={() => setUmpireOpen(false)}
+          onInvite={() => {
+            setManageOpen(false)
+            setInviteOpen(true)
+          }}
+          onClose={() => setManageOpen(false)}
         />
       )}
     </>
@@ -705,7 +846,7 @@ export const TableScreen: React.FC<TableScreenProps> = ({ table, emojis, onExit,
       {role === 'player' && u.status === 'playing' && <EmojiPicker onPick={(e) => sendEmoji(u.tableId, e)} />}
       <ChatInput tableId={u.tableId} toast={toast} />
       {role === 'umpire' && u.status !== 'finished' && (
-        <button type="button" onClick={() => setUmpireOpen(true)} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-b from-amber-300 to-amber-600 text-xl active:scale-95" aria-label="Umpire controls">
+        <button type="button" onClick={() => setManageOpen(true)} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-b from-amber-300 to-amber-600 text-xl active:scale-95" aria-label="Umpire controls">
           🧑‍⚖️
         </button>
       )}
@@ -721,10 +862,10 @@ export const TableScreen: React.FC<TableScreenProps> = ({ table, emojis, onExit,
     const me = u.players[u.mySeat]
     const isHost = !!me && u.hostId === me.userId && !u.umpire
     const runsRoom = isHost || role === 'umpire'
+    const canSit = role === 'viewer' && !full && !u.stake
     return (
       <div className="gc-root gc-room relative flex h-full w-full flex-1 flex-col overflow-hidden text-white" data-game={u.game}>
         {header}
-        {roleStrip}
         <div className="gc-scroll-y flex min-h-0 flex-1 flex-col items-center overflow-y-auto px-6 pb-2">
           <div className="flex min-h-[120px] w-full flex-1 flex-col items-center justify-center py-2">
             <GameArt game={u.game} className="max-h-[230px] min-h-0 w-[64%] flex-1" />
@@ -756,6 +897,11 @@ export const TableScreen: React.FC<TableScreenProps> = ({ table, emojis, onExit,
                 {enough ? `Waiting for the ${u.umpire ? 'umpire' : 'room owner'} to start…` : `Waiting for players… ${filled}/${u.seatsCount}`}
               </p>
             )}
+            {canSit && (
+              <button type="button" disabled={busy} onClick={() => act(() => sitAtTable(u.tableId))} className="gc-btn gc-btn-yellow w-full rounded-full py-3 text-base">
+                Take a seat
+              </button>
+            )}
             <div className="grid auto-cols-fr grid-flow-col gap-3">
               <button type="button" onClick={() => setInviteOpen(true)} className="gc-btn gc-btn-green rounded-full py-3.5 text-base">
                 {u.private ? 'Invite friends' : 'Invite'}
@@ -773,35 +919,52 @@ export const TableScreen: React.FC<TableScreenProps> = ({ table, emojis, onExit,
             )}
           </div>
 
-          <div className="mt-5 flex shrink-0 justify-center gap-5">
-            {u.players.map((p, s) => (
-              <div key={s} className="relative flex w-[58px] flex-col items-center gap-1.5">
-                {p ? (
-                  <div className={`gc-pop-in relative ${p.online ? '' : 'opacity-50'}`} title={p.online ? undefined : 'Offline'}>
-                    <Avatar player={p} size={48} ring={colorOf(s)} />
-                    <MicDot on={!!p.userId && !!mics?.[p.userId]} className="-bottom-0.5 -right-0.5" />
-                  </div>
-                ) : (
-                  <span className="flex h-12 w-12 items-center justify-center rounded-full bg-black/35 text-white/60" aria-label="Open seat">
-                    <Armchair className="h-6 w-6" />
+          <div className="mt-5 flex shrink-0 justify-center gap-1.5">
+            <UmpireSeat umpire={u.umpire} mic={umpireMic} me={role === 'umpire'} onClick={openUmpire} />
+            <span className="mx-0.5 h-12 w-px shrink-0 bg-white/25" />
+            {u.players.map((p, s) => {
+              const canRemove = !!u.canManage && !!p && s !== u.mySeat
+              return (
+                <div key={s} className="relative flex w-[56px] flex-col items-center gap-1.5">
+                  {p ? (
+                    <div className={`gc-pop-in relative ${p.online ? '' : 'opacity-50'}`} title={p.online ? undefined : 'Offline'}>
+                      <Avatar player={p} size={48} ring={colorOf(s)} />
+                      <MicDot on={!!p.userId && !!mics?.[p.userId]} className="-bottom-0.5 -right-0.5" />
+                    </div>
+                  ) : u.canManage || canSit ? (
+                    <button type="button" disabled={busy} onClick={tapOpenSeat} className="gc-chair h-12 w-12" aria-label={u.canManage ? 'Open seat: give it to a viewer' : 'Take this seat'}>
+                      <Armchair className="h-6 w-6" />
+                      <Plus className="gc-chair-plus" />
+                    </button>
+                  ) : (
+                    <span className="gc-chair h-12 w-12" aria-label="Open seat">
+                      <Armchair className="h-6 w-6" />
+                    </span>
+                  )}
+                  <span className="flex h-4 max-w-full items-center gap-0.5 text-[11px] font-semibold">
+                    {p && p.userId === u.hostId && <House className="h-3.5 w-3.5 shrink-0 rounded-full bg-amber-500 p-0.5" aria-label="Room owner" />}
+                    <span className="truncate">{p?.name}</span>
                   </span>
-                )}
-                <span className="flex h-4 max-w-full items-center gap-0.5 text-[11px] font-semibold">
-                  {p && p.userId === u.hostId && <House className="h-3.5 w-3.5 shrink-0 rounded-full bg-amber-500 p-0.5" aria-label="Room owner" />}
-                  <span className="truncate">{p?.name}</span>
-                </span>
-                {role === 'umpire' && p && (
-                  <button type="button" onClick={() => umpire('kick', s)} className="absolute -right-0.5 -top-1 rounded-full bg-rose-600 p-1 shadow" aria-label={`Remove ${p.name}`}>
-                    <UserX className="h-3 w-3" />
-                  </button>
-                )}
-              </div>
-            ))}
+                  {canRemove && (
+                    <button type="button" disabled={busy} onClick={() => umpire('kick', s, p!.userId)} className="absolute -right-0.5 -top-1.5 rounded-full bg-rose-600 p-1.5 shadow" aria-label={`Remove ${p!.name}`}>
+                      <UserX className="h-3 w-3" />
+                    </button>
+                  )}
+                </div>
+              )
+            })}
           </div>
-          {isHost && u.private && (
-            <button type="button" disabled={busy} onClick={() => umpire('claim')} className="mt-2 shrink-0 py-1 text-xs font-bold text-white/75 underline underline-offset-4 disabled:opacity-60">
-              🧑‍⚖️ Be the umpire instead
-            </button>
+          {u.canManage && role === 'player' && (
+            <div className="mt-2 flex shrink-0 justify-center gap-5 text-xs font-bold text-white/80">
+              <button type="button" onClick={() => setManageOpen(true)} className="py-1 underline underline-offset-4">
+                Manage seats
+              </button>
+              {isHost && u.private && (
+                <button type="button" disabled={busy} onClick={() => umpire('claim')} className="py-1 underline underline-offset-4 disabled:opacity-60">
+                  🧑‍⚖️ Be the umpire
+                </button>
+              )}
+            </div>
           )}
         </div>
         <LiveChat msgs={msgs} colorOf={colorOf} />
@@ -828,7 +991,7 @@ export const TableScreen: React.FC<TableScreenProps> = ({ table, emojis, onExit,
   return (
     <div className="gc-root gc-play relative flex h-full w-full flex-1 flex-col overflow-hidden text-white" data-game={u.game} data-mode={u.mode}>
       {header}
-      {roleStrip}
+      {seatBar}
       {unlimited && votes.length > 0 && (
         <div className="gc-finish gc-pop-in" role="status">
           <span className="min-w-0 flex-1 truncate">

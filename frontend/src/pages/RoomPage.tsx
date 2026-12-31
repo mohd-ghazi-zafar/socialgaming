@@ -4841,7 +4841,11 @@ export const RoomPage: React.FC<RoomPageProps> = ({ onJoinRoom, onOpenSearch }) 
             <RoomGames
               roomId={activeRoom.id}
               onClose={() => setRoomGamesOpen(false)}
-              voice={{ on: isMicOn, toggle: () => micBtnRef.current?.click() }}
+              voice={{
+                on: isMicOn,
+                toggle: () => micBtnRef.current?.click(),
+                mics: Object.fromEntries(seats.filter((s) => s.userId).map((s) => [String(s.userId), !s.isMuted])),
+              }}
             />
           )}        </div>
       )}

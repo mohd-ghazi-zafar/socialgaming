@@ -109,7 +109,7 @@ function makeBot(seat, table) {
 
 function publicPlayer(p) {
     if (!p) return null;
-    return { seat: p.seat, userId: p.userId, name: p.name, avatar: p.avatar, bot: !!p.bot, online: !!p.online, left: !!p.left };
+    return { seat: p.seat, userId: p.userId, name: p.name, avatar: p.avatar, bot: !!p.bot, online: !!p.online, left: !!p.left, warnings: p.warnings || 0 }; //ghazi added
 }
 
 function initGameSocket(io) {
@@ -144,9 +144,13 @@ function initGameSocket(io) {
             hostId: t.hostId,
             umpire: t.umpire || null,
             myRole: role,
+            myId: String(userId), //ghazi added
             canSpeak: role === "player" || role === "umpire",
+            canManage: t.umpireId === userId || t.hostId === userId, //ghazi added
             viewers: t.viewers.size,
             viewerList: [...t.viewers.values()].slice(0, VIEWER_LIST_MAX),
+            openSeats: t.status === "playing" ? t.players.filter((p) => !p || p.bot || p.left).length : t.players.filter((p) => !p).length, //ghazi added
+            nextSeats: t.nextSeats ? [...t.nextSeats.values()] : [], //ghazi added
             status: t.status,
             seatsCount: t.seatsCount,
             minPlayers: t.game === "domino" && t.mode !== "fasuly" ? 2 : t.seatsCount, //ghazi added
@@ -191,6 +195,7 @@ function initGameSocket(io) {
     function unwatch(userId, t) {
         if (userWatch.get(userId) === t.id) userWatch.delete(userId);
         t.viewers.delete(userId);
+        if (t.nextSeats) t.nextSeats.delete(userId); //ghazi added
     }
 
     function detach(userId, tableId) {
@@ -222,6 +227,7 @@ function initGameSocket(io) {
             umpireId: null,
             umpire: null,
             viewers: new Map(), // userId -> { userId, name, avatar }
+            nextSeats: new Map(), //ghazi added
             chat: [],
             voice: new Map(), // userId -> { canSpeak, mic }
             seatsCount,
@@ -724,17 +730,33 @@ function initGameSocket(io) {
             cb({ success: true, tables: list });
         }));
 
-        socket.on("game:sit", safe(async ({ tableId }, cb) => {
+        socket.on("game:sit", safe(async ({ tableId, cancel }, cb) => { //ghazi added
             const user = requireUser(cb);
             if (!user) return;
             const t = tables.get(tableId);
             if (!t) return cb({ success: false, message: "Table not found" });
-            if (t.players.some((p) => p && p.userId === user.id)) {
+            if (t.players.some((p) => p && p.userId === user.id && !p.left)) { //ghazi added
                 socket.emit("game:update", payloadFor(t, user.id));
                 return cb({ success: true, tableId: t.id });
             }
-            if (t.status !== "waiting") return cb({ success: false, message: "The match already started — you can watch it." });
             if (t.umpireId === user.id) return cb({ success: false, message: "The umpire cannot take a player seat." });
+            if (t.status === "playing") { //ghazi added
+                if (!t.nextSeats) t.nextSeats = new Map(); //ghazi added
+                if (cancel) { //ghazi added
+                    t.nextSeats.delete(user.id); //ghazi added
+                    t.seq += 1; //ghazi added
+                    broadcast(t); //ghazi added
+                    return cb({ success: true, tableId: t.id }); //ghazi added
+                } //ghazi added
+                const open = t.players.filter((p) => !p || p.bot || p.left).length; //ghazi added
+                if (t.nextSeats.has(user.id)) return cb({ success: true, tableId: t.id }); //ghazi added
+                if (t.nextSeats.size >= open) return cb({ success: false, message: "All seats for the next game are taken." }); //ghazi added
+                t.nextSeats.set(user.id, { userId: user.id, name: user.name, avatar: user.avatar }); //ghazi added
+                t.seq += 1; //ghazi added
+                broadcast(t); //ghazi added
+                return cb({ success: true, tableId: t.id }); //ghazi added
+            } //ghazi added
+            if (t.status !== "waiting") return cb({ success: false, message: "The match already ended." }); //ghazi added
             if (!t.players.some((p) => !p)) return cb({ success: false, message: "All seats are taken — you can watch." });
             const existing = currentTableOf(user.id);
             if (existing) leaveTable(user.id, existing);
@@ -763,16 +785,32 @@ function initGameSocket(io) {
             cb({ success: true, tableId: t.id, role: roleOf(t, user.id) });
         }));
 
-        socket.on("game:umpire", safe(async ({ tableId, action, seat }, cb) => {
+        socket.on("game:umpire", safe(async ({ tableId, action, seat, userId }, cb) => { //ghazi added
             const user = requireUser(cb);
             if (!user) return;
             const t = tables.get(tableId);
             if (!t) return cb({ success: false, message: "Table not found" });
-            if (t.umpireId !== user.id) return cb({ success: false, message: "Only the umpire can do that" });
+            const isUmpire = t.umpireId === user.id; //ghazi added
+            const isManager = isUmpire || t.hostId === user.id; //ghazi added
+            if (action === "claim") { //ghazi added
+                if (t.hostId !== user.id || !t.private || t.status !== "waiting") return cb({ success: false, message: "Cannot claim umpire here" }); //ghazi added
+                const seated = t.players.find((p) => p && p.userId === user.id); //ghazi added
+                if (seated) { //ghazi added
+                    t.players[seated.seat] = null; //ghazi added
+                    detach(user.id, t.id); //ghazi added
+                } //ghazi added
+                t.umpireId = user.id; //ghazi added
+                t.umpire = { userId: user.id, name: user.name, avatar: user.avatar }; //ghazi added
+                userWatch.set(user.id, t.id); //ghazi added
+                t.seq += 1; //ghazi added
+                broadcast(t); //ghazi added
+                return cb({ success: true }); //ghazi added
+            } //ghazi added
+            if (!isManager) return cb({ success: false, message: "Only the umpire or room host can do that" }); //ghazi added
             if (action === "start") {
                 if (t.status !== "waiting") return cb({ success: false, message: "Already started" });
                 startTable(t);
-                pushChat(t, { id: crypto.randomUUID(), system: true, text: "The umpire started the match", ts: Date.now() });
+                pushChat(t, { id: crypto.randomUUID(), system: true, text: "The match was started", ts: Date.now() }); //ghazi added
                 return cb({ success: true });
             }
             if (action === "kick") {
@@ -783,12 +821,56 @@ function initGameSocket(io) {
                 if (p.userId) {
                     voiceDrop(t, p.userId);
                     detach(p.userId, t.id);
-                    io.to(`gu_${p.userId}`).emit("game:closed", { tableId: t.id, reason: "The umpire removed you from the table" });
+                    io.to(`gu_${p.userId}`).emit("game:closed", { tableId: t.id, reason: "You were removed from the table" }); //ghazi added
                 }
                 t.seq += 1;
                 broadcast(t);
                 return cb({ success: true });
             }
+            if (action === "seat") { //ghazi added
+                const targetId = userId; //ghazi added
+                const viewer = [...t.viewers.values()].find((v) => String(v.userId) === String(targetId)); //ghazi added
+                if (!viewer) return cb({ success: false, message: "Viewer not found" }); //ghazi added
+                if (t.status === "waiting") { //ghazi added
+                    if (!t.players.some((p) => !p)) return cb({ success: false, message: "All seats are taken" }); //ghazi added
+                    unwatch(viewer.userId, t); //ghazi added
+                    seatUser(t, { id: viewer.userId, name: viewer.name, avatar: viewer.avatar }); //ghazi added
+                    t.seq += 1; //ghazi added
+                    broadcast(t); //ghazi added
+                    return cb({ success: true }); //ghazi added
+                } //ghazi added
+                if (t.status === "playing") { //ghazi added
+                    if (!t.nextSeats) t.nextSeats = new Map(); //ghazi added
+                    const open = t.players.filter((p) => !p || p.bot || p.left).length; //ghazi added
+                    if (t.nextSeats.size >= open) return cb({ success: false, message: "All next-game seats are taken" }); //ghazi added
+                    t.nextSeats.set(viewer.userId, viewer); //ghazi added
+                    t.seq += 1; //ghazi added
+                    broadcast(t); //ghazi added
+                    return cb({ success: true }); //ghazi added
+                } //ghazi added
+                return cb({ success: false, message: "Cannot assign seats right now" }); //ghazi added
+            } //ghazi added
+            if (action === "unseat") { //ghazi added
+                if (t.nextSeats) { //ghazi added
+                    for (const [k] of t.nextSeats.entries()) { //ghazi added
+                        if (String(k) === String(userId)) t.nextSeats.delete(k); //ghazi added
+                    } //ghazi added
+                } //ghazi added
+                t.seq += 1; //ghazi added
+                broadcast(t); //ghazi added
+                return cb({ success: true }); //ghazi added
+            } //ghazi added
+            if (!isUmpire) return cb({ success: false, message: "Only the umpire can do that" }); //ghazi added
+            if (action === "warn") { //ghazi added
+                if (t.status !== "playing") return cb({ success: false, message: "No match running" }); //ghazi added
+                const p = t.players[Number(seat)]; //ghazi added
+                if (!p) return cb({ success: false, message: "Player not found" }); //ghazi added
+                p.warnings = (p.warnings || 0) + 1; //ghazi added
+                pushChat(t, { id: crypto.randomUUID(), system: true, text: `⚠️ The umpire warned ${p.name}`, ts: Date.now() }); //ghazi added
+                t.seq += 1; //ghazi added
+                broadcast(t); //ghazi added
+                return cb({ success: true }); //ghazi added
+            } //ghazi added
             if (action === "end") {
                 if (t.status !== "playing") return cb({ success: false, message: "No match running" });
                 t.state = { ...t.state, result: { winners: [], draw: true, reason: "Match ended by the umpire" } };

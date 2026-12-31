@@ -73,9 +73,16 @@ export interface GameUpdate {
   roomId?: string | null
   umpire?: Watcher | null
   myRole?: GameRole
+  myId?: string
   canSpeak?: boolean
   viewers?: number
   viewerList?: Watcher[]
+  /** I hand out the seats (umpire, or the player who made the room) */
+  canManage?: boolean
+  /** during a match: seats that are free for the next game */
+  openSeats?: number
+  /** viewers who already hold one of those seats */
+  nextSeats?: Watcher[]
   code: string | null
   private: boolean
   hostId: string
@@ -233,16 +240,17 @@ export const sendEmoji = (tableId: string, emoji: string) => authed('game:emoji'
 export const resync = () => authed('game:resync')
 export const fetchStats = () => authed('game:stats')
 
-export type UmpireAction = 'start' | 'kick' | 'warn' | 'end' | 'claim'
+export type UmpireAction = 'start' | 'kick' | 'warn' | 'end' | 'claim' | 'seat' | 'unseat'
 
 // room games ---------------------------------------------------------------
 export const createRoomTable = (roomId: string, game: ServerGame, mode: GameMode, asPlayer = false, seats?: number) =>
   authed('game:room:create', { roomId, game, mode, asPlayer, seats })
 export const listRoomTables = (roomId: string) => authed('game:room:list', { roomId })
-export const sitAtTable = (tableId: string) => authed('game:sit', { tableId })
+/** take a free seat; for a viewer of a running match: reserve one for the next game (or give it back) */
+export const sitAtTable = (tableId: string, cancel = false) => authed('game:sit', { tableId, cancel })
 export const watchTable = (tableId: string) => authed('game:watch', { tableId })
-export const umpireAction = (tableId: string, action: UmpireAction, seat?: number) =>
-  authed('game:umpire', { tableId, action, seat })
+export const umpireAction = (tableId: string, action: UmpireAction, seat?: number, userId?: string | null) =>
+  authed('game:umpire', { tableId, action, seat, userId })
 export const sendTableChat = (tableId: string, text: string) => authed('game:chat', { tableId, text })
 export const fetchTableChat = (tableId: string) => authed('game:chat:history', { tableId })
 
